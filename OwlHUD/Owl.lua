@@ -466,7 +466,7 @@ local function PerchStep(e)
   if not perch:IsShown() then perch:Show() end
   if O.unlocked then return end
   -- you are dead or a ghost: eyes shut, no dozing, no looking about, until you live again
-  if Q("UnitIsDeadOrGhost", "player") then
+  if Q("UnitIsDeadOrGhost", "player") and not (OwlHUDDB.spirit ~= false and Q("UnitIsGhost", "player")) then
     if dozing then dozing = false perch.z:Hide() end
     lastActive = now
     PerchFace("owl_blink.tga")
@@ -476,7 +476,9 @@ local function PerchStep(e)
   if O.OwlFlying and O.OwlFlying() then
     if dozing then dozing = false perch.z:Hide() end
     lastActive = now
-    PerchFace(math.floor(now / 0.28) % 2 == 0 and "owl_fly1.tga" or "owl_fly2.tga")
+    -- seen from the side, heading into the wind: wings up, level, down, level
+    local beat = math.floor(now / 0.13) % 4
+    PerchFace(beat == 0 and "owl_glide1.tga" or beat == 2 and "owl_glide3.tga" or "owl_glide2.tga")
     return
   end
 
@@ -502,6 +504,8 @@ local function PerchStep(e)
     PerchFace("owl_left.tga")
     return
   end
+  -- a little reaction holds his expression for a moment
+  if Owl.reactFace and now < (Owl.reactFaceUntil or 0) then PerchFace(Owl.reactFace) return end
   if now < faceUntil then return end
   if now >= nextBlink then
     PerchFace("owl_blink.tga")
@@ -939,12 +943,34 @@ end)
 -- =====================================================================================
 -- Friends coming online
 -- =====================================================================================
+O.commands.online = function(arg)
+  arg = type(arg) == "string" and arg:lower() or ""
+  local now = OwlHUDDB.onlineSay or "friends"
+  if arg ~= "friends" and arg ~= "all" and arg ~= "off" then arg = (now == "friends" and "all") or (now == "all" and "off") or "friends" end
+  OwlHUDDB.onlineSay = arg
+  O.Print("telling you when someone comes online: " .. ((arg == "friends" and "|cff40ff40friends only|r (not guild mates)") or (arg == "all" and "|cffffd100friends and guild mates|r") or "|cffff4040off|r"))
+end
 O.On("CHAT_MSG_SYSTEM", function(msg)
   msg = Plain(msg)
   if type(msg) ~= "string" or not msg:find("has come online", 1, true) then return end
   local who = msg:match("%[([^%]]+)%]") or msg:match("^(%S+) has come online")
   if type(who) ~= "string" or who == "" then return end
   who = who:gsub("%-.*$", "")
+  -- the game says this line for guild mates too: he only speaks up for people on your friends list or with an owl
+  local mode = OwlHUDDB.onlineSay or "friends"
+  if mode == "off" then return end
+  local first = Owl.First and Owl.First(who) or who
+  if mode ~= "all" then
+    local known = type(OwlHUDDB.friendLooks) == "table" and OwlHUDDB.friendLooks[first] ~= nil
+    if not known and Owl.FL and Owl.FL.GetNumFriends then
+      for i = 1, Owl.FL.GetNumFriends() do
+        local f = Owl.FL.GetFriendInfoByIndex(i)
+        if f and type(f.name) == "string" and (Owl.First and Owl.First(f.name) or f.name) == first then known = true break end
+      end
+    end
+    if not known then return end
+  end
+  who = first
   if Owl.Nick then local okN, nick = pcall(Owl.Nick, who) if okN and type(nick) == "string" then who = nick end end
   Say("friend" .. who, { who .. " just came online.", "Look who it is: " .. who .. " is on.", who .. " is here. Say hello." }, 300)
 end)
@@ -2753,6 +2779,7 @@ local function ScanQuests()
   end
   return out
 end
+Owl.ScanQuests = ScanQuests
 local function GreyQuests(q)
   local range, grey = GreenRange(), {}
   if not range then return grey end
@@ -3498,13 +3525,14 @@ local function CheckHabits()
   if n < 10 then return end   -- (spell casts are sometimes hidden from addons in combat; then there is nothing to go on)
   local bars, readable = BarSpells()
   for name, e in pairs(casts) do
-    if (not readable or bars[name]) and e.n >= 8 and n - (e.last or 0) >= 25 and told[name] ~= Today() then
+    -- (retired at the player's request: more nagging than useful. OwlHUDDB.neglectTips = true brings both lines back)
+    if OwlHUDDB.neglectTips == true and (not readable or bars[name]) and e.n >= 8 and n - (e.last or 0) >= 25 and told[name] ~= Today() then
       if Say("neglect" .. name, "You have not used " .. name .. " in " .. (n - e.last) .. " fights." .. (readable and " It is still on your bars." or ""), 600) then told[name] = Today() return end
     end
   end
   if n >= 30 then
     for _, name in ipairs(KEY[Owl.class] or {}) do
-      if bars[name] and not casts[name] and told[name] ~= Today() then
+      if OwlHUDDB.neglectTips == true and bars[name] and not casts[name] and told[name] ~= Today() then
         if Say("neglect" .. name, name .. " is on your bars, but I have never seen you press it.", 600) then told[name] = Today() return end
       end
     end
@@ -4249,7 +4277,7 @@ local function Weather()
   if Owl.wxFace then return nil, Owl.wxFace end
   local zone = Zone()
   local hour = Q("GetGameTime")
-  if COLD[zone] then return "cold", "owl_cold.tga" end
+  -- (he no longer puts on a cold, snowed-on look in cold zones)
   if SUNNY[zone] and type(hour) == "number" and hour >= 9 and hour < 17 then return "sun", "owl_squint.tga" end
   if SPOOKY[zone] and type(hour) == "number" and (hour >= 19 or hour < 6) then return "spooky", "owl_nervous.tga" end
   return nil
@@ -4271,6 +4299,7 @@ O.OwlIdleFace = function()
 end
 O.OwlFlying = function()
   if not OwlHUDDB.fancy then return false end
+  if Owl.flyTestUntil then if Now() < Owl.flyTestUntil then return true end Owl.flyTestUntil = nil end
   if Now() >= flyAt then
     flyAt = Now() + 0.5
     flyNow = (Q("UnitOnTaxi", "player") or Q("IsMounted")) and true or false
@@ -4497,7 +4526,7 @@ tail:SetTexture("Interface\\AddOns\\OwlHUD\\Media\\bubble_tail.tga")
 tail:SetSize(13, 18)
 tail:SetPoint("RIGHT", pal.bubble, "LEFT", 2, 0)
 local function ApplyBubble()
-  local parchment = OwlHUDDB.bubble ~= "dark" and OwlHUDDB.bubble ~= "dusk"
+  local parchment = OwlHUDDB.bubble ~= "dark" and OwlHUDDB.bubble ~= "dusk" and OwlHUDDB.bubble ~= "ocarina"
   if parchment then
     pal.bubble.bg:SetColorTexture(0.93, 0.86, 0.70, 0.97)
     pal.text:SetTextColor(0.17, 0.10, 0.04)
@@ -4525,6 +4554,7 @@ local function ApplyBubble()
   local ok, shown = pcall(tail.GetTexture, tail)
   if parchment and ok and shown ~= nil then tail:Show() else tail:Hide() end
   if Owl.stage and Owl.stage.Dusk then pcall(Owl.stage.Dusk, OwlHUDDB.bubble == "dusk") end
+  if Owl.OcarinaApply then pcall(Owl.OcarinaApply) end
 end
 Owl.ApplyBubble = ApplyBubble
 O.defaults.textSize = 16
@@ -4537,9 +4567,9 @@ O.commands.text = function(arg)
 end
 O.commands.bubble = function()
   local now = OwlHUDDB.bubble
-  OwlHUDDB.bubble = (now == "dusk" and "parchment") or (now == "dark" and "dusk") or "dark"
+  OwlHUDDB.bubble = (now == "ocarina" and "dusk") or (now == "dusk" and "dark") or (now == "dark" and "parchment") or "ocarina"
   ApplyBubble()
-  O.Print("speech bubble: " .. OwlHUDDB.bubble)
+  O.Print("speech bubble: " .. (OwlHUDDB.bubble == "ocarina" and "the old adventure box" or OwlHUDDB.bubble))
 end
 
 -- ---------- his diary, and the driver ----------
@@ -6735,7 +6765,7 @@ local OPTIONS = {
   { "Friends' owls beside him", "friendowl", function() return OwlHUDDB.friendOwls ~= false end },
   { "Talks about his goals", "goalstoggle", function() return OwlHUDDB.goals ~= false end },
   { "Things he wears", "outfit", function() return OwlHUDDB.outfit ~= false end },
-  { "Speech bubble", "bubble", function() return OwlHUDDB.bubble or "parchment" end },
+  { "Speech bubble", "bubble", function() return OwlHUDDB.bubble == "ocarina" and "old adventure" or OwlHUDDB.bubble or "parchment" end },
   { "Smaller text", "text", function() return OwlHUDDB.textSize or 16 end, textStep = -1 },
   { "Bigger text", "text", function() return OwlHUDDB.textSize or 16 end, textStep = 1 },
   { "Smaller owl", "size", function() return (OwlHUDDB.owlSize or 160) .. "%" end, step = -20 },
@@ -6792,7 +6822,7 @@ panel.bg:SetAllPoints()
 panel.bg:SetColorTexture(0.06, 0.05, 0.03, 0.96)
 for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
   local line = panel:CreateTexture(nil, "BORDER")
-  line:SetColorTexture(0.89, 0.7, 0.29, 0.95)
+  line:SetColorTexture(0.89, 0.7, 0.29, 0.95) Owl.goldLines = Owl.goldLines or {} Owl.goldLines[#Owl.goldLines + 1] = line
   if side == "TOP" or side == "BOTTOM" then
     line:SetPoint(side .. "LEFT", panel, side .. "LEFT", 0, 0) line:SetPoint(side .. "RIGHT", panel, side .. "RIGHT", 0, 0) line:SetHeight(2)
   else
@@ -6815,13 +6845,13 @@ local function MakeButton(width)
   b:SetSize(width, ROW - 3)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
-  b.bg:SetColorTexture(0.16, 0.12, 0.06, 0.95)
+  b.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95)
   b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   b.label:SetPoint("LEFT", 8, 0)
   b.value = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   b.value:SetPoint("RIGHT", -8, 0)
   b:SetScript("OnEnter", function(self) self.bg:SetColorTexture(0.34, 0.25, 0.08, 0.98) end)
-  b:SetScript("OnLeave", function(self) self.bg:SetColorTexture(0.16, 0.12, 0.06, 0.95) end)
+  b:SetScript("OnLeave", function(self) self.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95) end)
   return b
 end
 
@@ -7052,7 +7082,9 @@ O.defaults.owlSize = 160
 local function ApplySize()
   local pct = tonumber(OwlHUDDB and OwlHUDDB.owlSize) or 160
   if pct < 50 then pct = 50 elseif pct > 300 then pct = 300 end
-  ICON = 80 * pct / 100
+  -- talking, he used to be half as big again as on his perch, and swelled every time he spoke. Now he stays the
+  -- size and place he perches at, unless /owl talkgrow turns the old way back on
+  ICON = (OwlHUDDB.talkGrow == true and 80 or 54) * pct / 100
   -- keep his right side clear of the speech bubble as he grows
   ICON_X = math.min(28, 60 - ICON * 0.335)
   glow:SetSize(ICON * 1.45, ICON * 1.45)
@@ -7062,6 +7094,11 @@ local function ApplySize()
   lastScale = nil
 end
 O.On("PLAYER_LOGIN", function() O.Try("owl size", ApplySize) end)
+O.commands.talkgrow = function()
+  OwlHUDDB.talkGrow = not (OwlHUDDB.talkGrow == true)
+  O.Try("owl size", ApplySize)
+  O.Print("he grows when he talks" .. (OwlHUDDB.talkGrow and ": |cff40ff40on|r" or ": |cffff4040off|r, he stays the size he perches at"))
+end
 O.commands.size = function(arg)
   local n = tonumber(arg)
   if not n or n < 50 or n > 300 then
@@ -7302,7 +7339,7 @@ local function Stack(holder, icon, hat)
   return s
 end
 -- ---------- his body: plumage, the shape of his head, and markings ----------
-local PLUMES = { "Great horned", "Snowy", "Tawny", "Dusk", "Frost", "Ember", "Grove", "Shadow", "Starlit", "Gilded" }
+local PLUMES = { "Night Warden", "Bone Seer", "Ember Knight", "Dusk Stalker", "Frost Wraith", "Cinder", "Grave Moss", "Void Shade", "Starlit", "Gilded Tyrant" }
 local CRESTS = { "Horned tufts", "Round head", "Swept crest", "Antlers", "Crystal horns" }
 local MARKS = { [0] = "No markings", "Wing runes", "War paint", "Ember veins" }
 local plume = 1   -- his own plumage, kept here so pictures can be swapped without asking each time
@@ -7310,6 +7347,14 @@ local function OwlFile(file, p)
   if type(file) ~= "string" or not p or p <= 1 or not PLUMES[p] then return file end
   if file:find("^owl[%w_]*%.tga$") then return "p" .. p .. "_" .. file end
   return file
+end
+-- his eyes: "a" eyes of fire (a burning iris round a round pupil), "b" a black sun, "d" soul fire (worn in a fight). Each has its own set of pictures,
+-- named eb_owl... and ed_owl...; the blink, with his eyes shut, is the same in every set.
+local eyeNow = "a"
+local EYE_SHUT = { ["owl_blink.tga"] = true, ["owl_glide1.tga"] = true, ["owl_glide2.tga"] = true, ["owl_glide3.tga"] = true }
+local function EyeFile(file)
+  if eyeNow == "a" or EYE_SHUT[file] then return file end
+  return "e" .. eyeNow .. "_" .. file
 end
 local function CrestFile(crest, p)
   if crest == 1 or crest == 3 then return "crest" .. crest .. "_p" .. ((p and PLUMES[p]) and p or 1) .. ".tga" end
@@ -7326,9 +7371,9 @@ local function Skin(tex)
   tex.SetTexture = function(self, path, ...)
     rawset(self, "owlPath", path)
     rawset(self, "owlShown", nil)
-    if type(path) == "string" and plume > 1 then
+    if type(path) == "string" and (plume > 1 or eyeNow ~= "a") then
       local dir, file = path:match("^(.*\\)(owl[%w_]*%.tga)$")
-      if file then path = dir .. OwlFile(file, plume) end
+      if file then path = dir .. ((plume > 1 and PLUMES[plume]) and ("p" .. plume .. "_") or "") .. EyeFile(file) end
     end
     rawset(self, "owlShown", path)
     local a, b = orig(self, path, ...)
@@ -7350,7 +7395,7 @@ end
 -- and perch now separate pictures, that left them hanging in the air while his body blinked out. So every picture of
 -- the plumage in use is fetched ahead of time and held.
 local FRAME_FILES = { "owl.tga", "owl_happy.tga", "owl_worried.tga", "owl_sleepy.tga", "owl_excited.tga", "owl_blink.tga", "owl_left.tga", "owl_right.tga", "owl_flap.tga",
-  "owl_stretch.tga", "owl_squint.tga", "owl_nervous.tga", "owl_cold.tga", "owl_fly1.tga", "owl_fly2.tga" }
+  "owl_stretch.tga", "owl_squint.tga", "owl_nervous.tga", "owl_cold.tga", "owl_fly1.tga", "owl_fly2.tga", "owl_glide1.tga", "owl_glide2.tga", "owl_glide3.tga" }
 local holdFrame, held, heldSets = nil, {}, {}
 local function Preload(p)
   p = (p and PLUMES[p]) and p or 1
@@ -7373,6 +7418,36 @@ end
 local function Reskin()
   for _, tex in ipairs(skinned) do local path = rawget(tex, "owlPath") if type(path) == "string" then tex:SetTexture(path) end end
 end
+-- the pictures for the eyes he is about to wear, fetched ahead so he does not blink out when they change
+local function PreloadEyes(mode)
+  if mode == "a" then return end
+  local key = "e" .. mode .. plume
+  if heldSets[key] then return end
+  pcall(Preload, plume)
+  if not holdFrame then return end
+  heldSets[key] = true
+  local was = eyeNow
+  eyeNow = mode
+  for _, file in ipairs(FRAME_FILES) do
+    if not EYE_SHUT[file] then
+      local tex = holdFrame:CreateTexture(nil, "BACKGROUND")
+      tex:SetSize(2, 2)
+      tex:SetPoint("BOTTOMLEFT", holdFrame, "BOTTOMLEFT", 0, 0)
+      tex:SetTexture(MEDIA .. ((plume > 1 and PLUMES[plume]) and ("p" .. plume .. "_") or "") .. EyeFile(file))
+      held[#held + 1] = tex
+    end
+  end
+  eyeNow = was
+end
+Owl.SetEyes = function(mode)
+  if mode ~= "a" and mode ~= "b" and mode ~= "d" then mode = "a" end
+  pcall(PreloadEyes, mode)
+  if mode == eyeNow then return false end
+  eyeNow = mode
+  Reskin()
+  return true
+end
+Owl.EyesNow = function() return eyeNow end
 local function DressBody(s, body, mirror)
   local p, crest, mark = 1, 1, 0
   if type(body) == "table" then p, crest, mark = body.p or 1, body.c or 1, body.m or 0 end
@@ -7813,7 +7888,7 @@ local function RefreshFinds()
   finds.title:SetText(Name() .. "'s rare finds")
   finds.tabs.extra.label:SetText("Lanterns  " .. counts.extra .. " of " .. #RARE.extra)
   finds.tabs.gem.label:SetText("Torches  " .. counts.gem .. " of " .. #RARE.gem)
-  for key, tab in pairs(finds.tabs) do if key == slot then tab.bg:SetColorTexture(0.72, 0.55, 0.14, 1) else tab.bg:SetColorTexture(0.16, 0.12, 0.06, 0.95) end end
+  for key, tab in pairs(finds.tabs) do if key == slot then tab.bg:SetColorTexture(0.72, 0.55, 0.14, 1) else tab.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95) end end
   for i, cell in ipairs(finds.cells) do
     local id = RARE[slot][i]
     local it = id and ITEM[id]
@@ -7861,7 +7936,7 @@ local function ShowFinds(slot)
     finds.bg:SetColorTexture(0.06, 0.05, 0.03, 0.96)
     for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
       local line = finds:CreateTexture(nil, "BORDER")
-      line:SetColorTexture(0.89, 0.7, 0.29, 0.95)
+      line:SetColorTexture(0.89, 0.7, 0.29, 0.95) Owl.goldLines = Owl.goldLines or {} Owl.goldLines[#Owl.goldLines + 1] = line
       if side == "TOP" or side == "BOTTOM" then
         line:SetPoint(side .. "LEFT", finds, side .. "LEFT", 0, 0) line:SetPoint(side .. "RIGHT", finds, side .. "RIGHT", 0, 0) line:SetHeight(2)
       else
@@ -7885,7 +7960,7 @@ local function ShowFinds(slot)
     local close = Tab(W - 84, 70, function() finds:Hide() end)
     close:ClearAllPoints()
     close:SetPoint("TOPRIGHT", finds, "TOPRIGHT", -8, -8)
-    close.bg:SetColorTexture(0.16, 0.12, 0.06, 0.95)
+    close.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95)
     close.label:SetText("Close")
     finds.cells = {}
     for i = 1, COLS * 5 do
@@ -7990,6 +8065,7 @@ local function LayoutFriends()
       local look = data.look or { perch = "branch" }
       local short = (tostring(who):gsub("%-.*$", ""))
       f.label:ClearAllPoints()
+      if f.labelBoxed and (slots.row or OwlHUDDB.box == false) then f.labelBoxed = nil f.label:SetWidth(0) end
       if slots.row then
         -- in a dungeon they line up beside him, every one on a branch so the branches run together; just a name under each
         local onBranch = {}
@@ -8001,8 +8077,20 @@ local function LayoutFriends()
         f.label:SetText(short)
       else
         Dress(f.stack, look, true)
-        f.label:SetPoint("RIGHT", f, "LEFT", -12, 0)
-        if f.label.SetJustifyH then f.label:SetJustifyH("RIGHT") end
+        if OwlHUDDB.box ~= false then
+          -- in the box the name sits beside the small owl in a narrow column, so the list is no wider than the box needs
+          f.label:SetPoint("LEFT", f, "RIGHT", 6, 0)
+          if f.label.SetJustifyH then f.label:SetJustifyH("LEFT") end
+          local pw = Num(perchFrame:GetWidth()) or 86
+          f.label:SetWidth(math.max(70, pw * 1.0))
+          if f.label.SetWordWrap then f.label:SetWordWrap(true) end
+          if f.label.SetMaxLines then pcall(f.label.SetMaxLines, f.label, 3) end
+          f.labelBoxed = true
+        else
+          if f.labelBoxed then f.labelBoxed = nil f.label:SetWidth(0) end
+          f.label:SetPoint("RIGHT", f, "LEFT", -12, 0)
+          if f.label.SetJustifyH then f.label:SetJustifyH("RIGHT") end
+        end
         -- gold: the owl's name. grey under it: whose owl it is, and where they are when they are not with you
         local under = tostring(data.owl):find(short, 1, true) and "" or short
         if data.far and data.note then under = under .. (under ~= "" and "  " or "") .. data.note end
@@ -8276,7 +8364,9 @@ local VISIT_OUT, VISIT_SIT, VISIT_BACK = 0.9, 4, 0.9
 local function PlaceFriend(f, i, w, colDown, e)
   local row = slots.row
   -- every owl is the size of yours. Out of a row they stand in one column in line with him, a small gap between each.
-  local size = w
+  -- with the roost box on they are listed under him instead: smaller, one to a line, the name beside each
+  local boxed = OwlHUDDB.box ~= false and not row
+  local size = boxed and w * 0.58 or w
   local step = i * (size + w * 0.14)
   local vx, vy = 0, 0
   if f.visit then
@@ -8323,12 +8413,18 @@ local function PlaceFriend(f, i, w, colDown, e)
   -- when he talks he grows, and the others shuffle along to give him room
   local room = 0
   if Owl.stage and Owl.stage.Room then
-    local okR, r = pcall(Owl.stage.Room, row and "left" or (colDown and "down" or "up"))
+    local okR, r = pcall(Owl.stage.Room, row and "left" or ((boxed and not slots.boxUp or (not boxed and colDown)) and "down" or "up"))
     if okR and type(r) == "number" then room = r elseif not okR then Owl.Oops("room for the talking owl", r) end
   end
   f:SetSize(size, size)
   f:ClearAllPoints()
-  if row then f:SetPoint("BOTTOMRIGHT", perchFrame, "BOTTOMLEFT", 2 - (i - 1) * size * 0.9 - room + vx, vy)
+  if boxed then
+    local gap = size * 1.14
+    local rowW = size + 6 + math.max(70, w * 1.0)
+    local x = w / 2 - rowW / 2
+    if slots.boxUp then f:SetPoint("BOTTOMLEFT", perchFrame, "TOPLEFT", x, w * 0.36 + (i - 1) * gap + room)
+    else f:SetPoint("TOPLEFT", perchFrame, "BOTTOMLEFT", x, -w * (Owl.trophiesShown and 0.58 or 0.26) - (i - 1) * gap - room) end
+  elseif row then f:SetPoint("BOTTOMRIGHT", perchFrame, "BOTTOMLEFT", 2 - (i - 1) * size * 0.9 - room + vx, vy)
   elseif colDown then f:SetPoint("TOP", perchFrame, "TOP", vx, -step - room + vy)
   else f:SetPoint("BOTTOM", perchFrame, "BOTTOM", vx, step + room + vy) end
   return size
@@ -8340,12 +8436,16 @@ local function FriendScene(now, fancy)
     local inside, kind = Q("IsInInstance")
     local row = OwlHUDDB.friendRow == true
     slots.inside = (inside and kind == "party") and true or false
-    if row ~= (slots.row or false) then slots.row = row LayoutFriends() end
+    -- listed under him unless he sits too near the foot of the screen, then over him
+    local boxed = OwlHUDDB.box ~= false and not row
+    local pb, pw = Num(perchFrame:GetBottom()), Num(perchFrame:GetWidth()) or 54
+    local up = (pb and pb < pw * 2.6) and true or false
+    if row ~= (slots.row or false) or boxed ~= (slots.boxed or false) or up ~= (slots.boxUp or false) then slots.row, slots.boxed, slots.boxUp = row, boxed, up LayoutFriends() end
   end
   if not slots.visitAt then slots.visitAt = now + 90 + math.random() * 120 end
   if now < slots.visitAt then return end
   slots.visitAt = now + 150 + math.random() * 210
-  if not fancy or slots.row or Plain(UnitAffectingCombat("player")) == true then return end
+  if not fancy or slots.row or slots.boxed or Plain(UnitAffectingCombat("player")) == true then return end
   local can = {}
   for i = 1, FRIEND_MAX do
     local f = slots[i]
@@ -8413,6 +8513,46 @@ local function Motion(e, dozing, dead)
       r = -math.abs(math.sin(p * math.pi * 2)) * 0.1
     elseif idle.kind == "shuffle" then dx = math.sin(p * math.pi * 2) * 0.07
     elseif idle.kind == "wiggle" then r = math.sin(p * math.pi * 4) * 0.07 * (1 - p)
+    elseif idle.kind == "strike" then
+      -- a kill: he lunges where he sits, talons out, and rocks back
+      local d = Owl.strikeDir or 1
+      local k = p < 0.28 and p / 0.28 or 1 - (p - 0.28) / 0.72
+      k = k * k
+      dx, dy, r = d * 0.13 * k, 0.05 * k, -d * 0.34 * k
+      sx, sy = sx + 0.07 * k, sy + 0.03 * k
+    elseif idle.kind == "jolt" then
+      -- startled: ducks, springs straight up, lands with a shudder
+      if p < 0.18 then local q = p / 0.18 sy, sx = sy - 0.14 * q, sx + 0.10 * q
+      elseif p < 0.6 then local q = (p - 0.18) / 0.42 dy = math.sin(q * math.pi) * 0.2 sy, sx = sy + 0.10 * (1 - q), sx - 0.05 * (1 - q)
+      else local q = (p - 0.6) / 0.4 dx = math.sin(q * math.pi * 6) * 0.02 * (1 - q) sy = sy - 0.06 * math.sin(q * math.pi) end
+    elseif idle.kind == "shiver" then
+      local k = math.sin(p * math.pi)
+      dx = math.sin(idle.t * 46) * 0.016 * k
+      sy, sx = sy - 0.05 * k, sx + 0.03 * k
+    elseif idle.kind == "droop" then
+      local k = p < 0.25 and p / 0.25 or (p > 0.8 and (1 - p) / 0.2 or 1)
+      k = k * k * (3 - 2 * k)
+      dy, r, sy, sx = -0.04 * k, -0.13 * k, sy - 0.09 * k, sx + 0.04 * k
+    elseif idle.kind == "nod" then
+      local k = math.abs(math.sin(p * math.pi * 2))
+      dy, r, sy = -0.035 * k, -0.11 * k, sy - 0.04 * k
+    elseif idle.kind == "sway" then
+      local env = math.sin(p * math.pi)
+      dx, r = math.sin(p * math.pi * 4) * 0.045 * env, math.sin(p * math.pi * 4) * 0.09 * env
+    elseif idle.kind == "stomp" then
+      -- feathers up, two hard stamps
+      local env = math.sin(p * math.pi)
+      local b = math.abs(math.sin(p * math.pi * 3))
+      sx, sy = sx + 0.10 * env, sy + 0.06 * env - 0.07 * (1 - b) * env
+      dy = b * 0.05 * env
+      dx = math.sin(idle.t * 38) * 0.008 * env
+    elseif idle.kind == "peer" then
+      local k = p < 0.3 and p / 0.3 or (p > 0.75 and (1 - p) / 0.25 or 1)
+      k = k * k * (3 - 2 * k)
+      dx, r, sy = 0.035 * k, 0.2 * k, sy + 0.03 * k
+    elseif idle.kind == "glint" then
+      local k = math.sin(p * math.pi)
+      dy, sy, sx = 0.03 * k, sy + 0.08 * k, sx - 0.03 * k
     elseif idle.kind == "dance" then
       dx = math.sin(p * math.pi * 6) * 0.08
       dy = math.abs(math.sin(p * math.pi * 6)) * 0.07
@@ -8511,8 +8651,9 @@ local function LiveStep(e)
   for _, s in ipairs({ palStack, perchStack }) do if s then Halos(s, t, fancy) end end
   for i = 1, FRIEND_MAX do if slots[i] and slots[i].who then Halos(slots[i].stack, t, fancy) end end
   if Owl.cos.preview then Halos(Owl.cos.preview, t, fancy) end
+  local aloft = fancy and O.OwlFlying and O.OwlFlying()
   for _, s in ipairs({ palStack, perchStack }) do
-    if s then
+    if s and not aloft then
       for _, slot in ipairs({ "extra", "gem" }) do
         local it = s.look[slot] and ITEM[s.look[slot]]
         if it then s[slot]:SetAlpha((fancy and it.rare) and (0.8 + 0.2 * math.sin(t * 3.1 + (slot == "gem" and 1.3 or 0))) or 1) end
@@ -8530,20 +8671,39 @@ local function LiveStep(e)
       for _, slot in ipairs({ "perch", "cloak", "extra" }) do if flying then s[slot]:Hide() elseif s.look[slot] then s[slot]:Show() end end
       if flying then s.mark:Hide() elseif s.body and s.body.m > 0 then s.mark:Show() end
     end
+    -- he is seen side-on in the air, so what he wears (drawn for him facing you) is put away until he lands
+    for _, tex in ipairs({ perchStack.neck, perchStack.gem, perchStack.crest, perchFrame.hat, palStack.neck, palStack.gem, palStack.crest, pal.hat }) do
+      if tex and tex.SetAlpha then pcall(tex.SetAlpha, tex, flying and 0 or 1) end
+    end
+  end
+  -- and it stays that way for the whole flight, on the perch and on the talking owl alike: anything that redresses him
+  -- mid-air (a friend arriving, a look refreshed) is undone the same frame, so he is only ever the bird and the wind
+  if flying then
+    for _, s in ipairs({ palStack, perchStack }) do
+      for _, slot in ipairs({ "perch", "cloak", "extra", "mark" }) do local t = s[slot] if t and t.IsShown and t:IsShown() then t:Hide() end end
+      for _, slot in ipairs({ "neck", "gem", "crest" }) do local t = s[slot] if t and t.SetAlpha then t:SetAlpha(0) end end
+    end
+    if perchFrame.hat and perchFrame.hat.SetAlpha then perchFrame.hat:SetAlpha(0) end
+    if pal.hat and pal.hat.SetAlpha then pal.hat:SetAlpha(0) end
   end
   local dx, dy, sx, sy, r = 0, 0, 1, 1, 0
   -- dead or a ghost: he goes grey, like the owls of fallen friends do, and colours again when you live
-  local dead = Q("UnitIsDeadOrGhost", "player") and true or false
-  if dead ~= (idle.grey or false) then
-    idle.grey = dead
+  -- as a ghost he is a spirit too: upright, pale blue and half there, looking for the way back to your body
+  local ghost = OwlHUDDB.spirit ~= false and Q("UnitIsGhost", "player") and true or false
+  local dead = (not ghost) and Q("UnitIsDeadOrGhost", "player") and true or false
+  local tint = ghost and "ghost" or dead and "dead" or false
+  if tint ~= (idle.grey or false) then
+    idle.grey = tint
+    local cr, cg, cb, ca = 1, 1, 1, 1
+    if ghost then cr, cg, cb, ca = 0.5, 0.78, 1, 0.7 elseif dead then cr, cg, cb = 0.55, 0.55, 0.64 end
     for _, tex in ipairs({ perchFrame.icon, perchStack.cloak, perchStack.neck, perchStack.extra, perchStack.gem, perchStack.crest, perchStack.mark, perchFrame.hat }) do
-      if tex and tex.SetVertexColor then pcall(tex.SetVertexColor, tex, dead and 0.55 or 1, dead and 0.55 or 1, dead and 0.64 or 1) end
+      if tex and tex.SetVertexColor then pcall(tex.SetVertexColor, tex, cr, cg, cb, ca) end
     end
-    if not dead then Idle("hop", 0.7) end
+    if not tint then Idle("hop", 0.7) end
   end
   if fancy and perchFrame:IsShown() then
     if flying and not dead then
-      dy, r = math.sin(t * 2.6) * 0.07 + 0.05, math.sin(t * 1.3) * 0.05
+      dx, dy, r = math.sin(t * 0.9) * 0.03, math.sin(t * 2.6) * 0.07 + 0.05, math.sin(t * 1.3) * 0.06 + 0.04
     else
       local dozing = perchFrame.z and perchFrame.z:IsShown()
       if cheerAt then
@@ -8677,7 +8837,7 @@ wardrobe.bg:SetAllPoints()
 wardrobe.bg:SetColorTexture(0.06, 0.05, 0.03, 0.96)
 for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
   local line = wardrobe:CreateTexture(nil, "BORDER")
-  line:SetColorTexture(0.89, 0.7, 0.29, 0.95)
+  line:SetColorTexture(0.89, 0.7, 0.29, 0.95) Owl.goldLines = Owl.goldLines or {} Owl.goldLines[#Owl.goldLines + 1] = line
   if side == "TOP" or side == "BOTTOM" then
     line:SetPoint(side .. "LEFT", wardrobe, side .. "LEFT", 0, 0) line:SetPoint(side .. "RIGHT", wardrobe, side .. "RIGHT", 0, 0) line:SetHeight(2)
   else
@@ -8707,9 +8867,9 @@ Owl.cos.preview = preview.stack
 local function Plain2(b)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
-  b.bg:SetColorTexture(0.16, 0.12, 0.06, 0.95)
+  b.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95)
   b:SetScript("OnEnter", function(self) if not self.on then self.bg:SetColorTexture(0.34, 0.25, 0.08, 0.98) end end)
-  b:SetScript("OnLeave", function(self) if not self.on then self.bg:SetColorTexture(0.16, 0.12, 0.06, 0.95) end end)
+  b:SetScript("OnLeave", function(self) if not self.on then self.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95) end end)
 end
 local info = wardrobe:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 info:SetPoint("TOPLEFT", 14, -266)
@@ -8920,7 +9080,7 @@ RefreshWardrobe = function()
     local own, on = c.own[it.id], c.worn[it.slot] == it.id and OwlHUDDB.outfit ~= false
     b.on = own and on
     if b.tex.SetVertexColor then if own then b.tex:SetVertexColor(1, 1, 1) else b.tex:SetVertexColor(0.16, 0.16, 0.2) end end
-    if b.on then b.bg:SetColorTexture(0.72, 0.55, 0.14, 1) else b.bg:SetColorTexture(0.16, 0.12, 0.06, 0.95) end
+    if b.on then b.bg:SetColorTexture(0.72, 0.55, 0.14, 1) else b.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95) end
   end
   for i = 1, 3 do
     local g, row = c.goals[i], goalRows[i]
@@ -8993,7 +9153,7 @@ local function BodyCommand(key)
       local open, how = BodyOpen(key, i)
       print("  " .. (open and "|cff40ff40" or "|cff909090") .. list[i] .. "|r" .. (body[key] == i and "  |cffffd100his now|r" or "") .. (open and "" or ("  - " .. tostring(how))))
     end
-    print("  Pick one: /owl " .. (key == "p" and "plumage snowy" or key == "c" and "head antlers" or "marks runes") .. ", or use the arrows under his picture in /owl wardrobe.")
+    print("  Pick one: /owl " .. (key == "p" and "plumage bone seer" or key == "c" and "head antlers" or "marks runes") .. ", or use the arrows under his picture in /owl wardrobe.")
   end
 end
 O.commands.plumage, O.commands.head, O.commands.marks = BodyCommand("p"), BodyCommand("c"), BodyCommand("m")
@@ -9044,7 +9204,7 @@ local function Build()
   win.bg:SetColorTexture(0.06, 0.05, 0.03, 0.97)
   for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
     local line = win:CreateTexture(nil, "BORDER")
-    line:SetColorTexture(0.89, 0.7, 0.29, 0.95)
+    line:SetColorTexture(0.89, 0.7, 0.29, 0.95) Owl.goldLines = Owl.goldLines or {} Owl.goldLines[#Owl.goldLines + 1] = line
     if side == "TOP" or side == "BOTTOM" then
       line:SetPoint(side .. "LEFT", win, side .. "LEFT", 0, 0) line:SetPoint(side .. "RIGHT", win, side .. "RIGHT", 0, 0) line:SetHeight(2)
     else
@@ -9100,7 +9260,7 @@ local function Build()
   if box.SetMaxLetters then box:SetMaxLetters(16) end
   box.bg = box:CreateTexture(nil, "BACKGROUND")
   box.bg:SetAllPoints()
-  box.bg:SetColorTexture(0.16, 0.12, 0.06, 0.95)
+  box.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95)
   box:SetScript("OnEnterPressed", function(self)
     local text = tostring(self:GetText() or ""):gsub("[^%a ]", ""):gsub("^%s+", ""):gsub("%s+$", ""):sub(1, 16)
     if text ~= "" then OwlHUDDB.owlName = text:gsub("(%a)(%a*)", function(a, b) return a:upper() .. b:lower() end) ApplyName() end
@@ -9128,7 +9288,7 @@ RefreshWelcome = function()
   win.nameShown:SetText(Name())
   for _, b in ipairs(win.buttons) do
     local ok, on = pcall(b.isOn)
-    if ok and on then b.bg:SetColorTexture(0.72, 0.55, 0.14, 1) else b.bg:SetColorTexture(0.16, 0.12, 0.06, 0.95) end
+    if ok and on then b.bg:SetColorTexture(0.72, 0.55, 0.14, 1) else b.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95) end
   end
   win.explain:SetText(choice == "owl" and "He watches, warns, remembers and talks, and changes nothing else. Nothing is sold, repaired or added to your screen."
     or "As well as the owl: grey junk is sold and gear repaired at vendors, loot is picked up fast, and hearts, side bars and quest markers are added to your screen.")
@@ -11177,7 +11337,7 @@ O.defaults.weather = true
 table.insert(Owl.moods, 1, { "skyclear", "happy" })
 local KIND = { [1] = "rain", [2] = "snow", [3] = "sand", [4] = "misc" }
 local WORD = { rain = "rain", snow = "snow", sand = "a sandstorm", misc = "strange weather" }
-local FACE = { snow = "owl_cold.tga", sand = "owl_squint.tga" }
+local FACE = { sand = "owl_squint.tga" }      -- no snowed-on face any more
 local START = {
   rain = { "It has started to rain.", "Rain. I am keeping my feathers out of it.", "Drizzle. Owls do not love drizzle." },
   rainhard = { "A proper downpour. I am soaked already.", "Heavy rain. Nobody will hear us coming, at least." },
@@ -11307,7 +11467,7 @@ local function Step()
     Tell(zone, kind)
   end
   cur.kind, cur.since, cur.peak, cur.seen = kind, now, hard, true
-  Owl.wxFace = kind and (FACE[kind] or (hard >= 0.6 and "owl_cold.tga") or nil) or nil
+  Owl.wxFace = kind and (FACE[kind] or nil) or nil
 end
 local function Safe() O.Try("owl weather", Step) end
 local acc = 0
@@ -11956,6 +12116,7 @@ local STYLE = {
   parchment = { 0.93, 0.86, 0.70, 0.97, 0.17, 0.10, 0.04 },
   dark = { 0.05, 0.04, 0.02, 0.9, 1, 1, 1 },
   dusk = { 0.0, 0.02, 0.09, 0.74, 1, 1, 1 },
+  ocarina = { 0.03, 0.035, 0.09, 0.86, 1, 1, 1 },
 }
 local function Style() return STYLE[OwlHUDDB.bubble or ""] or STYLE.parchment end
 
@@ -12032,6 +12193,17 @@ stage.Bubble = function(f, text, secs)
     b:SetPoint("BOTTOM", f, "TOP", 0, size * 0.12 + 6)
     b.tail:SetPoint("TOP", b, "BOTTOM", 0, 2)
     if b.tail.SetRotation then pcall(b.tail.SetRotation, b.tail, math.pi / 2) end
+  elseif slots.boxed and _G.OwlHUDBox and _G.OwlHUDBox:IsShown() then
+    local box = _G.OwlHUDBox
+    local fs, bs = Num(f.GetEffectiveScale and f:GetEffectiveScale()) or 1, Num(box.GetEffectiveScale and box:GetEffectiveScale()) or 1
+    local fl, fr = Num(f:GetLeft()), Num(f:GetRight())
+    local bl, br = Num(box:GetLeft()), Num(box:GetRight())
+    if fl and fr and bl and br and fs > 0 then
+      if Owl.talkSide == "left" then b:SetPoint("RIGHT", f, "LEFT", (bl * bs / fs - fl) - 7, 0)
+      else b:SetPoint("LEFT", f, "RIGHT", (br * bs / fs - fr) + 7, 0) end
+    else b:SetPoint("LEFT", f, "RIGHT", 100, 0) end
+    b.tail:SetPoint("LEFT", b, "RIGHT", -2, 0)
+    b.boxed = true
   else
     b:SetPoint("RIGHT", f, "LEFT", -11, 0)
     b.tail:SetPoint("LEFT", b, "RIGHT", -2, 0)
@@ -12039,7 +12211,7 @@ stage.Bubble = function(f, text, secs)
     if b.tail.SetTexCoord then b.tail:SetTexCoord(1, 0, 0, 1) end
     f.label:SetAlpha(0)
   end
-  if st == STYLE.parchment then b.tail:Show() else b.tail:Hide() end
+  if st == STYLE.parchment and not (slots.boxed and b.boxed) then b.tail:Show() else b.tail:Hide() end
   b:Show()
   if not f.low and not f.napping then f.emote:Hide() f.emoteUntil = false end
   -- the words write themselves out
@@ -12260,6 +12432,7 @@ local function Extras(holder, owlTex, mirror)
   return x
 end
 local function ExtrasStep(x, size, plume, wingsFile, holding)
+  holding = false       -- the umbrella is retired: he never raises one, rain or not
   if wingsFile ~= x.wingsFile or plume ~= x.plume then
     x.wingsFile = wingsFile
     if wingsFile then x.wings:SetTexture(PlumeFile(wingsFile, plume)) x.wings:Show() else x.wings:Hide() end
@@ -12332,19 +12505,33 @@ local function CardStep(f, data, size)
   if not on then f.plate.panel.Shown(false) f.plate.mark:Hide() return end
   local tw = Num(Call0(f.label, "GetStringWidth")) or 80
   local th = Num(Call0(f.label, "GetStringHeight")) or 22
-  tw, th = math.min(tw, 170), math.min(th, 40)
-  f.plate:ClearAllPoints()
-  f.plate:SetPoint("RIGHT", f, "LEFT", -2, 0)
-  f.plate:SetSize(tw + 16, th + 8)
-  f.plate.mark:ClearAllPoints()
-  f.plate.mark:SetPoint("RIGHT", f.plate, "RIGHT", -3, 0)
-  f.plate.mark:SetSize(2, th)
+  local boxed = OwlHUDDB.box ~= false
+  if boxed then
+    -- in the roost box the name stands to the owl's right on the box's own backdrop: no plate of its own, which would
+    -- only be an empty slab on the far side. Just the thin mark, between the owl and its name
+    local lw = Num(f.label:GetWidth()) or 86
+    tw, th = math.min(tw, lw), math.min(th, 60)
+    f.plate:ClearAllPoints()
+    f.plate:SetPoint("LEFT", f, "RIGHT", 0, 0)
+    f.plate:SetSize(tw + 10, th + 6)
+    f.plate.mark:ClearAllPoints()
+    f.plate.mark:SetPoint("LEFT", f, "RIGHT", 1, 0)
+    f.plate.mark:SetSize(2, math.min(th, (Num(f:GetHeight()) or 40) * 0.8))
+  else
+    tw, th = math.min(tw, 170), math.min(th, 40)
+    f.plate:ClearAllPoints()
+    f.plate:SetPoint("RIGHT", f, "LEFT", -2, 0)
+    f.plate:SetSize(tw + 16, th + 8)
+    f.plate.mark:ClearAllPoints()
+    f.plate.mark:SetPoint("RIGHT", f.plate, "RIGHT", -3, 0)
+    f.plate.mark:SetSize(2, th)
+  end
   -- the mark: pale blue, amber and pulsing when hurt, grey when down, faint when they are elsewhere
   if data.dead then f.plate.mark:SetColorTexture(0.6, 0.6, 0.65, 0.8)
   elseif data.low then f.plate.mark:SetColorTexture(1, 0.6, 0.2, 0.5 + 0.5 * math.abs(math.sin(Now() * 4)))
   elseif data.far then f.plate.mark:SetColorTexture(0.45, 0.7, 1, 0.35)
   else f.plate.mark:SetColorTexture(0.5, 0.9, 1, 0.85) end
-  f.plate.panel.Shown(true)
+  f.plate.panel.Shown(not boxed)
   f.plate.mark:Show()
 end
 local function Decorate(f, data, size)
@@ -12548,11 +12735,6 @@ O.commands.branch = function()
   OwlHUDDB.friendRow = OwlHUDDB.friendRow ~= true
   slots.rowAt = 0
   O.Print("friends' owls sit " .. (OwlHUDDB.friendRow and "along one branch beside him" or "in a column with him"))
-end
-O.commands.rain = function()
-  stage.forceRain = not stage.forceRain
-  rainAt = -100
-  O.Print(stage.forceRain and "pretending it is raining, so you can see the umbrellas. /owl rain again to stop." or "back to the real weather.")
 end
 local acc = 0
 local driver = CreateFrame("Frame")
@@ -12900,10 +13082,10 @@ local function ShowBoard()
     board:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
     if board.SetFrameStrata then board:SetFrameStrata("DIALOG") end
     board.panel = stage.Panel(board, "BACKGROUND")
-    board.panel.Color(0.0, 0.02, 0.09, 0.9)
+    board.panel.Color(0.03, 0.03, 0.04, 0.94)
     board.title = board:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     board.title:SetPoint("TOP", board, "TOP", 0, -14)
-    board.title:SetTextColor(0.55, 0.8, 1)
+    board.title:SetTextColor(0.96, 0.80, 0.44)
     board.title:SetText("The Flock")
     board.sub = board:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     board.sub:SetPoint("TOP", board.title, "BOTTOM", 0, -8)
@@ -13021,9 +13203,9 @@ do
 local stage, cos = Owl.stage, Owl.cos
 local friends = cos.friends
 local W, H = 760, 450
-local BLUE = { 0.55, 0.8, 1 }
+local BLUE = { 0.96, 0.80, 0.44 }
 local roost, pages, tabs, current, flipT, flipDir = nil, {}, {}, 1, nil, 1
-local PAGE_NAMES = { "Owls", "Flock", "Post", "Trophies", "Ask", "Settings" }
+local PAGE_NAMES = { "Owls", "Flock", "Post", "Trophies", "Crafts", "Ask", "Settings", "Market" }
 local postTo = nil
 
 local function Text(parent, font, r, g, b)
@@ -13037,14 +13219,14 @@ local function Button(parent, label, width, onClick)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(width, 22)
   b.panel = stage.Panel(b, "BACKGROUND")
-  b.panel.Color(0.08, 0.14, 0.3, 0.9)
+  b.panel.Color(0.13, 0.115, 0.10, 0.92)
   b.label = Text(b, "GameFontHighlightSmall")
   b.label:SetPoint("CENTER", b, "CENTER", 0, 0)
   b.label:SetText(label)
-  b:SetScript("OnEnter", function(self) self.panel.Color(0.16, 0.3, 0.55, 0.95) end)
-  b:SetScript("OnLeave", function(self) if self.on then self.panel.Color(0.2, 0.4, 0.7, 0.95) else self.panel.Color(0.08, 0.14, 0.3, 0.9) end end)
+  b:SetScript("OnEnter", function(self) self.panel.Color(0.31, 0.235, 0.11, 0.95) end)
+  b:SetScript("OnLeave", function(self) if self.on then self.panel.Color(0.52, 0.37, 0.12, 0.95) else self.panel.Color(0.13, 0.115, 0.10, 0.92) end end)
   b:SetScript("OnClick", function(self) O.Try("roost button", onClick, self) end)
-  b.Mark = function(on) b.on = on if on then b.panel.Color(0.2, 0.4, 0.7, 0.95) else b.panel.Color(0.08, 0.14, 0.3, 0.9) end end
+  b.Mark = function(on) b.on = on if on then b.panel.Color(0.52, 0.37, 0.12, 0.95) else b.panel.Color(0.13, 0.115, 0.10, 0.92) end end
   return b
 end
 -- an owl in its outfit, standing in the window
@@ -13111,7 +13293,7 @@ local function BuildOwls(page)
     c:SetSize(420, 62)
     c:SetPoint("TOPLEFT", page.head, "BOTTOMLEFT", -6, -8 - (i - 1) * 68)
     c.panel = stage.Panel(c, "BACKGROUND")
-    c.panel.Color(0.06, 0.1, 0.22, 0.75)
+    c.panel.Color(0.0, 0.0, 0.0, 0.46)
     c.owl = OwlPicture(c, 56, true)
     c.owl:SetPoint("LEFT", c, "LEFT", 6, 0)
     c.title = Text(c, "GameFontNormal")
@@ -13119,8 +13301,8 @@ local function BuildOwls(page)
     c.line = Text(c, "GameFontHighlightSmall", 0.8, 0.8, 0.8)
     c.line:SetPoint("TOPLEFT", c.title, "BOTTOMLEFT", 0, -4)
     c.line:SetWidth(340)
-    c:SetScript("OnEnter", function(self) self.panel.Color(0.12, 0.22, 0.44, 0.9) end)
-    c:SetScript("OnLeave", function(self) self.panel.Color(0.06, 0.1, 0.22, 0.75) end)
+    c:SetScript("OnEnter", function(self) self.panel.Color(0.22, 0.18, 0.12, 0.9) end)
+    c:SetScript("OnLeave", function(self) self.panel.Color(0.0, 0.0, 0.0, 0.46) end)
     c:SetScript("OnClick", function(self) if self.who then postTo = self.who roost.Go(3) end end)
     page.cards[i] = c
   end
@@ -13146,7 +13328,8 @@ local function BuildOwls(page)
         c.owl.Wear(data.look)
         c.title:SetText(tostring(data.owl) .. "  |cffa0a0a0" .. who .. "|r")
         local state = data.dead and "|cffff5050down|r" or data.low and "|cffff9040hurt badly|r" or data.far and "online, elsewhere" or "|cff80ff80in your group|r"
-        c.line:SetText("He calls them " .. Owl.Nick(who) .. ". " .. state:sub(1, 1):upper() .. state:sub(2) .. "." .. (data.catch and ("\n\"" .. data.catch .. "\"") or "\nClick to send a letter."))
+        local layer = Owl.layerStatus and Owl.layerStatus(who) or nil
+        c.line:SetText("He calls them " .. Owl.Nick(who) .. ". " .. state:sub(1, 1):upper() .. state:sub(2) .. "." .. ((layer and ("\n" .. layer)) or (data.catch and ("\n\"" .. data.catch .. "\"")) or "\nClick to send a letter."))
         c:Show()
       else c.who = nil c:Hide() end
     end
@@ -13310,14 +13493,15 @@ end
 -- ---------- page 5: ask him (everything you used to type) ----------
 local GROUPS = {
   { "Your owl", { "wardrobe", "goals", "quirks", "bond", "pat", "dance", "five", "collection", "lanterns", "torches", "ask", "reading" } },
-  { "Friends", { "pals", "party", "readyall", "hootoff", "gift", "where", "map", "notes", "rival", "foes", "lfg", "awards" } },
-  { "You", { "me", "journal", "stats", "recap", "records", "yearbook", "family", "gold", "worth", "rep", "mana" } },
-  { "Quests and travel", { "quests", "route", "needs", "plan", "hunt", "flights", "pull", "tip" } },
-  { "Show off", { "show dance", "show bow", "show spin", "show cheer", "show wave", "hoot", "enter", "rain" } },
-  { "Tools", { "unlock", "owl", "report" } },
+  { "Friends", { "pals", "party", "readyall", "hootoff", "gift", "notes", "rival", "lfg", "awards", "make" } },
+  { "Flock watch", { "map", "layer", "where", "meet", "sos", "hot", "foes" } },
+  { "You", { "me", "leftoff", "grind", "bags", "journal", "stats", "recap", "records", "yearbook", "family", "gold", "worth", "rep", "mana" } },
+  { "Quests and travel", { "quests", "spots", "route", "needs", "plan", "hunt", "flights", "pull", "tip" } },
+  { "Show off", { "show dance", "show bow", "show spin", "show cheer", "show wave", "hoot", "enter", "flytest", "react", "life test" } },
+  { "Tools", { "price", "unlock", "owl", "report" } },
 }
-local EXTRA_LABEL = { map = "Where friends are", foes = "Enemy players seen", reading = "His reading of you", awards = "Dungeon awards now", recap = "Session recap", ["show dance"] = "Dance, for all to see", ["show bow"] = "Bow",
-  ["show spin"] = "Spin", ["show cheer"] = "Cheer", ["show wave"] = "Wave", hoot = "Hear his hoot", enter = "Replay entrances", rain = "Umbrellas (pretend rain)" }
+local EXTRA_LABEL = { grind = "The grind tally", bags = "What is in your bags", spots = "Quest marks he has noted", layer = "Who is on my layer", meet = "Meet me here (flag)", sos = "Call the flock for help", hot = "Where trouble has been", leftoff = "Where you left off", make = "Who can make what", price = "The price book", map = "Where friends are", foes = "Enemy players seen", reading = "His reading of you", awards = "Dungeon awards now", recap = "Session recap", ["show dance"] = "Dance, for all to see", ["show bow"] = "Bow",
+  ["show spin"] = "Spin", ["show cheer"] = "Cheer", ["show wave"] = "Wave", hoot = "Hear his hoot", enter = "Replay entrances", flytest = "See him fly", react = "See his reactions", ["life test"] = "Tour his living details" }
 local STAYS = { pat = true, report = true, dance = true, five = true, enter = true, rain = true, reading = true, show = true }
 local function Rows(page, count, width, x0, y0, cols)
   local list = {}
@@ -13326,13 +13510,13 @@ local function Rows(page, count, width, x0, y0, cols)
     b:SetSize(width, 22)
     b:SetPoint("TOPLEFT", page, "TOPLEFT", x0 + ((i - 1) % cols) * (width + 6), y0 - math.floor((i - 1) / cols) * 25)
     b.panel = stage.Panel(b, "BACKGROUND")
-    b.panel.Color(0.06, 0.1, 0.22, 0.8)
+    b.panel.Color(0.0, 0.0, 0.0, 0.5)
     b.label = Text(b, "GameFontHighlightSmall")
     b.label:SetPoint("LEFT", b, "LEFT", 9, 0)
     b.value = Text(b, "GameFontNormalSmall")
     b.value:SetPoint("RIGHT", b, "RIGHT", -9, 0)
-    b:SetScript("OnEnter", function(self) self.panel.Color(0.16, 0.3, 0.55, 0.95) end)
-    b:SetScript("OnLeave", function(self) self.panel.Color(0.06, 0.1, 0.22, 0.8) end)
+    b:SetScript("OnEnter", function(self) self.panel.Color(0.31, 0.235, 0.11, 0.95) end)
+    b:SetScript("OnLeave", function(self) self.panel.Color(0.0, 0.0, 0.0, 0.5) end)
     b:Hide()
     list[i] = b
   end
@@ -13442,10 +13626,17 @@ local STAGE_OPTIONS = {
   { "Owls trade a line on grouping", "bantertoggle", function() return OwlHUDDB.banter ~= false end },
   { "Friends in a row, not a column", "branch", function() return OwlHUDDB.friendRow == true end },
   { "Class-coloured scarves", "scarftoggle", function() return OwlHUDDB.classScarf ~= false end },
+  { "Call the flock when a player kills me", "sostoggle", function() return OwlHUDDB.sos ~= false end },
+  { "The flock's price book", "pricetoggle", function() return OwlHUDDB.priceBook ~= false end },
+  { "Tell me friends' layers", "layertoggle", function() return OwlHUDDB.layers ~= false end },
+  { "Quest marks on map and minimap", "spotstoggle", function() return OwlHUDDB.questMarks ~= false end },
+  { "A tally when you grind", "grindtoggle", function() return OwlHUDDB.grind ~= false end },
+  { "His eyes, day to day", "eyesnext", function() return OwlHUDDB.eyes == "b" and "black sun" or "eyes of fire" end },
+  { "Bag warnings with the details", "bagstoggle", function() return OwlHUDDB.bagSense ~= false end },
   { "Show me on friends' maps", "maptoggle", function() return OwlHUDDB.shareSpot ~= false end },
   { "His hoot for enemy players", "hootstoggle", function() return OwlHUDDB.hoots ~= false end },
   { "Music behind his hoot", "hootmusic", function() return OwlHUDDB.hootMusic ~= false end },
-  { "Name plates on friends' owls", "cardstoggle", function() return OwlHUDDB.friendCards ~= false end },
+  { "Say who comes online", "online", function() return OwlHUDDB.onlineSay or "friends" end },
 }
 local function BuildSettings(page)
   page.sets = {}
@@ -13455,6 +13646,7 @@ local function BuildSettings(page)
     elseif now then now[2][#now[2] + 1] = opt end
   end
   page.sets[#page.sets + 1] = { "Stage and friends", STAGE_OPTIONS }
+  for _, set in ipairs(Owl.moreSets or {}) do page.sets[#page.sets + 1] = set end
   local names = {}
   for i, set in ipairs(page.sets) do names[i] = set[1] end
   page.group = 1
@@ -13488,7 +13680,722 @@ local function BuildSettings(page)
     end
   end
 end
-local BUILDERS = { BuildOwls, BuildFlock, BuildPost, BuildTrophies, BuildAsk, BuildSettings }
+
+-- ---------- page: who in the flock can make what ----------
+local function BuildCrafts(page)
+  page.head = Text(page, "GameFontNormal", BLUE[1], BLUE[2], BLUE[3])
+  page.head:SetPoint("TOPLEFT", page, "TOPLEFT", 30, -14)
+  page.head:SetText("Who can make what")
+  page.summary = Text(page, "GameFontHighlightSmall")
+  page.summary:SetPoint("TOPLEFT", page.head, "BOTTOMLEFT", 0, -6)
+  page.summary:SetWidth(W - 60)
+  page.find = Text(page, "GameFontNormal", BLUE[1], BLUE[2], BLUE[3])
+  page.find:SetPoint("TOPLEFT", page, "TOPLEFT", 30, -96)
+  page.find:SetText("Look for")
+  page.query = ""
+  local ok, edit = pcall(CreateFrame, "EditBox", nil, page)
+  if ok and edit and edit.SetAutoFocus then
+    edit:SetSize(300, 22)
+    edit:SetPoint("LEFT", page.find, "RIGHT", 16, 0)
+    edit:SetAutoFocus(false)
+    if edit.SetFontObject then edit:SetFontObject("GameFontHighlight") end
+    if edit.SetMaxLetters then edit:SetMaxLetters(30) end
+    edit.back = CreateFrame("Frame", nil, page)
+    edit.back:SetPoint("TOPLEFT", edit, "TOPLEFT", -8, 2)
+    edit.back:SetPoint("BOTTOMRIGHT", edit, "BOTTOMRIGHT", 8, -2)
+    edit.back.panel = stage.Panel(edit.back, "BACKGROUND")
+    edit.back.panel.Color(0, 0, 0, 0.45)
+    edit:SetScript("OnTextChanged", function(self) page.query = tostring(self:GetText() or "") O.Try("roost crafts", page.Fill) end)
+    edit:SetScript("OnEnterPressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
+    edit:SetScript("OnEscapePressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
+    page.edit = edit
+  end
+  page.rows = Rows(page, 12, (W - 66) / 2, 30, -126, 2)
+  page.hint = Text(page, "GameFontDisableSmall")
+  page.hint:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 30, 6)
+  page.hint:SetWidth(W - 60)
+  page.Fill = function()
+    local api = Owl.crafts
+    if not api then return end
+    local lines = api.Summary()
+    local ups = api.Upgrades(3)
+    local top = {}
+    for i = 1, math.min(#lines, 3) do top[#top + 1] = lines[i] end
+    if #lines == 0 then top[1] = "|cff909090Nothing yet. A friend's owl learns their recipes when they open a profession window, then tells yours.|r" end
+    if #ups > 0 then
+      local parts = {}
+      for _, u in ipairs(ups) do parts[#parts + 1] = stage.Key(u.name) .. " (" .. u.who .. ", +" .. u.gain .. " item levels)" end
+      top[#top + 1] = "Might be better than what you wear: " .. table.concat(parts, "; ")
+    end
+    page.summary:SetText(table.concat(top, "\n"))
+    local found, waiting = {}, 0
+    if #lines > 0 then found, waiting = api.Search(page.query, 12) end
+    for i, row in ipairs(page.rows) do
+      local r = found[i]
+      if r then
+        row.label:SetText(r.name .. "  |cff8cccff" .. r.who .. "|r |cff808080" .. r.prof .. "|r")
+        row.value:SetText("|cffffd24aAsk|r")
+        row:SetScript("OnClick", function()
+          O.Try("roost crafts ask", function()
+            O.commands.post(nil, r.who .. " " .. ("Could you make me " .. r.name .. "?"):sub(1, 68))
+            page.hint:SetText("Asked " .. r.who .. " for " .. r.name .. ", by owl post.")
+          end)
+        end)
+        row:Show()
+      else row:Hide() end
+    end
+    if not page.asked then
+      page.asked = true
+      page.hint:SetText(#lines == 0 and "" or ("Click one to ask for it by owl post." .. (waiting > 0 and " Some names are still being fetched: they fill in shortly." or "")))
+    end
+  end
+end
+-- ---------- page: the market. A trading screen: what is hot, what is dear, and one good at a time drawn large ----------
+-- The numbers are Auctionator's. Every scan at the auction house adds a day to each good's history; this page reads the
+-- whole of that record, not only what you carry, ranks it, and draws it clean and flat like a broker's app.
+local market = { all = {}, lists = {}, tab = 1, offset = 0, sel = nil, range = 3, scanAt = -1000, scanning = false, count = 0, hist = {}, sector = 1, query = "", names = {}, order = {}, nameAt = 1, namePass = 0, splashAt = -100 }
+-- the floors of the exchange: goods sorted by the craft that wants them. A good is placed by what the game calls its
+-- kind where it says, and by its name where it does not
+local SECTORS = {
+  { "All" },
+  { "Leather", sub = { "leather" }, words = { "leather", " hide", "pelt", "scale", " fur" } },
+  { "Cloth", sub = { "cloth" }, words = { "cloth", "bolt of", "linen", " wool", "silk", "mageweave", "thread" } },
+  { "Metal", sub = { "metal" }, words = { " ore", " bar", " stone", "ingot" } },
+  { "Herbs", sub = { "herb" }, words = { "peacebloom", "silverleaf", "earthroot", "mageroyal", "briarthorn", "bruiseweed", "steelbloom", "kingsblood", "liferoot", "fadeleaf", "goldthorn",
+    "whisker", "wintersbite", "firebloom", "lotus", "sungrass", "blindweed", "mushroom", "gromsblood", "dreamfoil", "silversage", "plaguebloom", "icecap", "stranglekelp", "swiftthistle", "grave moss", "arthas" } },
+  { "Elements", sub = { "elemental" }, words = { "elemental ", "essence of ", "heart of fire", "core of ", "globe of ", "breath of wind", "ichor of " } },
+  { "Enchant", sub = { "enchant" }, words = { " dust", "essence", " shard", "nexus crystal" } },
+  { "Cooking", sub = { "meat", "cooking" }, words = { "meat", " egg", "fish", "flank", " ribs", " tail", "spice", " wing", "snapper", "salmon", "mackerel" } },
+  { "Gems", sub = { "gem", "jewel" }, cls = 3, words = { "malachite", "tigerseye", "agate", "citrine", "jade", "aquamarine", "ruby", "sapphire", "emerald", "opal", "diamond", "pearl", "moonstone" } },
+  { "Potions", cls = 0 },
+  { "Gear", cls = 2, cls2 = 4 },
+  { "Recipes", cls = 9 },
+}
+local function SectorOf(e)
+  if e.sector and (e.sectorSure or not market.names[e.id]) then return e.sector end
+  local cls, subName, name = e.cls, e.subName and e.subName:lower() or nil, market.names[e.id] and market.names[e.id]:lower() or nil
+  local found = 0
+  for i = 10, 12 do local sc = SECTORS[i] if cls and (cls == sc.cls or cls == sc.cls2) then found = i end end
+  if found == 0 and cls == 3 then found = 9 end
+  if found == 0 and subName then
+    for i = 2, 9 do for _, w in ipairs(SECTORS[i].sub or {}) do if subName:find(w, 1, true) then found = i break end end if found > 0 then break end end
+  end
+  if found == 0 and name then
+    for i = 2, 9 do for _, w in ipairs(SECTORS[i].words or {}) do if (" " .. name .. " "):find(w, 1, true) then found = i break end end if found > 0 then break end end
+  end
+  e.sector, e.sectorSure = found, name ~= nil or found > 0
+  return found
+end
+local TABS = { "Hot", "Risers", "Fallers", "Priciest", "Listed", "Mine" }
+local RANGES = { { "1W", 7 }, { "2W", 14 }, { "ALL", 999 } }
+local UP, DOWN, FLAT = { 0.10, 0.84, 0.42 }, { 1.0, 0.36, 0.30 }, { 0.56, 0.58, 0.62 }
+local INK, DIM, FAINT = { 0.96, 0.97, 0.98 }, { 0.58, 0.60, 0.64 }, { 0.30, 0.31, 0.34 }
+local function Face(fs, size, bold)
+  if not fs.SetFont then return end
+  local ok, set = pcall(fs.SetFont, fs, bold and "Fonts\\ARIALN.TTF" or "Fonts\\ARIALN.TTF", size, "")
+  if not ok or set == false then pcall(fs.SetFont, fs, "Fonts\\FRIZQT__.TTF", size, "") end
+  if fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
+end
+local function Coin(c)
+  c = math.floor((Num(c) or 0) + 0.5)
+  local g, s, k = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+  if g >= 1000 then return string.format("%.1fk", g / 1000) .. "g" end
+  if g >= 100 then return g .. "g" end
+  if g > 0 then return g .. "g " .. s .. "s" end
+  if s > 0 then return s .. "s " .. k .. "c" end
+  return k .. "c"
+end
+local function AH() local A = _G.Auctionator return (type(A) == "table" and A.Database and type(A.Database.db) == "table" and A.Database.GetPriceHistory) and A or nil end
+local function Today()
+  local A = _G.Auctionator
+  local zero = A and A.Constants and Num(A.Constants.SCAN_DAY_0)
+  return zero and math.floor((time() - zero) / 86400) or nil
+end
+local function IdOf(key) return tonumber(key) or tonumber(tostring(key):match("^gr:(%d+)")) end
+-- one good's days, oldest first
+local function History(key)
+  local c = market.hist[key]
+  if c and Now() - c.at < 30 then return c.list end
+  local A = AH()
+  if not A then return nil end
+  local ok, list = pcall(A.Database.GetPriceHistory, A.Database, key)
+  if not ok or type(list) ~= "table" then return nil end
+  local out = {}
+  for i = #list, 1, -1 do
+    local e = list[i]
+    local low = type(e) == "table" and (Num(e.minSeen) or Num(e.maxSeen)) or nil
+    if low and low > 0 then out[#out + 1] = { day = tonumber(e.rawDay) or 0, low = low, n = Num(e.available), date = Str(e.date) } end
+  end
+  market.hist[key] = { at = Now(), list = out }
+  return out
+end
+local function NameIcon(id)
+  local name, icon
+  local fn = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+  if fn then local ok, n, _, _, _, _, _, _, _, _, tex = pcall(fn, id) if ok then name, icon = Str(n), tex end end
+  if not icon then
+    local okI, tex = pcall(function() return (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id)) end)
+    if okI then icon = tex end
+  end
+  if not name and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+  return name, icon
+end
+-- read every good Auctionator knows, a slice a frame so the game never stutters
+local function ScanStep(budget)
+  local A = AH()
+  if not A then market.scanning = false return end
+  local db = A.Database.db
+  local n = 0
+  while n < budget do
+    local ok, key, data = pcall(next, db, market.cursor)
+    if not ok then market.cursor, market.next = nil, {} return end      -- the record changed under us (a scan is running): start over
+    if key == nil then
+      -- done: swap the fresh table in and rank it
+      market.all, market.next, market.cursor, market.scanning, market.scanAt, market.ranked = market.next, nil, nil, false, Now(), false
+      -- a roll of every good, to fetch their names a few at a time (names are what the search box and the floors read)
+      local order, seen = {}, {}
+      for _, e in pairs(market.all) do if not seen[e.id] then seen[e.id] = true order[#order + 1] = e.id end end
+      market.order, market.nameAt, market.namePass = order, 1, 0
+      return
+    end
+    market.cursor = key
+    n = n + 1
+    if type(data) == "table" and type(data.h) == "table" then
+      local id = IdOf(key)
+      if id then
+        local d1, d2
+        for day in pairs(data.h) do
+          local d = tonumber(day)
+          if d then if not d1 or d > d1 then d2, d1 = d1, d elseif not d2 or d > d2 then d2 = d end end
+        end
+        if d1 then
+          local k1 = tostring(d1)
+          local last = Num(data.l and data.l[k1]) or Num(data.h[k1])
+          local prev
+          if d2 then local k2 = tostring(d2) prev = Num(data.l and data.l[k2]) or Num(data.h[k2]) end
+          if last and last > 0 then
+            local inst = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+            local cls, subName
+            if inst then local okI, _, _, sn, _, _, c = pcall(inst, id) if okI then cls, subName = Num(c), Str(sn) end end
+            local e = { cls = cls, subName = subName, key = key, id = id, last = last, day = d1, n = Num(data.a and data.a[k1]), pct = (prev and prev > 0) and (last - prev) / prev * 100 or nil, diff = prev and (last - prev) or nil }
+            market.next[key] = e
+            if not market.newest or d1 > market.newest then market.newest = d1 end
+          end
+        end
+      end
+    end
+  end
+end
+-- names come in a slice a frame: known ones are kept, unknown ones are asked for and tried again on the next pass
+local function NameStep(budget)
+  local order = market.order
+  if market.namePass >= 6 or #order == 0 then return end
+  local getName = C_Item and C_Item.GetItemNameByID
+  local ask = C_Item and C_Item.RequestLoadItemDataByID
+  local got = 0
+  for _ = 1, budget do
+    local id = order[market.nameAt]
+    if not id then
+      market.nameAt, market.namePass = 1, market.namePass + 1
+      if market.gotNames then market.gotNames, market.ranked = false, false end
+      return
+    end
+    if not market.names[id] then
+      local name
+      if getName then local ok, n = pcall(getName, id) if ok then name = Str(n) end end
+      if not name and _G.GetItemInfo then local ok, n = pcall(_G.GetItemInfo, id) if ok then name = Str(n) end end
+      if name and name ~= "" then market.names[id] = name market.gotNames = true got = got + 1
+      elseif ask and market.namePass < 3 then pcall(ask, id) end
+    end
+    market.nameAt = market.nameAt + 1
+  end
+end
+local function Rank()
+  market.ranked = true
+  local hot, up, down, dear, listed, mine = {}, {}, {}, {}, {}, {}
+  local newest = market.newest or 0
+  local count = 0
+  local sector, query = market.sector, market.query:lower()
+  local found = {}
+  for _, e in pairs(market.all) do
+    count = count + 1
+    local fresh = newest - e.day <= 3
+    local pass = sector == 1 or SectorOf(e) == sector
+    if query ~= "" then
+      -- searching: every good whose name holds the words, however stale, whatever the floor
+      local name = market.names[e.id]
+      pass = name and name:lower():find(query, 1, true) and true or false
+      if pass then found[#found + 1] = e end
+      pass = false
+    end
+    if fresh and pass then
+      dear[#dear + 1] = e
+      if e.n and e.n > 0 then listed[#listed + 1] = e end
+      -- a move only counts when there is something behind it: more than a couple on sale, and not pocket change
+      if e.pct and e.last >= 100 and (e.n or 0) >= 3 and math.abs(e.pct) >= 0.5 and math.abs(e.pct) < 900 then
+        hot[#hot + 1] = e
+        if e.pct > 0 then up[#up + 1] = e else down[#down + 1] = e end
+      end
+    end
+  end
+  market.count = count
+  -- hot weighs the size of the move by how much of it is trading
+  local function heat(e) return math.abs(e.pct) * math.log((e.n or 1) + 2) end
+  table.sort(hot, function(a, b) local x, y = heat(a), heat(b) if x ~= y then return x > y end return a.key < b.key end)
+  table.sort(up, function(a, b) if a.pct ~= b.pct then return a.pct > b.pct end return a.key < b.key end)
+  table.sort(down, function(a, b) if a.pct ~= b.pct then return a.pct < b.pct end return a.key < b.key end)
+  table.sort(dear, function(a, b) if a.last ~= b.last then return a.last > b.last end return a.key < b.key end)
+  table.sort(listed, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.key < b.key end)
+  -- mine: what is in the bags, and what was put on the watch list
+  local held, seen = {}, {}
+  local C = _G.C_Container
+  if C and C.GetContainerNumSlots and C.GetContainerItemInfo then
+    for bag = 0, 4 do
+      local okN, n = pcall(C.GetContainerNumSlots, bag)
+      for slot = 1, (okN and Num(Plain(n)) or 0) do
+        local okI, info = pcall(C.GetContainerItemInfo, bag, slot)
+        local id = okI and type(info) == "table" and Num(Plain(info.itemID)) or nil
+        if id then held[id] = (held[id] or 0) + (Num(Plain(info.stackCount)) or 1) end
+      end
+    end
+  end
+  local worth, was = 0, 0
+  local function add(key)
+    local e = market.all[tostring(key)]
+    if e and not seen[e.key] then seen[e.key] = true mine[#mine + 1] = e end
+  end
+  for id, n in pairs(held) do
+    local e = market.all[tostring(id)]
+    if e then e.held = n worth = worth + e.last * n was = was + (e.last - (e.diff or 0)) * n add(id) end
+  end
+  if type(OwlHUDDB.marketWatch) == "table" then for id in pairs(OwlHUDDB.marketWatch) do add(id) end end
+  if sector ~= 1 then local keep = {} for _, e in ipairs(mine) do if SectorOf(e) == sector then keep[#keep + 1] = e end end mine = keep end
+  table.sort(mine, function(a, b) local x, y = (a.held or 0) * a.last, (b.held or 0) * b.last if x ~= y then return x > y end return a.key < b.key end)
+  market.worth, market.was = worth, was
+  local function top(t, n) local out = {} for i = 1, math.min(#t, n) do out[i] = t[i] end return out end
+  market.lists = { top(hot, 60), top(up, 60), top(down, 60), top(dear, 60), top(listed, 60), mine }
+  if query ~= "" then
+    -- names that begin with what was typed come first, then the dearest
+    table.sort(found, function(a, b)
+      local na, nb = market.names[a.id]:lower(), market.names[b.id]:lower()
+      local pa, pb = na:sub(1, #query) == query, nb:sub(1, #query) == query
+      if pa ~= pb then return pa end
+      if a.last ~= b.last then return a.last > b.last end
+      return a.key < b.key
+    end)
+    local f = top(found, 80)
+    market.lists = { f, f, f, f, f, f }
+  end
+end
+local function PctText(p) if not p then return "new" end return (p > 0 and "+" or "") .. string.format(math.abs(p) >= 100 and "%.0f%%" or "%.1f%%", p) end
+local function Tone(p) if not p or math.abs(p) < 0.05 then return FLAT end return p > 0 and UP or DOWN end
+local LIST_N, SPARK_N, COLS, SEGS = 7, 14, 96, 30
+local function BuildMarket(page)
+  -- a flat dark sheet over the page: the windows' backdrop is lovely, and wrong for reading numbers
+  page.sheet = CreateFrame("Frame", nil, page)
+  page.sheet:SetPoint("TOPLEFT", page, "TOPLEFT", 10, 2)
+  page.sheet:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -10, -6)
+  if page.sheet.SetFrameLevel and page.GetFrameLevel then pcall(page.sheet.SetFrameLevel, page.sheet, math.max(0, (Num(page:GetFrameLevel()) or 2) - 1)) end
+  page.sheet.panel = stage.Panel(page.sheet, "BACKGROUND")
+  page.sheet.panel.Color(0.045, 0.048, 0.055, 0.985)
+  local function T(parent, size, col, bold) local t = Text(parent, "GameFontHighlightSmall", col[1], col[2], col[3]) Face(t, size, bold) return t end
+  -- ---- left: the board ----
+  local LX, LW = 26, 312
+  page.head = T(page, 17, INK, true) page.head:SetPoint("TOPLEFT", page, "TOPLEFT", LX, -8) page.head:SetText("Markets")
+  page.sub = T(page, 10, DIM) page.sub:SetPoint("LEFT", page.head, "RIGHT", 8, -2)
+  page.bags = T(page, 11, INK) page.bags:SetPoint("TOPRIGHT", page, "TOPRIGHT", -26, -12)
+  -- a box to type a name into
+  page.findBack = CreateFrame("Frame", nil, page)
+  page.findBack:SetSize(178, 20) page.findBack:SetPoint("TOPLEFT", page, "TOPLEFT", LX + 150, -8)
+  page.findBack.panel = stage.Panel(page.findBack, "BACKGROUND") page.findBack.panel.Color(0.11, 0.115, 0.13, 1)
+  page.findHint = T(page.findBack, 10, DIM) page.findHint:SetPoint("LEFT", page.findBack, "LEFT", 9, 0) page.findHint:SetText("Search any good...")
+  local okE, box = pcall(CreateFrame, "EditBox", nil, page.findBack)
+  if okE and box and box.SetAutoFocus then
+    box:SetPoint("TOPLEFT", page.findBack, "TOPLEFT", 9, 0) box:SetPoint("BOTTOMRIGHT", page.findBack, "BOTTOMRIGHT", -8, 0)
+    box:SetAutoFocus(false)
+    if box.SetFontObject then pcall(box.SetFontObject, box, "GameFontHighlightSmall") end
+    if box.SetFont then pcall(box.SetFont, box, "Fonts\\ARIALN.TTF", 11, "") end
+    if box.SetMaxLetters then box:SetMaxLetters(30) end
+    if box.SetTextColor then box:SetTextColor(INK[1], INK[2], INK[3]) end
+    box:SetScript("OnTextChanged", function(self)
+      local t = Str(self:GetText()) or ""
+      t = t:gsub("^%s+", ""):gsub("%s+$", "")
+      if t ~= market.query then market.query, market.offset, market.sel, market.ranked = t, 0, nil, false if page.Fill then page.Fill() end end
+      if t == "" then page.findHint:Show() else page.findHint:Hide() end
+    end)
+    box:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    page.find = box
+  end
+  page.pills = {}
+  local px = LX
+  for i, name in ipairs(TABS) do
+    local b = CreateFrame("Button", nil, page)
+    local w = 20 + #name * 5.4
+    b:SetSize(w, 19) b:SetPoint("TOPLEFT", page, "TOPLEFT", px, -34)
+    px = px + w + 4
+    b.panel = stage.Panel(b, "BACKGROUND")
+    b.label = T(b, 10, INK, true) b.label:SetPoint("CENTER", b, "CENTER", 0, 0) b.label:SetText(name)
+    b:SetScript("OnClick", function() market.tab, market.offset, market.sel = i, 0, nil page.Fill() end)
+    b:SetScript("OnEnter", function(self) if market.tab ~= i then self.panel.Color(0.2, 0.21, 0.23, 1) end end)
+    b:SetScript("OnLeave", function(self) if market.tab ~= i then self.panel.Color(0.11, 0.115, 0.13, 1) end end)
+    page.pills[i] = b
+  end
+  -- the floors: one chip for each craft's goods, right across the page
+  page.chips = {}
+  local cx = LX
+  for i, sc in ipairs(SECTORS) do
+    local b = CreateFrame("Button", nil, page)
+    local w = 18 + #sc[1] * 5.2
+    b:SetSize(w, 17) b:SetPoint("TOPLEFT", page, "TOPLEFT", cx, -58)
+    cx = cx + w + 4
+    b.panel = stage.Panel(b, "BACKGROUND")
+    b.label = T(b, 10, DIM, true) b.label:SetPoint("CENTER", b, "CENTER", 0, 0) b.label:SetText(sc[1])
+    b:SetScript("OnClick", function() market.sector, market.offset, market.sel, market.ranked = i, 0, nil, false page.Fill() end)
+    page.chips[i] = b
+  end
+  page.list = {}
+  for i = 1, LIST_N do
+    local r = CreateFrame("Button", nil, page)
+    r:SetSize(LW, 28) r:SetPoint("TOPLEFT", page, "TOPLEFT", LX, -82 - (i - 1) * 29)
+    r.bg = r:CreateTexture(nil, "BACKGROUND") r.bg:SetAllPoints() r.bg:SetColorTexture(1, 1, 1, 0)
+    r.rule = r:CreateTexture(nil, "BORDER") r.rule:SetColorTexture(1, 1, 1, 0.055) r.rule:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 20, 0) r.rule:SetSize(LW - 20, 1)
+    r.rank = T(r, 10, FAINT) r.rank:SetPoint("LEFT", r, "LEFT", 0, 0) r.rank:SetWidth(16)
+    r.icon = r:CreateTexture(nil, "ARTWORK") r.icon:SetSize(20, 20) r.icon:SetPoint("LEFT", r, "LEFT", 19, 0)
+    if r.icon.SetTexCoord then r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+    r.name = T(r, 12, INK, true) r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 46, -3) r.name:SetWidth(116)
+    if r.name.SetWordWrap then r.name:SetWordWrap(false) end
+    if r.name.SetJustifyH then r.name:SetJustifyH("LEFT") end
+    r.note = T(r, 9, DIM) r.note:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 46, 3)
+    r.spark = {}
+    for k = 1, SPARK_N do local t = r:CreateTexture(nil, "ARTWORK") t:SetSize(2, 2) r.spark[k] = t end
+    r.price = T(r, 11, INK) r.price:SetPoint("RIGHT", r, "RIGHT", -56, 0)
+    r.pill = r:CreateTexture(nil, "ARTWORK") r.pill:SetSize(50, 18) r.pill:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+    r.pct = T(r, 10, INK, true) r.pct:SetPoint("CENTER", r.pill, "CENTER", 0, 0)
+    r:SetScript("OnEnter", function(self)
+      if not self.on then self.bg:SetColorTexture(1, 1, 1, 0.05) end
+      if self.id and GameTooltip and GameTooltip.SetOwner then
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.id)) then GameTooltip:SetText(self.name:GetText() or "") end
+        GameTooltip:Show()
+      end
+    end)
+    r:SetScript("OnLeave", function(self) if not self.on then self.bg:SetColorTexture(1, 1, 1, 0) end if GameTooltip then GameTooltip:Hide() end end)
+    r:SetScript("OnClick", function(self) if self.key then market.sel = self.key page.Fill() end end)
+    page.list[i] = r
+  end
+  -- the wheel moves the list three rows at a time and stops at each end
+  page.Wheel = function(dir)
+    local list = market.lists[market.tab] or {}
+    local top = math.max(0, #list - LIST_N)
+    local to = math.max(0, math.min(top, market.offset + dir * 3))
+    if to ~= market.offset then market.offset = to page.Fill() end
+  end
+  local function Pager(label, dx, step)
+    local b = CreateFrame("Button", nil, page)
+    b:SetSize(22, 18) b:SetPoint("TOPLEFT", page, "TOPLEFT", LX + dx, -290)
+    b.panel = stage.Panel(b, "BACKGROUND") b.panel.Color(0.11, 0.115, 0.13, 1)
+    b.label = T(b, 12, INK, true) b.label:SetPoint("CENTER", b, "CENTER", 0, 0) b.label:SetText(label)
+    b:SetScript("OnClick", function()
+      local list = market.lists[market.tab] or {}
+      market.offset = market.offset + step * LIST_N
+      if market.offset < 0 then market.offset = math.max(0, math.floor((#list - 1) / LIST_N) * LIST_N) end
+      if market.offset >= #list then market.offset = 0 end
+      page.Fill()
+    end)
+    return b
+  end
+  page.prev, page.nextB = Pager("<", 0, -1), Pager(">", 26, 1)
+  page.count = T(page, 10, DIM) page.count:SetPoint("LEFT", page.nextB, "RIGHT", 8, 0)
+  page.fresh = T(page, 10, DIM) page.fresh:SetPoint("TOPRIGHT", page, "TOPLEFT", LX + LW, -294)
+  -- ---- right: the one you picked ----
+  local RX, RW, CH, CY = 362, 374, 96, -146
+  page.tName = T(page, 12, DIM, true) page.tName:SetPoint("TOPLEFT", page, "TOPLEFT", RX, -82) page.tName:SetWidth(RW - 70)
+  if page.tName.SetWordWrap then page.tName:SetWordWrap(false) end
+  if page.tName.SetJustifyH then page.tName:SetJustifyH("LEFT") end
+  page.tIcon = page:CreateTexture(nil, "ARTWORK") page.tIcon:SetSize(30, 30) page.tIcon:SetPoint("TOPRIGHT", page, "TOPLEFT", RX + RW, -82)
+  if page.tIcon.SetTexCoord then page.tIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+  page.tPrice = T(page, 26, INK, true) page.tPrice:SetPoint("TOPLEFT", page, "TOPLEFT", RX, -96)
+  page.tMove = T(page, 11, UP, true) page.tMove:SetPoint("TOPLEFT", page, "TOPLEFT", RX, -124)
+  page.chart = CreateFrame("Frame", nil, page)
+  page.chart:SetPoint("TOPLEFT", page, "TOPLEFT", RX, CY) page.chart:SetSize(RW, CH)
+  page.cols = {}
+  local cw = RW / COLS
+  for k = 1, COLS do local c = page.chart:CreateTexture(nil, "BACKGROUND") c:SetPoint("BOTTOMLEFT", page.chart, "BOTTOMLEFT", (k - 1) * cw, 0) c:SetSize(cw + 0.3, 2) page.cols[k] = c end
+  -- the line itself: true line segments where the game can draw them, thin caps on the columns where it cannot
+  page.segs, page.caps = {}, {}
+  if page.chart.CreateLine then
+    for k = 1, SEGS do
+      local ok, ln = pcall(page.chart.CreateLine, page.chart, nil, "ARTWORK")
+      if ok and type(ln) == "table" and ln.SetStartPoint and ln.SetEndPoint then if ln.SetThickness then ln:SetThickness(2) end page.segs[k] = ln else page.segs = {} break end
+    end
+  end
+  if #page.segs == 0 then for k = 1, COLS do local cap = page.chart:CreateTexture(nil, "ARTWORK") cap:SetSize(cw + 0.6, 2) page.caps[k] = cap end end
+  page.dash = {}
+  for k = 1, 38 do local d = page.chart:CreateTexture(nil, "BORDER") d:SetColorTexture(1, 1, 1, 0.16) d:SetSize(4, 1) page.dash[k] = d end
+  page.dot = page.chart:CreateTexture(nil, "OVERLAY") page.dot:SetTexture(MEDIA .. "fx_mote.tga") page.dot:SetSize(16, 16)
+  page.hi = T(page.chart, 9, DIM) page.hi:SetPoint("TOPRIGHT", page.chart, "TOPRIGHT", 0, 10)
+  page.lo = T(page.chart, 9, DIM) page.lo:SetPoint("BOTTOMRIGHT", page.chart, "BOTTOMRIGHT", 0, -11)
+  page.from = T(page.chart, 9, DIM) page.from:SetPoint("BOTTOMLEFT", page.chart, "BOTTOMLEFT", 0, -11)
+  page.ranges = {}
+  for i, r in ipairs(RANGES) do
+    local b = CreateFrame("Button", nil, page)
+    b:SetSize(34, 18) b:SetPoint("TOPLEFT", page, "TOPLEFT", RX + (i - 1) * 38, CY - CH - 16)
+    b.panel = stage.Panel(b, "BACKGROUND")
+    b.label = T(b, 10, INK, true) b.label:SetPoint("CENTER", b, "CENTER", 0, 0) b.label:SetText(r[1])
+    b:SetScript("OnClick", function() market.range = i page.Fill() end)
+    page.ranges[i] = b
+  end
+  page.watch = CreateFrame("Button", nil, page)
+  page.watch:SetSize(86, 18) page.watch:SetPoint("TOPRIGHT", page, "TOPLEFT", RX + RW, CY - CH - 16)
+  page.watch.panel = stage.Panel(page.watch, "BACKGROUND") page.watch.panel.Color(0.11, 0.115, 0.13, 1)
+  page.watch.label = T(page.watch, 10, INK, true) page.watch.label:SetPoint("CENTER", page.watch, "CENTER", 0, 0)
+  page.watch:SetScript("OnClick", function()
+    local e = market.sel and market.all[market.sel]
+    if not e then return end
+    if type(OwlHUDDB.marketWatch) ~= "table" then OwlHUDDB.marketWatch = {} end
+    OwlHUDDB.marketWatch[e.key] = (not OwlHUDDB.marketWatch[e.key]) or nil
+    market.ranked = false
+    page.Fill()
+  end)
+  page.cells = {}
+  for i = 1, 4 do
+    local c = {}
+    local x, y = RX + (i - 1) * (RW / 4), CY - CH - 42
+    c.label = T(page, 9, DIM) c.label:SetPoint("TOPLEFT", page, "TOPLEFT", x, y)
+    c.value = T(page, 12, INK, true) c.value:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 11)
+    page.cells[i] = c
+  end
+  page.none = T(page, 13, INK) page.none:SetPoint("CENTER", page, "CENTER", 0, 0) page.none:SetWidth(W - 200)
+  if page.none.SetJustifyH then page.none:SetJustifyH("CENTER") end
+  local right = { page.tName, page.tIcon, page.tPrice, page.tMove, page.chart, page.watch }
+  local function ShowAll(on)
+    for _, o in ipairs({ page.head, page.sub, page.bags, page.prev, page.nextB, page.count, page.fresh }) do if on then o:Show() else o:Hide() end end
+    for _, o in ipairs(right) do if on then o:Show() else o:Hide() end end
+    for _, b in ipairs(page.pills) do if on then b:Show() else b:Hide() end end
+    for _, b in ipairs(page.chips) do if on then b:Show() else b:Hide() end end
+    if on then page.findBack:Show() else page.findBack:Hide() end
+    for _, b in ipairs(page.ranges) do if on then b:Show() else b:Hide() end end
+    for _, c in ipairs(page.cells) do if on then c.label:Show() c.value:Show() else c.label:Hide() c.value:Hide() end end
+    if not on then for _, r in ipairs(page.list) do r:Hide() end end
+  end
+  local function Draw(e)
+    local id = e.id
+    local name, icon = NameIcon(id)
+    page.tName:SetText((name or "Loading...") .. (e.held and ("   ·   you hold " .. e.held) or ""))
+    page.tIcon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    page.tPrice:SetText(Coin(e.last))
+    local full = History(e.key) or {}
+    local days = RANGES[market.range][2]
+    local hist = {}
+    local newest = full[#full] and full[#full].day or 0
+    for _, d in ipairs(full) do if newest - d.day < days then hist[#hist + 1] = d end end
+    if #hist == 0 then hist = { { day = e.day, low = e.last, n = e.n } } end
+    local n = #hist
+    local first, last = hist[1].low, hist[n].low
+    local tone = n > 1 and Tone((last - first) / first * 100) or Tone(e.pct)
+    if tone == FLAT then tone = { 0.8, 0.82, 0.86 } end
+    local span = n > 1 and (last - first) or (e.diff or 0)
+    local pct = n > 1 and (first > 0 and (last - first) / first * 100 or 0) or e.pct
+    page.tMove:SetText((span >= 0 and "+" or "-") .. Coin(math.abs(span)) .. "  (" .. PctText(pct) .. ")   " .. (n > 1 and ((hist[n].day - hist[1].day) == 1 and "since yesterday" or ("over " .. (hist[n].day - hist[1].day) .. " days")) or "since the scan before"))
+    page.tMove:SetTextColor(tone[1], tone[2], tone[3])
+    local lo, hi = hist[1].low, hist[1].low
+    for _, d in ipairs(hist) do if d.low < lo then lo = d.low end if d.low > hi then hi = d.low end end
+    local pad = hi - lo
+    if pad <= 0 then pad = math.max(1, hi * 0.1) end
+    local base, top = lo - pad * 0.18, hi + pad * 0.12
+    local function Y(v) return (v - base) / (top - base) * CH end
+    local function X(i) return n > 1 and (i - 1) / (n - 1) * RW or RW / 2 end
+    for k = 1, COLS do
+      local at = n > 1 and (k - 1) / (COLS - 1) * (n - 1) + 1 or 1
+      local i0 = math.floor(at)
+      local i1 = math.min(n, i0 + 1)
+      local h = Y(hist[i0].low + (hist[i1].low - hist[i0].low) * (at - i0))
+      page.cols[k]:SetHeight(math.max(1, h))
+      page.cols[k]:SetColorTexture(tone[1], tone[2], tone[3], 0.05 + 0.13 * (h / CH))
+      local cap = page.caps[k]
+      if cap then cap:ClearAllPoints() cap:SetPoint("BOTTOMLEFT", page.chart, "BOTTOMLEFT", (k - 1) * cw, h - 1) cap:SetColorTexture(tone[1], tone[2], tone[3], 1) end
+    end
+    for k, ln in ipairs(page.segs) do
+      if k < n and k <= SEGS then
+        ln:SetStartPoint("BOTTOMLEFT", page.chart, X(k), Y(hist[k].low))
+        ln:SetEndPoint("BOTTOMLEFT", page.chart, X(k + 1), Y(hist[k + 1].low))
+        if ln.SetColorTexture then ln:SetColorTexture(tone[1], tone[2], tone[3], 1) end
+        ln:Show()
+      else ln:Hide() end
+    end
+    -- where it opened, as a dotted line across
+    local y0 = Y(first)
+    for k, d in ipairs(page.dash) do d:ClearAllPoints() d:SetPoint("LEFT", page.chart, "BOTTOMLEFT", (k - 1) * (RW / 38), y0) if n > 1 then d:Show() else d:Hide() end end
+    page.dot:ClearAllPoints() page.dot:SetPoint("CENTER", page.chart, "BOTTOMLEFT", X(n), Y(last)) page.dot:SetVertexColor(tone[1], tone[2], tone[3], 1)
+    page.hi:SetText(Coin(hi)) page.lo:SetText(Coin(lo)) page.from:SetText(n > 1 and (hist[1].date or "") or "")
+    for i, b in ipairs(page.ranges) do
+      local on = i == market.range
+      b.panel.Color(on and tone[1] * 0.9 or 0.11, on and tone[2] * 0.9 or 0.115, on and tone[3] * 0.9 or 0.13, 1)
+      b.label:SetTextColor(on and 0.03 or INK[1], on and 0.04 or INK[2], on and 0.05 or INK[3])
+    end
+    local watched = type(OwlHUDDB.marketWatch) == "table" and OwlHUDDB.marketWatch[e.key]
+    page.watch.label:SetText(watched and "Watching" or "+ Watch")
+    page.watch.panel.Color(watched and 0.2 or 0.11, watched and 0.21 or 0.115, watched and 0.24 or 0.13, 1)
+    local sum, cnt = 0, 0
+    for i = math.max(1, #full - 6), #full do sum = sum + full[i].low cnt = cnt + 1 end
+    local allLo, allHi
+    for _, d in ipairs(full) do if not allLo or d.low < allLo then allLo = d.low end if not allHi or d.low > allHi then allHi = d.low end end
+    local cells = { { "WEEK AVERAGE", cnt > 0 and Coin(sum / cnt) or "-" }, { "ON SALE", e.n and tostring(e.n) or "-" },
+      { "LOW - HIGH", (allLo and Coin(allLo) or "-") .. " - " .. (allHi and Coin(allHi) or "-") }, { e.held and "YOURS ARE WORTH" or "DAYS ON RECORD", e.held and Coin(e.held * e.last) or tostring(#full) } }
+    for i, c in ipairs(page.cells) do c.label:SetText(cells[i][1]) c.value:SetText(cells[i][2]) end
+  end
+  page.Fill = function()
+    page.sheet:Show()
+    local A = AH()
+    if not A then
+      ShowAll(false)
+      page.none:SetText("The market reads its prices from the Auctionator addon, and it is not running.\n\nWith Auctionator on, every scan at the auction house adds a day to every chart here.")
+      page.none:Show()
+      return
+    end
+    if not market.scanning and Now() - market.scanAt > 90 then market.scanning, market.next, market.cursor, market.newest = true, {}, nil, nil end
+    if not next(market.all) then
+      ShowAll(false)
+      page.none:SetText(market.scanning and "Reading the market..." or "No prices yet.\n\nOpen the auction house and let Auctionator run a scan. Each scan adds a day to every chart.")
+      page.none:Show()
+      return
+    end
+    page.none:Hide()
+    ShowAll(true)
+    if not market.ranked then Rank() end
+    local list = market.lists[market.tab] or {}
+    if market.offset >= #list then market.offset = 0 end
+    local searching = market.query ~= ""
+    for i, b in ipairs(page.pills) do
+      local on = i == market.tab and not searching
+      b.panel.Color(on and 0.96 or 0.11, on and 0.97 or 0.115, on and 0.98 or 0.13, 1)
+      b.label:SetTextColor(on and 0.04 or (searching and DIM[1] or INK[1]), on and 0.05 or (searching and DIM[2] or INK[2]), on and 0.06 or (searching and DIM[3] or INK[3]))
+    end
+    for i, b in ipairs(page.chips) do
+      local on = i == market.sector and not searching
+      b.panel.Color(on and 0.10 or 0.075, on and 0.52 or 0.08, on and 0.28 or 0.09, 1)
+      b.label:SetTextColor(on and 1 or DIM[1], on and 1 or DIM[2], on and 1 or DIM[3])
+    end
+    local chosen = market.sel and market.all[market.sel]
+    if not chosen then chosen = list[market.offset + 1] or list[1] or select(2, next(market.all)) market.sel = chosen and chosen.key end
+    for i, r in ipairs(page.list) do
+      local e = list[market.offset + i]
+      if e then
+        local name, icon = NameIcon(e.id)
+        r.key, r.id, r.on = e.key, e.id, e.key == market.sel
+        r.bg:SetColorTexture(1, 1, 1, r.on and 0.09 or 0)
+        r.rank:SetText(tostring(market.offset + i))
+        r.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        if name then market.names[e.id] = name end
+        r.name:SetText(name or "Loading...")
+        r.note:SetText((e.held and ("You hold " .. e.held) or (e.n and (e.n .. " on sale") or "")))
+        r.price:SetText(Coin(e.last))
+        local tone = Tone(e.pct)
+        r.pill:SetColorTexture(tone[1] * 0.92, tone[2] * 0.92, tone[3] * 0.92, 1)
+        r.pct:SetText(PctText(e.pct))
+        r.pct:SetTextColor(0.03, 0.04, 0.05)
+        local hist = History(e.key) or {}
+        local first = math.max(1, #hist - SPARK_N + 1)
+        local lo, hi
+        for k = first, #hist do local v = hist[k].low if not lo or v < lo then lo = v end if not hi or v > hi then hi = v end end
+        local have = #hist - first + 1
+        for k = 1, SPARK_N do
+          local d = hist[first + k - 1]
+          local t = r.spark[k]
+          if d and have > 1 then
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", r, "LEFT", 170 + (k - 1) / (have - 1) * 40, -8 + ((hi > lo) and (d.low - lo) / (hi - lo) or 0.5) * 16)
+            t:SetColorTexture(tone[1], tone[2], tone[3], 1)
+            t:Show()
+          else t:Hide() end
+        end
+        r:Show()
+      else r:Hide() end
+    end
+    if chosen then for _, o in ipairs(right) do o:Show() end Draw(chosen) else for _, o in ipairs(right) do o:Hide() end end
+    local empty = searching and "No good by that name yet" or (market.tab == 6 and "Nothing of yours here has a price" or (market.sector > 1 and "Nothing on this floor yet" or "Needs two scan days to rank"))
+    page.count:SetText(#list == 0 and empty or ((market.offset + 1) .. "-" .. math.min(#list, market.offset + LIST_N) .. " of " .. #list .. (searching and " found" or "")))
+    page.sub:SetText(market.count .. " goods")
+    if page.splash and page.splash:IsShown() and page.splash.SetFrameLevel and page.GetFrameLevel then pcall(page.splash.SetFrameLevel, page.splash, (Num(page:GetFrameLevel()) or 2) + 20) end
+    local worth = market.worth or 0
+    if worth > 0 then
+      local diff = worth - (market.was or worth)
+      local tone = math.abs(diff) < 1 and DIM or (diff > 0 and UP or DOWN)
+      page.bags:SetText("Bags  " .. Coin(worth) .. string.format("  |cff%02x%02x%02x%s%s|r", tone[1] * 255, tone[2] * 255, tone[3] * 255, diff >= 0 and "+" or "-", Coin(math.abs(diff))))
+    else page.bags:SetText("") end
+    local today = Today()
+    local age = today and market.newest and (today - market.newest) or nil
+    page.fresh:SetText(age == nil and "" or (age <= 0 and "Scanned today" or (age == 1 and "Scanned yesterday" or ("Scanned " .. age .. " days ago"))))
+  end
+  -- the opening card: a second of black, the mark, the name, a green line drawn across, and a short figure of notes
+  local sp = CreateFrame("Frame", nil, page)
+  sp:SetAllPoints(page.sheet)
+  if sp.SetFrameLevel and page.GetFrameLevel then pcall(sp.SetFrameLevel, sp, (Num(page:GetFrameLevel()) or 2) + 20) end
+  if sp.EnableMouse then sp:EnableMouse(true) end
+  sp.bg = sp:CreateTexture(nil, "BACKGROUND") sp.bg:SetAllPoints() sp.bg:SetColorTexture(0.02, 0.022, 0.026, 1)
+  sp.mark = sp:CreateTexture(nil, "ARTWORK") sp.mark:SetTexture(MEDIA .. "market_icon.tga") sp.mark:SetSize(64, 64) sp.mark:SetPoint("CENTER", sp, "CENTER", 0, 40)
+  sp.title = T(sp, 30, INK, true) sp.title:SetPoint("TOP", sp.mark, "BOTTOM", 0, -10) sp.title:SetText("OWL MARKET")
+  sp.tag = T(sp, 11, DIM) sp.tag:SetPoint("TOP", sp.title, "BOTTOM", 0, -6) sp.tag:SetText("every good on the auction house, charted")
+  sp.line = sp:CreateTexture(nil, "ARTWORK") sp.line:SetColorTexture(UP[1], UP[2], UP[3], 1) sp.line:SetPoint("TOPLEFT", sp.tag, "BOTTOMLEFT", -30, -12) sp.line:SetSize(1, 2)
+  sp.spark = sp:CreateTexture(nil, "OVERLAY") sp.spark:SetTexture(MEDIA .. "fx_mote.tga") sp.spark:SetSize(14, 14) sp.spark:SetVertexColor(UP[1], UP[2], UP[3], 1)
+  sp:Hide()
+  page.splash = sp
+  page.Live = function(e)
+    local now = Now()
+    -- just opened (the page was not live a moment ago): play the card, unless it played very recently
+    if now - (page.liveAt or -100) > 0.6 and now - market.splashAt > 15 and OwlHUDDB.marketSplash ~= false and AH() then
+      market.splashAt, page.splashT = now, 0
+      sp:SetAlpha(1) sp:Show()
+      if OwlHUDDB.sound and type(PlaySoundFile) == "function" then pcall(PlaySoundFile, MEDIA .. "market_open.ogg", "SFX") end
+    end
+    page.liveAt = now
+    if page.splashT then
+      page.splashT = page.splashT + e
+      local p = page.splashT / 1.05
+      if p >= 1 then page.splashT = nil sp:Hide()
+      else
+        local grow = math.min(1, p / 0.55)
+        grow = 1 - (1 - grow) ^ 3
+        local w = (Num(sp.tag:GetStringWidth()) or 220) + 60
+        sp.line:SetWidth(math.max(1, w * grow))
+        sp.spark:ClearAllPoints() sp.spark:SetPoint("CENTER", sp.line, "LEFT", w * grow, 0)
+        local pop = p < 0.18 and (0.8 + p / 0.18 * 0.25) or (p < 0.3 and 1.05 - (p - 0.18) / 0.12 * 0.05 or 1)
+        sp.mark:SetSize(64 * pop, 64 * pop)
+        sp:SetAlpha(p > 0.78 and (1 - p) / 0.22 or 1)
+      end
+    end
+    if not market.scanning and market.order[1] then local okN = pcall(NameStep, 220) if okN and not market.ranked and now - (page.refillAt or 0) > 1 then page.refillAt = now page.Fill() end end
+    if market.scanning then
+      local ok = pcall(ScanStep, 2500)
+      if not ok then market.scanning = false end
+      if not market.scanning then page.Fill() end
+    end
+  end
+  if page.HookScript then pcall(page.HookScript, page, "OnHide", function() if GameTooltip then GameTooltip:Hide() end end) end
+end
+O.commands.market = function(arg)
+  arg = type(arg) == "string" and arg or ""
+  local id = tonumber(arg:match("item:(%d+)") or arg:match("^%s*add%s+(%d+)") or "")
+  if arg:find("^%s*add") or id then
+    if not id then O.Print("/owl market add, then shift-click an item to put its link after it.") return end
+    if type(OwlHUDDB.marketWatch) ~= "table" then OwlHUDDB.marketWatch = {} end
+    OwlHUDDB.marketWatch[tostring(id)] = true
+    market.ranked = false
+    O.Print("watching " .. (NameIcon(id) or ("item " .. id)) .. ". It is under Mine on the market page once Auctionator has a price for it.")
+  elseif arg:find("reset") then
+    OwlHUDDB.marketWatch = nil
+    market.ranked = false
+    O.Print("your market watch list is cleared.")
+  else O.commands.roost("market") end
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.market = function()
+  local n = {} for i, l in ipairs(market.lists) do n[#n + 1] = TABS[i] .. "=" .. #l end
+  return "auctionator=" .. tostring(AH() ~= nil) .. " goods=" .. market.count .. " scanning=" .. tostring(market.scanning) .. " tab=" .. TABS[market.tab] .. " sel=" .. tostring(market.sel) .. " " .. table.concat(n, " ")
+end
+
+local BUILDERS = { BuildOwls, BuildFlock, BuildPost, BuildTrophies, BuildCrafts, BuildAsk, BuildSettings, BuildMarket }
 
 -- ---------- the window ----------
 local function Build()
@@ -13498,7 +14405,7 @@ local function Build()
   if roost.SetFrameStrata then roost:SetFrameStrata("DIALOG") end
   if roost.EnableMouse then roost:EnableMouse(true) end
   roost.panel = stage.Panel(roost, "BACKGROUND")
-  roost.panel.Color(0.0, 0.02, 0.09, 0.92)
+  roost.panel.Color(0.03, 0.03, 0.04, 0.94)
   roost.title = Text(roost, "GameFontNormalLarge", BLUE[1], BLUE[2], BLUE[3])
   roost.title:SetPoint("TOPLEFT", roost, "TOPLEFT", 30, -16)
   roost.title:SetText("The Roost")
@@ -13508,20 +14415,20 @@ local function Build()
   roost.rule:SetSize(W - 48, 1)
   -- the cursor: a soft light that slides under the page you are on
   roost.cursor = CreateFrame("Frame", nil, roost)
-  roost.cursor:SetSize(96, 24)
+  roost.cursor:SetSize(84, 24)
   roost.cursor.panel = stage.Panel(roost.cursor, "BACKGROUND")
-  roost.cursor.panel.Color(0.25, 0.5, 0.9, 0.55)
+  roost.cursor.panel.Color(0.92, 0.62, 0.18, 0.5)
   roost.cursorX, roost.cursorTo = 0, 0
   for i, name in ipairs(PAGE_NAMES) do
     local t = CreateFrame("Button", nil, roost)
-    t:SetSize(96, 24)
-    t:SetPoint("TOPLEFT", roost, "TOPLEFT", 28 + (i - 1) * 104, -44)
+    t:SetSize(84, 24)
+    t:SetPoint("TOPLEFT", roost, "TOPLEFT", 28 + (i - 1) * 89, -44)
     t.label = Text(t, "GameFontNormal", 1, 1, 1)
     t.label:SetPoint("CENTER", t, "CENTER", 0, 0)
     t.label:SetText(name)
     t:SetScript("OnClick", function() roost.Go(i) end)
     t:SetScript("OnEnter", function(self) self.label:SetTextColor(1, 0.85, 0.4) end)
-    t:SetScript("OnLeave", function(self) local on = (i == current) self.label:SetTextColor(on and 1 or 0.6, on and 1 or 0.7, on and 1 or 0.85) end)
+    t:SetScript("OnLeave", function(self) local on = (i == current) self.label:SetTextColor(on and 1 or 0.64, on and 0.9 or 0.58, on and 0.6 or 0.5) end)
     tabs[i] = t
     local page = CreateFrame("Frame", nil, roost)
     page:SetPoint("TOPLEFT", roost, "TOPLEFT", 0, -80)
@@ -13531,7 +14438,7 @@ local function Build()
   end
   roost.hint = Text(roost, "GameFontDisableSmall")
   roost.hint:SetPoint("BOTTOMLEFT", roost, "BOTTOMLEFT", 30, 16)
-  roost.hint:SetText("Scroll to turn the page.  Esc closes.")
+  roost.hint:SetText("Click a tab to turn the page.  Esc closes.")
   roost.close = Button(roost, "Close", 70, function() roost:Hide() end)
   roost.close:SetPoint("BOTTOMRIGHT", roost, "BOTTOMRIGHT", -24, 12)
   roost.outfits = Button(roost, "Wardrobe", 80, function() roost:Hide() if O.commands.wardrobe then O.commands.wardrobe("") end end)
@@ -13542,14 +14449,18 @@ local function Build()
     flipDir = (i >= current) and 1 or -1
     for k, page in ipairs(pages) do if k == i then page:Show() else page:Hide() end end
     current, flipT = i, 0
-    roost.cursorTo = (i - 1) * 104
-    for k, t in ipairs(tabs) do t.label:SetTextColor(k == i and 1 or 0.6, k == i and 1 or 0.7, k == i and 1 or 0.85) end
+    roost.cursorTo = (i - 1) * 89
+    for k, t in ipairs(tabs) do t.label:SetTextColor(k == i and 1 or 0.64, k == i and 0.9 or 0.58, k == i and 0.6 or 0.5) end
     pages[i].Fill()
     roost.fillAt = 0
   end
   if roost.EnableMouseWheel then
     roost:EnableMouseWheel(true)
-    roost:SetScript("OnMouseWheel", function(_, delta) roost.Go(current + ((Num(delta) or 0) > 0 and -1 or 1)) end)
+    -- the wheel never turns the page: it scrolls the page you are on, where that page has something to scroll
+    roost:SetScript("OnMouseWheel", function(_, delta)
+      local page = pages[current]
+      if page and page.Wheel then O.Try("roost wheel", page.Wheel, (Num(delta) or 0) > 0 and -1 or 1) end
+    end)
   end
   roost.t = 0
   roost:SetScript("OnUpdate", function(_, e)
@@ -13579,7 +14490,7 @@ local function Build()
       end
       if page.Live then page.Live(e) end
       roost.fillAt = (roost.fillAt or 0) + e
-      local typing = pages[3].edit and pages[3].edit.HasFocus and pages[3].edit:HasFocus()
+      local typing = page.edit and page.edit.HasFocus and page.edit:HasFocus()
       if roost.fillAt >= 1.5 and not typing then roost.fillAt = 0 page.Fill() end
     end)
   end)
@@ -13594,7 +14505,7 @@ local function Toggle(pageNumber)
   roost.Go(pageNumber or current)
 end
 O.commands.roost = function(arg)
-  local want = ({ owls = 1, flock = 2, board = 2, post = 3, letters = 3, trophies = 4, awards = 4, ask = 5, settings = 6, options = 6 })[arg or ""]
+  local want = ({ owls = 1, flock = 2, board = 2, post = 3, letters = 3, trophies = 4, awards = 4, crafts = 5, ask = 6, settings = 7, options = 7, market = 8, prices = 8 })[arg or ""]
   Toggle(want)
 end
 O.commands.board = function() Toggle(2) end
@@ -13602,7 +14513,7 @@ O.commands.flock = O.commands.board
 -- a click on him opens the Roost; his settings are a page of it now
 Owl.oldOptions = O.OwlOptions
 O.OwlOptions = function() Toggle() end
-O.commands.options = function() Toggle(6) end
+O.commands.options = function() Toggle(7) end
 O.commands.menu = function() Toggle() end
 O.commands.settings = O.commands.options
 end
@@ -13611,6 +14522,8 @@ end
 do
 local room, roomAt, roomSide = 0, 0, nil
 Owl.stage.Room = function(side)
+  -- he no longer swells when he talks, so nobody has to step aside (unless the old growing is switched back on)
+  if OwlHUDDB.talkGrow ~= true then return 0 end
   local now = Now()
   if now ~= roomAt or side ~= roomSide then
     local want = 0
@@ -13639,6 +14552,7 @@ end
 do
 local friends = Owl.cos.friends
 local seen, order = {}, {}            -- by name: { at, level, class, zone, by }
+Owl.foeSeen = seen
 local told, toldAt, burst = {}, -100, {}
 local stats = { scans = 0, mine = 0, heard = 0, sent = 0, threats = 0, targetRead = "untested", focus = "untested", partyTargets = 0 }
 local function Clean(text, limit) return (tostring(text or ""):gsub("[|;%c]", ""):sub(1, limit)) end
@@ -13785,7 +14699,11 @@ local function Look(unit, viaGroup)
   if not name then return end
   local level, class = Plain(UnitLevel(unit)), Plain((UnitClass(unit)))
   local fresh = Note(name, type(level) == "number" and level or nil, type(class) == "string" and class or nil, Zone(), nil)
-  if fresh then stats.mine = stats.mine + 1 if name ~= "Someone" then Share(name, level, class) end end
+  if fresh then
+    stats.mine = stats.mine + 1
+    if name ~= "Someone" then Share(name, level, class) end
+    if Owl.onFoeFresh then local okF, errF = pcall(Owl.onFoeFresh, name) if not okF then Owl.Oops("hot zones", errF) end end
+  end
   if Owl.Spot then pcall(Owl.Spot, unit) end
   -- is this one looking at you?
   local onYou = Q("UnitIsUnit", unit .. "target", "player")
@@ -13995,7 +14913,7 @@ local function Pin(i, canvas)
   p.back = p:CreateTexture(nil, "BACKGROUND")
   p.back:SetTexture(MEDIA .. "gem_white.tga")
   p.back:SetAllPoints(p)
-  if p.back.SetVertexColor then p.back:SetVertexColor(0.0, 0.02, 0.09, 0.85) end
+  if p.back.SetVertexColor then p.back:SetVertexColor(0.03, 0.03, 0.04, 0.85) end
   p.owl = p:CreateTexture(nil, "ARTWORK")
   p.owl:SetPoint("CENTER", p, "CENTER", 0, 1)
   p.owl:SetSize(26, 26)
@@ -14030,6 +14948,7 @@ local function OnShown(spot, shown)
   if x < 0 or x > 1 or y < 0 or y > 1 then return nil end
   return x, y
 end
+Owl.mapApi = { Canvas = Canvas, OnShown = OnShown, MySpot = MySpot }
 local function Draw()
   local canvas, wm = Canvas()
   if not canvas then return end
@@ -14112,13 +15031,5063 @@ Owl.probe.map = function()
 end
 end
 
+-- =====================================================================================
+-- The flock's tools: a cry for help when an enemy player kills you, a flag to say "meet me here", the places
+-- the flock has seen trouble, a book of auction prices everyone adds to, who in the flock can make what, and a
+-- note of where you left off.
+-- =====================================================================================
+do
+local friends = Owl.cos.friends
+local api = Owl.mapApi or {}
+local stage = Owl.stage
+local function Clean(text, limit) return (tostring(text or ""):gsub("[|;,%c]", ""):sub(1, limit)) end
+local function Coin(copper)
+  copper = math.floor(Num(copper) or 0)
+  local g, s, c = math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100
+  if g > 0 then return g .. "g" .. (s > 0 and (" " .. s .. "s") or "") end
+  if s > 0 then return s .. "s" .. (c > 0 and (" " .. c .. "c") or "") end
+  return c .. "c"
+end
+local function Ago(seconds)
+  seconds = math.max(0, seconds)
+  if seconds < 90 then return "just now" end
+  if seconds < 3600 then return math.floor(seconds / 60) .. " min ago" end
+  if seconds < 172800 then return math.floor(seconds / 3600) .. " h ago" end
+  return math.floor(seconds / 86400) .. " days ago"
+end
+local function InPvp()
+  local inside, kind = Q("IsInInstance")
+  return inside and (kind == "pvp" or kind == "arena") and true or false
+end
+-- to every owl in the flock: the ones in your group by the group's channel, the rest by whisper
+local function Flock(kind, line)
+  if OwlHUDDB.social == false then return 0 end
+  local n = 0
+  if Owl.net and Q("IsInGroup") then pcall(Owl.net.Send, kind, line) n = n + 1 end
+  for who, data in pairs(friends) do
+    if data.far and not data.leaving then Owl.Wsp(who, kind .. "|" .. Name() .. "|" .. line) n = n + 1 end
+  end
+  return n
+end
+local function ZoneOf(map)
+  if C_Map and C_Map.GetMapInfo and map then
+    local ok, info = pcall(C_Map.GetMapInfo, map)
+    local name = ok and type(info) == "table" and Plain(info.name)
+    if type(name) == "string" and name ~= "" then return name end
+  end
+  return Zone()
+end
+local stats = { sos = 0, sosHeard = 0, meet = 0, meetHeard = 0, hot = 0, hotHeard = 0, drawn = 0, clickHook = "untested" }
+
+-- ---------- marks on the map: a cry for help, a meeting flag, and where trouble has been seen ----------
+local marks = {}     -- { kind = "sos"|"meet"|"hot"|"death", who, map, x, y, zone, text, at, ttl }
+local function Mark(kind, who, map, x, y, zone, text, ttl)
+  -- one cry and one flag per friend; trouble spots pile up
+  if kind == "sos" or kind == "meet" then
+    for i = #marks, 1, -1 do if marks[i].kind == kind and marks[i].who == who then table.remove(marks, i) end end
+  end
+  marks[#marks + 1] = { kind = kind, who = who, map = tonumber(map), x = tonumber(x) or 0, y = tonumber(y) or 0, zone = zone, text = text, at = Now(), ttl = ttl }
+  while #marks > 60 do table.remove(marks, 1) end
+end
+local function Spot10k()
+  local map, x, y = nil, nil, nil
+  if api.MySpot then map, x, y = api.MySpot() end
+  return map or 0, math.floor((x or 0) * 10000 + 0.5), math.floor((y or 0) * 10000 + 0.5)
+end
+
+-- ---------- 1. the gank alarm ----------
+O.defaults.sos = true
+local sosAt = -100
+local function SendSOS(reason, foe, what)
+  if OwlHUDDB.sos == false or InPvp() then return false end
+  if Now() - sosAt < 60 then return false end
+  sosAt = Now()
+  local map, x, y = Spot10k()
+  local zone = Clean(Zone(), 40)
+  local sent = Flock("SOS", map .. ";" .. x .. ";" .. y .. ";" .. zone .. ";" .. reason .. ";" .. Clean(foe, 24) .. ";" .. Clean(what, 30))
+  stats.sos = stats.sos + 1
+  if map > 0 and (x > 0 or y > 0) then Mark(reason == "down" and "death" or "hot", Me(), map, x / 10000, y / 10000, zone, foe, 3600) end
+  return sent > 0
+end
+O.On("PLAYER_DEAD", function()
+  local k = Owl.killer
+  if type(k) ~= "table" or not k.player or Now() - (Num(k.at) or -100) > 5 then return end
+  local e = type(Owl.foeSeen) == "table" and Owl.foeSeen[k.name] or nil
+  local what = e and (((type(e.level) == "number" and e.level > 0) and ("level " .. e.level) or "level ??") .. (e.class and (" " .. e.class) or "")) or ""
+  if SendSOS("down", k.name, what) then O.Print("your owl has told the flock: killed by " .. tostring(k.name) .. ".") end
+end)
+O.commands.sos = function(arg)
+  if arg == "off" or arg == "on" then
+    OwlHUDDB.sos = arg == "on"
+    O.Print("calling the flock when an enemy player kills you" .. (OwlHUDDB.sos and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    return
+  end
+  if OwlHUDDB.sos == false then O.Print("the alarm is off. /owl sos on") return end
+  if Now() - sosAt < 60 then O.Print("he called for help a moment ago. Give them a minute.") return end
+  if SendSOS("help", "", "") then O.Print("your owl is calling the flock for help.") else O.Print("there is nobody in the flock to hear it right now.") end
+end
+O.commands.sostoggle = function() O.commands.sos(OwlHUDDB.sos == false and "on" or "off") end
+
+-- ---------- 2. meet me here ----------
+local meetAt = -100
+local function SendMeet(map, x, y, note)
+  if Now() - meetAt < 10 then return false end
+  meetAt = Now()
+  local zone = Clean(ZoneOf(map), 40)
+  local sent = Flock("MEET", map .. ";" .. math.floor(x * 10000 + 0.5) .. ";" .. math.floor(y * 10000 + 0.5) .. ";" .. zone .. ";" .. Clean(note, 60))
+  stats.meet = stats.meet + 1
+  Mark("meet", Me(), map, x, y, zone, note, 900)
+  O.Print(sent > 0 and ("your flag is on the flock's maps: " .. zone .. ".") or "flag planted, but nobody in the flock is about to see it.")
+  return true
+end
+O.commands.meet = function(arg, raw)
+  local note = (type(raw) == "string" and raw or arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  local map, x, y = nil, nil, nil
+  if api.MySpot then map, x, y = api.MySpot() end
+  if not map or not x then O.Print("he cannot tell where you are standing right now (inside a dungeon, perhaps).") return end
+  SendMeet(map, x, y, note)
+end
+
+-- ---------- 3. hot zones ----------
+local hotAt = -100
+Owl.onFoeFresh = function(name)
+  if InPvp() then return end
+  local map, x, y = Spot10k()
+  if map == 0 or (x == 0 and y == 0) then return end
+  Mark("hot", Me(), map, x / 10000, y / 10000, Zone(), name, 3600)
+  if Now() - hotAt < 20 or OwlHUDDB.shareFoes == false then return end
+  hotAt = Now()
+  Flock("HOT", map .. ";" .. x .. ";" .. y .. ";" .. Clean(Zone(), 40) .. ";" .. Clean(name, 24))
+  stats.hot = stats.hot + 1
+end
+local function HotIn(zone, within)
+  local n = 0
+  for _, m in ipairs(marks) do
+    if (m.kind == "hot" or m.kind == "death") and m.zone == zone and Now() - m.at < within then n = n + 1 end
+  end
+  return n
+end
+O.On("ZONE_CHANGED_NEW_AREA", function()
+  if not OwlHUDDB.sense or InPvp() then return end
+  local zone = Zone()
+  local n = HotIn(zone, 1800)
+  if n >= 3 then
+    if Owl.Hoot then pcall(Owl.Hoot, "hoot_soft") end
+    Say("hotzone" .. zone, "Hot zone. The flock has seen trouble here " .. n .. " times in the last half hour. It is on your map.", 900)
+  end
+end)
+O.commands.hot = function()
+  O.Print("|cffffd100Where the flock has seen trouble|r (last hour)")
+  local zones, order = {}, {}
+  for _, m in ipairs(marks) do
+    if (m.kind == "hot" or m.kind == "death") and Now() - m.at < 3600 and m.zone then
+      if not zones[m.zone] then zones[m.zone] = { n = 0, deaths = 0, last = 0 } order[#order + 1] = m.zone end
+      local z = zones[m.zone]
+      z.n = z.n + 1
+      if m.kind == "death" then z.deaths = z.deaths + 1 end
+      if m.at > z.last then z.last = m.at end
+    end
+  end
+  table.sort(order, function(a, b) return zones[a].n > zones[b].n end)
+  if #order == 0 then print("  Nothing in the last hour. Quiet out there.") end
+  for _, zone in ipairs(order) do
+    local z = zones[zone]
+    print("  " .. zone .. ": " .. z.n .. (z.n == 1 and " sighting" or " sightings") .. (z.deaths > 0 and (", " .. z.deaths .. (z.deaths == 1 and " death" or " deaths")) or "") .. ", last " .. Ago(Now() - z.last))
+  end
+  print("  Red patches on your world map show where.")
+end
+
+-- ---------- hearing all three ----------
+local netBefore = Owl.onNet
+Owl.onNet = function(kind, sender, owl, extra)
+  if netBefore then local okNet, errNet = pcall(netBefore, kind, sender, owl, extra) if not okNet then Owl.Oops("message " .. tostring(kind), errNet) end end
+  if type(extra) ~= "string" or sender == Me() then return end
+  local known = friends[sender] or (type(OwlHUDDB.flock) == "table" and OwlHUDDB.flock[sender])
+  if kind == "SOS" and known then
+    local map, x, y, zone, reason, foe, what = extra:match("^(%d+);(%d+);(%d+);([^;]*);(%a+);([^;]*);([^;]*)$")
+    if not map then return end
+    stats.sosHeard = stats.sosHeard + 1
+    local down = reason == "down"
+    local placed = tonumber(map) > 0 and (tonumber(x) > 0 or tonumber(y) > 0)
+    if placed then
+      Mark("sos", sender, map, tonumber(x) / 10000, tonumber(y) / 10000, zone, foe, 300)
+      if down then Mark("death", sender, map, tonumber(x) / 10000, tonumber(y) / 10000, zone, foe, 3600) end
+    end
+    if OwlHUDDB.sos == false then return end
+    if Owl.Hoot then pcall(Owl.Hoot, "hoot_alarm", true) end
+    local lines = { "In " .. (zone ~= "" and zone or "parts unknown") .. "." }
+    if down and foe ~= "" then lines[#lines + 1] = "Killed by " .. stage.Key(foe) .. (what ~= "" and (", " .. what) or "") .. "." end
+    if placed then lines[#lines + 1] = "The spot is marked on your map." end
+    stage.Notice(sender .. (down and " is down!" or " is calling for help!"), lines, 10)
+    if stage.Speak then pcall(stage.Speak, sender, "Help!", 3) end
+    if Owl.rep and Owl.rep.Show and OwlHUDDB.replies ~= false then
+      pcall(Owl.rep.Show, Owl.Addr(sender), sender .. (down and " is down:" or " needs help:"), { { "On my way!" }, { "Can't right now, sorry." }, { "Where exactly?" } }, 60)
+    end
+  elseif kind == "MEET" and known then
+    local map, x, y, zone, note = extra:match("^(%d+);(%d+);(%d+);([^;]*);([^;]*)$")
+    if not map then return end
+    stats.meetHeard = stats.meetHeard + 1
+    Mark("meet", sender, map, tonumber(x) / 10000, tonumber(y) / 10000, zone, note, 900)
+    if Owl.Hoot then pcall(Owl.Hoot, "hoot_soft") end
+    Say("meet" .. sender .. Now(), sender .. " wants to meet in " .. (zone ~= "" and zone or "a place I cannot name") .. (note ~= "" and (": \"" .. note .. "\"") or ".") .. " The flag is on your map.", 0, "u")
+    if Owl.rep and Owl.rep.Show and OwlHUDDB.replies ~= false then
+      pcall(Owl.rep.Show, Owl.Addr(sender), sender .. " wants to meet:", { { "On my way!" }, { "Give me a few minutes." }, { "Can't right now." } }, 60)
+    end
+  elseif kind == "HOT" and known then
+    local map, x, y, zone, name = extra:match("^(%d+);(%d+);(%d+);([^;]*);([^;]*)$")
+    if not map then return end
+    stats.hotHeard = stats.hotHeard + 1
+    Mark("hot", sender, map, tonumber(x) / 10000, tonumber(y) / 10000, zone, name, 3600)
+  end
+end
+
+-- ---------- drawing the marks ----------
+local pool = {}
+local function Pin(i, canvas)
+  local p = pool[i]
+  if p then return p end
+  p = CreateFrame("Frame", nil, canvas)
+  p:SetSize(30, 30)
+  if p.SetFrameStrata then p:SetFrameStrata("HIGH") end
+  p.tex = p:CreateTexture(nil, "ARTWORK")
+  p.tex:SetAllPoints(p)
+  p.name = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  p.name:SetPoint("TOP", p, "BOTTOM", 0, 1)
+  p:SetScript("OnEnter", function(self)
+    local tip, m = _G.GameTooltip, self.mark
+    if type(tip) ~= "table" or not tip.SetOwner or not m then return end
+    tip:SetOwner(self, "ANCHOR_RIGHT")
+    if m.kind == "sos" then tip:AddLine(tostring(m.who) .. " called for help here", 1, 0.4, 0.4)
+    elseif m.kind == "meet" then tip:AddLine(tostring(m.who) .. " wants to meet here", 1, 0.82, 0)
+    elseif m.kind == "death" then tip:AddLine(tostring(m.who) .. " was killed here", 1, 0.4, 0.4)
+    else tip:AddLine("Enemy player seen by " .. tostring(m.who), 1, 0.6, 0.4) end
+    if type(m.text) == "string" and m.text ~= "" then tip:AddLine(m.kind == "meet" and ("\"" .. m.text .. "\"") or m.text, 1, 1, 1) end
+    tip:AddLine(Ago(Now() - m.at), 0.7, 0.7, 0.7)
+    tip:Show()
+  end)
+  p:SetScript("OnLeave", function() local tip = _G.GameTooltip if type(tip) == "table" and tip.Hide then tip:Hide() end end)
+  pool[i] = p
+  return p
+end
+local hooked = false
+local function HookClicks(wm)
+  if hooked then return end
+  hooked = true
+  local sc = wm.ScrollContainer
+  if type(sc) ~= "table" or not sc.HookScript or not sc.GetNormalizedCursorPosition then stats.clickHook = "no way to read a click here" return end
+  local ok = pcall(sc.HookScript, sc, "OnMouseUp", function(self, button)
+    if button ~= "LeftButton" or not (type(_G.IsAltKeyDown) == "function" and _G.IsAltKeyDown()) then return end
+    O.Try("owl meet click", function()
+      local x, y = self:GetNormalizedCursorPosition()
+      local map = wm.GetMapID and wm:GetMapID()
+      x, y, map = Num(Plain(x)), Num(Plain(y)), Num(Plain(map))
+      if x and y and map and x >= 0 and x <= 1 and y >= 0 and y <= 1 then SendMeet(map, x, y, "") end
+    end)
+  end)
+  stats.clickHook = ok and "ok" or "refused"
+end
+local function Draw()
+  if not api.Canvas then return end
+  local canvas, wm = api.Canvas()
+  if not canvas then return end
+  HookClicks(wm)
+  local shown = wm.GetMapID and Num(Plain(select(2, pcall(wm.GetMapID, wm)))) or nil
+  local w, h = Num(canvas:GetWidth()) or 0, Num(canvas:GetHeight()) or 0
+  local scale = Num(canvas.GetScale and canvas:GetScale()) or 1
+  local n, now = 0, Now()
+  for i = #marks, 1, -1 do if now - marks[i].at > marks[i].ttl then table.remove(marks, i) end end
+  if shown and w > 0 and h > 0 and OwlHUDDB.friendPins ~= false then
+    for _, m in ipairs(marks) do
+      local x, y = nil, nil
+      if m.map and m.map > 0 then x, y = api.OnShown(m, shown) end
+      if x then
+        n = n + 1
+        local p = Pin(n, canvas)
+        p.mark = m
+        local age = (now - m.at) / m.ttl
+        local size, mouse = 30, true
+        if m.kind == "hot" or m.kind == "death" then
+          p.tex:SetTexture(MEDIA .. "glow.tga")
+          if p.tex.SetVertexColor then
+            if m.kind == "death" then p.tex:SetVertexColor(0.75, 0.0, 0.15, 0.8 * (1 - age * 0.7)) else p.tex:SetVertexColor(1, 0.2, 0.1, 0.6 * (1 - age * 0.8)) end
+          end
+          size = m.kind == "death" and 70 or 54
+          p.name:SetText("")
+        elseif m.kind == "meet" then
+          p.tex:SetTexture(MEDIA .. "pin_meet.tga")
+          if p.tex.SetVertexColor then p.tex:SetVertexColor(1, 1, 1, 1) end
+          size = 34
+          p.name:SetText("|cffffd24aMeet " .. tostring(m.who) .. "|r")
+        else
+          p.tex:SetTexture(MEDIA .. "pin_sos.tga")
+          if p.tex.SetVertexColor then p.tex:SetVertexColor(1, 1, 1, 1) end
+          size = 30 + 8 * math.abs(math.sin(now * 4))
+          p.name:SetText("|cffff6060" .. tostring(m.who) .. "|r")
+        end
+        p:SetSize(size, size)
+        if p.SetScale and scale > 0 then p:SetScale(1 / scale) end
+        if p.SetFrameLevel and canvas.GetFrameLevel then pcall(p.SetFrameLevel, p, (Num(canvas:GetFrameLevel()) or 1) + ((m.kind == "hot" or m.kind == "death") and 2 or 6)) end
+        p:ClearAllPoints()
+        p:SetPoint("CENTER", canvas, "TOPLEFT", x * w * scale, -y * h * scale)
+        if p.EnableMouse then p:EnableMouse(mouse) end
+        p:Show()
+      end
+    end
+  end
+  for i = n + 1, #pool do pool[i]:Hide() end
+  stats.drawn = n
+end
+local drawAcc = 0
+local drawer = CreateFrame("Frame")
+drawer:SetScript("OnUpdate", function(_, e)
+  drawAcc = drawAcc + e
+  if drawAcc < 0.25 then return end
+  drawAcc = 0
+  local wm = _G.WorldMapFrame
+  if type(wm) == "table" and wm.IsShown and wm:IsShown() then
+    local ok, err = pcall(Draw)
+    if not ok then Owl.Oops("marks on the map", err) end
+  end
+end)
+
+-- ---------- 6. the flock's price book ----------
+O.defaults.priceBook = true
+local priceStats = { seen = 0, heard = 0, sent = 0, source = "nothing yet" }
+local outbox = {}
+local function Prices()
+  if type(OwlHUDDB.prices) ~= "table" then OwlHUDDB.prices = {} end
+  if not OwlHUDDB.pricesChecked then
+    -- prices he noted himself before 4.5 came from a quick look at the browse page: kept, but marked as rough
+    OwlHUDDB.pricesChecked = true
+    for _, e in pairs(OwlHUDDB.prices) do if type(e) == "table" and not e.by then e.rough = true end end
+  end
+  return OwlHUDDB.prices
+end
+local function Learn(id, price, by, at)
+  id, price = Num(id), Num(price)
+  if not id or not price or price <= 0 or OwlHUDDB.priceBook == false then return false end
+  local book = Prices()
+  local have = book[id]
+  at = at or Clock()
+  if have and (Num(have.at) or 0) >= at then return false end
+  -- something of your own that you saw a moment ago is not replaced by a friend's older news
+  book[id] = { p = math.floor(price), at = at, by = by }
+  return true
+end
+local function Trim()
+  local book, n = Prices(), 0
+  for _ in pairs(book) do n = n + 1 end
+  if n <= 700 then return end
+  local ids = {}
+  for id, e in pairs(book) do ids[#ids + 1] = { id, Num(e.at) or 0 } end
+  table.sort(ids, function(a, b) return a[2] < b[2] end)
+  for i = 1, n - 600 do book[ids[i][1]] = nil end
+end
+-- Auctionator, when you run it, has scanned every listing and knows the true lowest price for one: he trusts it over
+-- his own glance at the auction window, which on a browse page can be an opening bid or the price of a whole stack
+local function Auct(id)
+  local A = _G.Auctionator
+  local v1 = type(A) == "table" and type(A.API) == "table" and A.API.v1 or nil
+  if type(v1) ~= "table" or type(v1.GetAuctionPriceByItemID) ~= "function" then return nil end
+  local ok, p = pcall(v1.GetAuctionPriceByItemID, "OwlHUD", id)
+  p = ok and Num(Plain(p)) or nil
+  if not p or p <= 0 then return nil end
+  local days = 0
+  if type(v1.GetAuctionAgeByItemID) == "function" then local okA, d = pcall(v1.GetAuctionAgeByItemID, "OwlHUD", id) days = okA and Num(Plain(d)) or 0 end
+  priceStats.auctionator = (priceStats.auctionator or 0) + 1
+  return math.floor(p), days
+end
+-- the price to go by: Auctionator's, unless he or a friend has seen something fresher
+local function Best(id)
+  local e = Prices()[id]
+  if type(e) ~= "table" or not e.p then e = nil end
+  local ap, days = Auct(id)
+  if ap then
+    local at = Clock() - days * 86400
+    -- his own rough glance never beats it; a careful look of his own, or a friend's word, only when fresher
+    if not e or at >= (Num(e.at) or 0) or (not e.by and e.rough) then return { p = ap, at = at, src = "a" } end
+  end
+  return e
+end
+local pending, flushing = {}, false
+local function Flush()
+  flushing = false
+  local list = pending
+  pending = {}
+  for id, v in pairs(list) do
+    local ap, days = Auct(id)
+    local exact = ap and days < 1
+    local have = Prices()[id]
+    -- a rough glance does not replace a careful price of your own from the last two days
+    local skip = v.rough and not exact and type(have) == "table" and not have.rough and not have.by and Clock() - (Num(have.at) or 0) < 2 * 86400
+    local price = exact and ap or v.unit
+    if not skip and Learn(id, price, nil, Clock()) then
+      if v.rough and not exact then Prices()[id].rough = true end
+      priceStats.seen = priceStats.seen + 1
+      outbox[id] = math.floor(price)
+    end
+  end
+end
+local function Saw(id, unit, rough)
+  id, unit = Num(id), Num(unit)
+  if not id or not unit or unit <= 0 then return end
+  local p = pending[id]
+  if not p or (p.rough and not rough) or (p.rough == rough and unit < p.unit) then pending[id] = { unit = unit, rough = rough and true or false } end
+  if flushing then return end
+  flushing = true
+  -- a moment's wait, so Auctionator has finished reading the same page
+  if C_Timer and C_Timer.After then C_Timer.After(3, function() O.Try("owl price book", Flush) end) else Flush() end
+end
+-- the auction house, whichever shape this game's is
+O.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
+  if not (C_AuctionHouse and C_AuctionHouse.GetBrowseResults) then return end
+  local ok, list = pcall(C_AuctionHouse.GetBrowseResults)
+  if not ok or type(list) ~= "table" then return end
+  priceStats.source = "browse"
+  for i = 1, math.min(#list, 200) do
+    local r = list[i]
+    if type(r) == "table" and type(r.itemKey) == "table" then Saw(Plain(r.itemKey.itemID), Plain(r.minPrice), true) end
+  end
+end)
+O.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(id)
+  id = Num(Plain(id))
+  if not id or not (C_AuctionHouse and C_AuctionHouse.GetCommoditySearchResultInfo) then return end
+  local ok, r = pcall(C_AuctionHouse.GetCommoditySearchResultInfo, id, 1)
+  if ok and type(r) == "table" then priceStats.source = "commodity" Saw(id, Plain(r.unitPrice)) end
+end)
+O.On("ITEM_SEARCH_RESULTS_UPDATED", function(key)
+  if type(key) ~= "table" or not (C_AuctionHouse and C_AuctionHouse.GetItemSearchResultInfo) then return end
+  local ok, r = pcall(C_AuctionHouse.GetItemSearchResultInfo, key, 1)
+  if ok and type(r) == "table" then priceStats.source = "item" Saw(Plain(key.itemID), Plain(r.buyoutAmount)) end
+end)
+O.On("AUCTION_ITEM_LIST_UPDATE", function()
+  if type(_G.GetNumAuctionItems) ~= "function" or type(_G.GetAuctionItemInfo) ~= "function" then return end
+  local okN, n = pcall(_G.GetNumAuctionItems, "list")
+  local low = {}
+  for i = 1, math.min(okN and Num(Plain(n)) or 0, 200) do
+    local r = { pcall(_G.GetAuctionItemInfo, "list", i) }
+    local count, buyout, id = Num(Plain(r[4])), Num(Plain(r[11])), Num(Plain(r[18]))
+    if r[1] and id and buyout and buyout > 0 and count and count > 0 then
+      local unit = buyout / count
+      if not low[id] or unit < low[id] then low[id] = unit end
+    end
+  end
+  for id, unit in pairs(low) do priceStats.source = "classic list" Saw(id, unit) end
+end)
+local function ItemName(id)
+  local fn = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+  if not fn then return nil end
+  local r = { pcall(fn, id) }
+  local name = r[1] and Plain(r[2])
+  return type(name) == "string" and name or nil, r[1] and Num(Plain(r[12])) or nil
+end
+local function PriceLine(id)
+  local e = Best(id)
+  if type(e) ~= "table" or not e.p then return nil end
+  local age = math.max(0, Clock() - (Num(e.at) or 0))
+  if age > 14 * 86400 then return nil end
+  return Coin(e.p) .. " each at auction (" .. (e.by and (tostring(e.by) .. ", ") or "") .. (e.src == "a" and "Auctionator, " or "") .. ((not e.by and e.src ~= "a" and e.rough) and "a rough look, " or "") .. Ago(age) .. ")", e.p, age, e.src
+end
+-- on the item's tooltip
+local function TipPrice(tip, data)
+  if OwlHUDDB.priceBook == false or OwlHUDDB.tipnotes == false then return end
+  local id = type(data) == "table" and Num(Plain(data.id)) or nil
+  if not id or not tip or not tip.AddLine then return end
+  local line, _, _, src = PriceLine(id)
+  -- Auctionator already writes its own price on the tooltip: he only adds a line when he knows something it does not
+  if line and src ~= "a" then tip:AddLine("Flock price: " .. line, 0.55, 0.8, 1) end
+end
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
+  pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tip, data) pcall(TipPrice, tip, data) end)
+  priceStats.tooltip = "new style"
+elseif type(_G.GameTooltip) == "table" and _G.GameTooltip.HookScript then
+  local ok = pcall(_G.GameTooltip.HookScript, _G.GameTooltip, "OnTooltipSetItem", function(tip)
+    pcall(function()
+      local _, link = tip:GetItem()
+      local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+      if id then TipPrice(tip, { id = id }) end
+    end)
+  end)
+  priceStats.tooltip = ok and "old style" or "none"
+end
+-- before you sell something to a vendor that the flock has seen go for far more
+local warnedAt = -1000
+O.On("MERCHANT_SHOW", function()
+  if OwlHUDDB.priceBook == false or not OwlHUDDB.tips or Now() - warnedAt < 600 then return end
+  if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return end
+  local best, bestGain = nil, 0
+  for bag = 0, 4 do
+    local okN, slots = pcall(C_Container.GetContainerNumSlots, bag)
+    for slot = 1, (okN and Num(Plain(slots))) or 0 do
+      local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+      local id = ok and type(info) == "table" and Num(Plain(info.itemID))
+      local e = id and Best(id)
+      if type(e) == "table" and e.p and not e.rough and Clock() - (Num(e.at) or 0) < 7 * 86400 then
+        local name, vendor = ItemName(id)
+        local count = Num(Plain(info.stackCount)) or 1
+        vendor = vendor or 0
+        local gain = (e.p - vendor) * count
+        if name and vendor > 0 and e.p >= vendor * 4 and gain >= 5000 and gain > bestGain then best, bestGain = { name = name, p = e.p, vendor = vendor, count = count }, gain end
+      end
+    end
+  end
+  if best then
+    warnedAt = Now()
+    Say("pricewarn", "Before you sell: " .. best.name .. " went for " .. Coin(best.p) .. " each at auction. This vendor gives " .. Coin(best.vendor) .. ".", 0, "u")
+  end
+end)
+O.commands.price = function(arg, raw)
+  local text = (type(raw) == "string" and raw or arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if text == "off" or text == "on" then
+    OwlHUDDB.priceBook = text == "on"
+    O.Print("the flock's price book" .. (OwlHUDDB.priceBook and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    return
+  end
+  local book, n = Prices(), 0
+  for _ in pairs(book) do n = n + 1 end
+  if text == "" then
+    O.Print("|cffffd100The flock's price book|r: " .. n .. " items. He adds to it whenever you or a friend looks through the auction house.")
+    print("  Ask about one with /owl price Iron Bar, or shift-click an item after /owl price")
+    return
+  end
+  local want = tonumber(text:match("item:(%d+)"))
+  local low, found = text:lower(), 0
+  for id, e in pairs(book) do
+    local name = ItemName(id)
+    if (want and id == want) or (not want and name and name:lower():find(low, 1, true)) then
+      local line = PriceLine(id)
+      if line and found < 10 then found = found + 1 print("  " .. (name or ("item " .. id)) .. ": " .. line) end
+    end
+  end
+  if found == 0 then O.Print("nothing in the book for \"" .. text .. "\" yet.") end
+end
+O.commands.pricetoggle = function() O.commands.price(OwlHUDDB.priceBook == false and "on" or "off") end
+
+-- ---------- 4. who in the flock can make what ----------
+local craftStats = { scans = 0, recipes = 0, source = "nothing yet", sent = 0, heard = 0 }
+local function MyCrafts()
+  local rec = Owl.Record()
+  if type(rec.crafts) ~= "table" then rec.crafts = {} end
+  return rec.crafts
+end
+local function FlockCrafts()
+  if type(OwlHUDDB.flockCrafts) ~= "table" then OwlHUDDB.flockCrafts = {} end
+  return OwlHUDDB.flockCrafts
+end
+local function LinkId(link) return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil end
+local craftQueue, craftSentTo = {}, {}
+local function QueueCrafts(who)
+  -- a list of numbers, thirty to a letter, sent a little apart so the game does not throttle them
+  for prof, entry in pairs(MyCrafts()) do
+    local ids = type(entry) == "table" and entry.ids or nil
+    if type(ids) == "table" and #ids > 0 then
+      local parts = math.ceil(#ids / 30)
+      for part = 1, parts do
+        local chunk = {}
+        for i = (part - 1) * 30 + 1, math.min(part * 30, #ids) do chunk[#chunk + 1] = ids[i] end
+        craftQueue[#craftQueue + 1] = { who = who, line = Clean(prof, 24) .. ";" .. part .. ";" .. parts .. ";" .. table.concat(chunk, ".") }
+      end
+    end
+  end
+end
+local function ScanCrafts()
+  local prof, ids, seen = nil, {}, {}
+  local function add(id) if id and not seen[id] and #ids < 400 then seen[id] = true ids[#ids + 1] = id end end
+  local T = _G.C_TradeSkillUI
+  if type(T) == "table" and T.GetAllRecipeIDs and T.GetRecipeInfo then
+    local okP, base = pcall(function() return T.GetBaseProfessionInfo and T.GetBaseProfessionInfo() or nil end)
+    prof = okP and type(base) == "table" and Plain(base.professionName) or nil
+    local ok, all = pcall(T.GetAllRecipeIDs)
+    for _, rid in ipairs(ok and type(all) == "table" and all or {}) do
+      local okI, info = pcall(T.GetRecipeInfo, rid)
+      if okI and type(info) == "table" and Plain(info.learned) then
+        local id = nil
+        if T.GetRecipeItemLink then local okL, link = pcall(T.GetRecipeItemLink, rid) id = okL and LinkId(Plain(link)) or nil end
+        if not id and T.GetRecipeOutputItemData then local okO, out = pcall(T.GetRecipeOutputItemData, rid) id = okO and type(out) == "table" and Num(Plain(out.itemID)) or nil end
+        add(id)
+      end
+    end
+    if #ids > 0 then craftStats.source = "new style" end
+  end
+  if #ids == 0 and type(_G.GetNumTradeSkills) == "function" and type(_G.GetTradeSkillInfo) == "function" then
+    local okL, line = pcall(_G.GetTradeSkillLine)
+    prof = okL and Plain(line) or prof
+    local okN, n = pcall(_G.GetNumTradeSkills)
+    for i = 1, math.min(okN and Num(Plain(n)) or 0, 600) do
+      local r = { pcall(_G.GetTradeSkillInfo, i) }
+      if r[1] and Plain(r[3]) ~= "header" and type(_G.GetTradeSkillItemLink) == "function" then
+        local okK, link = pcall(_G.GetTradeSkillItemLink, i)
+        add(okK and LinkId(Plain(link)) or nil)
+      end
+    end
+    if #ids > 0 then craftStats.source = "old style" end
+  end
+  craftStats.scans = craftStats.scans + 1
+  if type(prof) ~= "string" or prof == "" or prof == "UNKNOWN" or #ids == 0 then return end
+  table.sort(ids)
+  local mine = MyCrafts()
+  local before = type(mine[prof]) == "table" and type(mine[prof].ids) == "table" and #mine[prof].ids or 0
+  mine[prof] = { ids = ids, at = Clock() }
+  craftStats.recipes = #ids
+  if before ~= #ids then
+    craftSentTo = {}
+    for who, data in pairs(friends) do if not data.leaving then craftSentTo[who] = Now() QueueCrafts(who) end end
+  end
+end
+local scanAt = nil
+for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }) do
+  O.On(event, function() scanAt = Now() + 1 end)
+end
+-- searching: names come from the game's own item data, which it may need a moment to fetch
+local nameAsked = {}
+local function CraftName(id)
+  local name = ItemName(id)
+  if not name and not nameAsked[id] then
+    nameAsked[id] = true
+    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+  end
+  return name
+end
+Owl.crafts = {}
+Owl.crafts.Summary = function()
+  local out = {}
+  for who, profs in pairs(FlockCrafts()) do
+    local parts = {}
+    for prof, entry in pairs(type(profs) == "table" and profs or {}) do
+      local n = 0
+      for _ in pairs(type(entry) == "table" and type(entry.ids) == "table" and entry.ids or {}) do n = n + 1 end
+      if n > 0 then parts[#parts + 1] = prof .. " (" .. n .. ")" end
+    end
+    table.sort(parts)
+    if #parts > 0 then out[#out + 1] = who .. ": " .. table.concat(parts, ", ") end
+  end
+  table.sort(out)
+  return out
+end
+Owl.crafts.Search = function(text, limit)
+  local low, out, waiting = tostring(text or ""):lower(), {}, 0
+  for who, profs in pairs(FlockCrafts()) do
+    for prof, entry in pairs(type(profs) == "table" and profs or {}) do
+      for id in pairs(type(entry) == "table" and type(entry.ids) == "table" and entry.ids or {}) do
+        local name = CraftName(id)
+        if not name then waiting = waiting + 1
+        elseif low == "" or name:lower():find(low, 1, true) then out[#out + 1] = { name = name, who = who, prof = prof, id = id } end
+      end
+    end
+  end
+  table.sort(out, function(a, b) if a.name ~= b.name then return a.name < b.name end return a.who < b.who end)
+  while #out > (limit or 12) do table.remove(out) end
+  return out, waiting
+end
+-- things a friend can make that might be better than what you are wearing: by item level only, so "might"
+local SLOT = { INVTYPE_HEAD = 1, INVTYPE_NECK = 2, INVTYPE_SHOULDER = 3, INVTYPE_CHEST = 5, INVTYPE_ROBE = 5, INVTYPE_WAIST = 6, INVTYPE_LEGS = 7, INVTYPE_FEET = 8,
+  INVTYPE_WRIST = 9, INVTYPE_HAND = 10, INVTYPE_CLOAK = 15, INVTYPE_WEAPON = 16, INVTYPE_2HWEAPON = 16, INVTYPE_WEAPONMAINHAND = 16, INVTYPE_SHIELD = 17 }
+Owl.crafts.Upgrades = function(limit)
+  local fn = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+  local out = {}
+  if not fn then return out end
+  local level = Level()
+  for who, profs in pairs(FlockCrafts()) do
+    for prof, entry in pairs(type(profs) == "table" and profs or {}) do
+      for id in pairs(type(entry) == "table" and type(entry.ids) == "table" and entry.ids or {}) do
+        local r = { pcall(fn, id) }
+        local name, ilvl, need, loc = r[1] and Plain(r[2]), Num(Plain(r[5])), Num(Plain(r[6])) or 0, Plain(r[10])
+        local slot = type(loc) == "string" and SLOT[loc] or nil
+        if type(name) == "string" and ilvl and slot and need <= level and need >= level - 12 then
+          local worn = 0
+          local link = Plain(GetInventoryItemLink and GetInventoryItemLink("player", slot))
+          if type(link) == "string" then local w = { pcall(fn, link) } worn = Num(Plain(w[5])) or 0 end
+          if ilvl > worn + 2 then out[#out + 1] = { name = name, who = who, prof = prof, gain = ilvl - worn, id = id } end
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.gain > b.gain end)
+  while #out > (limit or 4) do table.remove(out) end
+  return out
+end
+O.commands.make = function(arg, raw)
+  local text = (type(raw) == "string" and raw or arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  O.Print("|cffffd100Who can make what|r")
+  local summary = Owl.crafts.Summary()
+  if #summary == 0 then print("  Nothing yet. A friend's owl learns their recipes when they open a profession window, then tells yours.") return end
+  if text == "" then
+    for _, line in ipairs(summary) do print("  " .. line) end
+    print("  Search with /owl make bracers")
+    return
+  end
+  local list, waiting = Owl.crafts.Search(text, 10)
+  for _, r in ipairs(list) do print("  " .. r.name .. ": " .. r.who .. " (" .. r.prof .. ")") end
+  if #list == 0 then print("  Nobody in the flock makes anything called \"" .. text .. "\"." .. (waiting > 0 and " (Still fetching some names: try again in a moment.)" or "")) end
+end
+
+local netBefore2 = Owl.onNet
+Owl.onNet = function(kind, sender, owl, extra)
+  if netBefore2 then local okNet, errNet = pcall(netBefore2, kind, sender, owl, extra) if not okNet then Owl.Oops("message " .. tostring(kind), errNet) end end
+  if type(extra) ~= "string" or sender == Me() then return end
+  local known = friends[sender] or (type(OwlHUDDB.flock) == "table" and OwlHUDDB.flock[sender])
+  if (kind == "HELLO" or kind == "HI") and friends[sender] then
+    if not craftSentTo[sender] or Now() - craftSentTo[sender] > 1800 then craftSentTo[sender] = Now() QueueCrafts(sender) end
+  elseif kind == "PRC" and known and OwlHUDDB.priceBook ~= false then
+    local n = 0
+    for id, price, age in extra:gmatch("(%d+):(%d+):(%d+)") do
+      if n < 20 and Learn(tonumber(id), tonumber(price), sender, Clock() - tonumber(age)) then n = n + 1 end
+    end
+    priceStats.heard = priceStats.heard + n
+    if n > 0 then Trim() end
+  elseif kind == "CRF" and known then
+    local prof, part, parts, list = extra:match("^([^;]+);(%d+);(%d+);([%d%.]*)$")
+    if not prof then return end
+    local all = FlockCrafts()
+    local people = 0
+    for _ in pairs(all) do people = people + 1 end
+    if not all[sender] and people >= 12 then return end
+    if type(all[sender]) ~= "table" then all[sender] = {} end
+    if tonumber(part) == 1 or type(all[sender][prof]) ~= "table" then all[sender][prof] = { ids = {}, at = Clock() } end
+    local n = 0
+    for id in list:gmatch("%d+") do if n < 40 then n = n + 1 all[sender][prof].ids[tonumber(id)] = true end end
+    craftStats.heard = craftStats.heard + n
+  end
+end
+
+-- ---------- 7. where you left off ----------
+local left = nil
+O.On("PLAYER_LOGIN", function()
+  local rec = Owl.Record()
+  left = type(rec.left) == "table" and rec.left or nil
+end)
+O.On("PLAYER_LOGOUT", function()
+  pcall(function()
+    local rec = Owl.Record()
+    local levels = {}
+    for name, m in pairs(type(OwlHUDDB.flock) == "table" and OwlHUDDB.flock or {}) do if type(m) == "table" and m.level then levels[name] = m.level end end
+    local sub = Plain(GetSubZoneText and GetSubZoneText())
+    rec.left = { at = Clock(), zone = Zone(), sub = type(sub) == "string" and sub ~= "" and sub or nil, level = Level(), flock = levels }
+  end)
+end)
+local function LeftOff(byHand)
+  if not left and not byHand then return end
+  local away = left and (Clock() - (Num(left.at) or Clock())) or 0
+  if not byHand and away < 1800 then return end
+  local lines = {}
+  if left and left.zone then
+    lines[#lines + 1] = "You stopped in " .. stage.Key((left.sub and left.sub ~= left.zone) and (left.sub .. ", " .. left.zone) or left.zone) .. ", " .. Ago(away) .. "."
+  end
+  local quests = Owl.ScanQuests and select(2, pcall(Owl.ScanQuests)) or nil
+  if type(quests) == "table" and (Num(quests.total) or 0) > 0 then
+    local done = Num(quests.done) or 0
+    lines[#lines + 1] = done > 0 and (stage.Key(done) .. (done == 1 and " quest is" or " quests are") .. " ready to hand in, of " .. quests.total .. " in your log.") or (quests.total .. " quests in your log, none ready to hand in yet.")
+  end
+  local rested, max = Q("GetXPExhaustion"), Q("UnitXPMax", "player")
+  if type(rested) == "number" and type(max) == "number" and max > 0 and rested > 0 then
+    lines[#lines + 1] = "You are rested: the next " .. stage.Key(math.min(150, math.floor(rested / max * 100 + 0.5)) .. "%") .. " of a level comes at double speed."
+  end
+  if Q("HasNewMail") then lines[#lines + 1] = "There is " .. stage.Key("mail") .. " waiting for you." end
+  if left and type(left.flock) == "table" then
+    for name, was in pairs(left.flock) do
+      local m = type(OwlHUDDB.flock) == "table" and OwlHUDDB.flock[name]
+      local now = type(m) == "table" and Num(m.level) or nil
+      if now and Num(was) and now > was and #lines < 6 then
+        lines[#lines + 1] = name .. " gained " .. stage.Key(now - was) .. (now - was == 1 and " level" or " levels") .. " while you were away: " .. now .. " now."
+      end
+    end
+  end
+  if #lines < 2 and not byHand then return end
+  if #lines == 0 then lines[1] = "Nothing to tell yet. He notes where you are each time you log out." end
+  stage.Notice("Where you left off", lines, 12)
+end
+O.commands.leftoff = function() LeftOff(true) end
+local leftShown = false
+O.On("PLAYER_ENTERING_WORLD", function()
+  if leftShown then return end
+  leftShown = true
+  if C_Timer and C_Timer.After then C_Timer.After(18, function() O.Try("owl left off", LeftOff, false) end) end
+end)
+
+-- ---------- sending what is queued, a little at a time ----------
+local acc, priceAcc = 0, 0
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  acc, priceAcc = acc + e, priceAcc + e
+  if acc >= 1.2 then
+    acc = 0
+    O.Try("owl flock tools", function()
+      if scanAt and Now() >= scanAt then scanAt = nil ScanCrafts() end
+      local job = table.remove(craftQueue, 1)
+      if job and friends[job.who] then
+        if friends[job.who].far then Owl.Wsp(job.who, "CRF|" .. Name() .. "|" .. job.line) elseif Owl.net then pcall(Owl.net.Send, "CRF", job.line) end
+        craftStats.sent = craftStats.sent + 1
+      end
+    end)
+  end
+  if priceAcc >= 15 then
+    priceAcc = 0
+    O.Try("owl price book", function()
+      local parts, n = {}, 0
+      for id, price in pairs(outbox) do
+        if n < 12 then n = n + 1 parts[#parts + 1] = id .. ":" .. price .. ":0" outbox[id] = nil end
+      end
+      if n > 0 then Flock("PRC", table.concat(parts, ",")) priceStats.sent = priceStats.sent + n Trim() end
+    end)
+  end
+end)
+
+Owl.probe = Owl.probe or {}
+Owl.probe.tools = function()
+  local book, crafts, people = 0, 0, 0
+  for _ in pairs(Prices()) do book = book + 1 end
+  for _, entry in pairs(MyCrafts()) do crafts = crafts + (type(entry) == "table" and type(entry.ids) == "table" and #entry.ids or 0) end
+  for _ in pairs(FlockCrafts()) do people = people + 1 end
+  return "sos sent=" .. stats.sos .. " heard=" .. stats.sosHeard .. " | meet sent=" .. stats.meet .. " heard=" .. stats.meetHeard .. " mapClick=" .. stats.clickHook
+    .. " | hot sent=" .. stats.hot .. " heard=" .. stats.hotHeard .. " marks=" .. #marks .. " drawn=" .. stats.drawn
+    .. " | prices: book=" .. book .. " seenByMe=" .. priceStats.seen .. " from=" .. priceStats.source .. " heard=" .. priceStats.heard .. " sent=" .. priceStats.sent .. " tooltip=" .. tostring(priceStats.tooltip)
+    .. " auctionApi=" .. type(_G.C_AuctionHouse) .. "/" .. type(_G.GetAuctionItemInfo)
+    .. " | crafts: mine=" .. crafts .. " scans=" .. craftStats.scans .. " from=" .. craftStats.source .. " sent=" .. craftStats.sent .. " heard=" .. craftStats.heard .. " friendsWithLists=" .. people
+    .. " tradeApi=" .. type(_G.C_TradeSkillUI) .. "/" .. type(_G.GetTradeSkillInfo)
+end
+end
+
+-- =====================================================================================
+-- Layers. A busy world is split into copies, and two friends in the same place can be in different ones without
+-- knowing. Every creature's id carries a number for the copy of the zone it lives in, so each owl notes that number
+-- from the creatures around its player and the owls compare. Same zone, same number: same layer.
+-- =====================================================================================
+do
+local friends = Owl.cos.friends
+local mine, theirs = {}, {}          -- mine[map] = { uid, at };  theirs[who] = { map, uid, at }
+local stats = { guid = "untested", sample = "", read = 0, sent = 0, heard = 0 }
+local function MyMap()
+  if not (C_Map and C_Map.GetBestMapForUnit) then return nil end
+  return Num(Plain(C_Map.GetBestMapForUnit("player")))
+end
+local function Inside() local inside = Q("IsInInstance") return inside and true or false end
+-- the zone-copy number out of a creature's id: Creature-0-<server>-<instance>-<zone copy>-<kind>-<spawn>
+local function ZoneCopy(unit)
+  if not Q("UnitExists", unit) or Q("UnitIsPlayer", unit) then return nil end
+  if type(_G.UnitGUID) ~= "function" then stats.guid = "no UnitGUID" return nil end
+  local ok, guid = pcall(_G.UnitGUID, unit)
+  guid = ok and Plain(guid) or nil
+  if type(guid) ~= "string" then stats.guid = ok and "unreadable" or "error" return nil end
+  local parts = {}
+  for piece in guid:gmatch("[^%-]+") do parts[#parts + 1] = piece end
+  if parts[1] ~= "Creature" and parts[1] ~= "Vehicle" then return nil end
+  stats.sample = parts[1] .. " with " .. #parts .. " parts"
+  local uid = tonumber(parts[5])
+  if #parts < 7 or not uid then stats.guid = "odd shape" return nil end
+  stats.guid = "ok"
+  return uid
+end
+local toldAt = -100
+local function Tell(force)
+  if OwlHUDDB.social == false or OwlHUDDB.layers == false then return end
+  local map = MyMap()
+  local e = map and mine[map]
+  if not e or (not force and Now() - toldAt < 60) then return end
+  toldAt = Now()
+  for who, data in pairs(friends) do
+    if data.far and not data.leaving then Owl.Wsp(who, "LYR|" .. Name() .. "|" .. map .. ";" .. e.uid) stats.sent = stats.sent + 1 end
+  end
+end
+local function Read()
+  if Inside() then return end
+  local map = MyMap()
+  if not map then return end
+  local uid = ZoneCopy("target") or ZoneCopy("mouseover")
+  if not uid then
+    for i = 1, 20 do
+      uid = ZoneCopy("nameplate" .. i)
+      if uid then break end
+    end
+  end
+  if not uid then return end
+  stats.read = stats.read + 1
+  local had = mine[map]
+  mine[map] = { uid = uid, at = Now() }
+  if not had or had.uid ~= uid then Tell(true) end
+end
+-- "same", "different", or nil when he cannot tell yet
+local function Status(who)
+  local data = friends[who]
+  if not data then return nil end
+  if not data.far then return "group" end
+  local t, map = theirs[who], MyMap()
+  local m = map and mine[map]
+  if not t or not m or t.map ~= map then return nil end
+  if Now() - t.at > 900 or Now() - m.at > 900 then return nil end
+  return t.uid == m.uid and "same" or "different"
+end
+Owl.layerStatus = function(who)
+  local s = Status(who)
+  if s == "same" then return "|cff80ff80Same zone, same layer as you.|r" end
+  if s == "different" then return "|cffffa040Same zone, but a different layer: group up to see each other.|r" end
+  return nil
+end
+local saidAt = {}
+local function HeadsUp(who)
+  if OwlHUDDB.layers == false or not OwlHUDDB.tips then return end
+  local s = Status(who)
+  if s ~= "same" and s ~= "different" then return end
+  local key = who .. s .. tostring(MyMap())
+  if saidAt[key] and Now() - saidAt[key] < 900 then return end
+  saidAt[key] = Now()
+  local zone = Zone()
+  if s == "different" then
+    Say("layer" .. who, who .. " is in " .. zone .. " too, but on a different layer. You will not see each other until you group.", 0, "u")
+    if Owl.rep and Owl.rep.Show and OwlHUDDB.replies ~= false then
+      pcall(Owl.rep.Show, Owl.Addr(who), who .. " is on another layer:", { { "Invite me? We're on different layers." }, { "Inviting you now.", function()
+        local to = Owl.Addr(who)
+        if type(_G.C_PartyInfo) == "table" and _G.C_PartyInfo.InviteUnit then pcall(_G.C_PartyInfo.InviteUnit, to)
+        elseif type(_G.InviteUnit) == "function" then pcall(_G.InviteUnit, to) end
+      end } }, 45)
+    end
+  else
+    Say("layer" .. who, who .. " is in " .. zone .. " with you, on the same layer.", 0)
+  end
+end
+local netBefore = Owl.onNet
+Owl.onNet = function(kind, sender, owl, extra)
+  if netBefore then local okNet, errNet = pcall(netBefore, kind, sender, owl, extra) if not okNet then Owl.Oops("message " .. tostring(kind), errNet) end end
+  if (kind == "HELLO" or kind == "HI") and friends[sender] then toldAt = -100 return end
+  if kind ~= "LYR" or type(extra) ~= "string" or not friends[sender] then return end
+  local map, uid = extra:match("^(%d+);(%d+)$")
+  if not map then return end
+  stats.heard = stats.heard + 1
+  theirs[sender] = { map = tonumber(map), uid = tonumber(uid), at = Now() }
+  HeadsUp(sender)
+end
+O.defaults.layers = true
+local acc = 0
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  acc = acc + e
+  if acc < 2 then return end
+  acc = 0
+  O.Try("owl layers", function()
+    if OwlHUDDB.layers == false then return end
+    Read()
+    Tell(false)
+    for who in pairs(theirs) do if friends[who] then HeadsUp(who) end end
+  end)
+end)
+O.commands.layer = function(arg)
+  if arg == "off" or arg == "on" then
+    OwlHUDDB.layers = arg == "on"
+    O.Print("telling you which layer your friends are on" .. (OwlHUDDB.layers and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    return
+  end
+  O.Print("|cffffd100Layers|r")
+  local map = MyMap()
+  local m = map and mine[map]
+  if stats.guid ~= "ok" and not m then
+    print("  He has not been able to read a layer here yet. He needs a creature near you: target or point at any monster or townsperson.")
+    if stats.guid ~= "untested" then print("  (What the game gave him: " .. stats.guid .. ".)") end
+  else
+    print("  You, in " .. Zone() .. ": " .. (m and ("layer mark " .. m.uid) or "not read yet in this zone. Point at any creature."))
+  end
+  local any = false
+  for who, data in pairs(friends) do
+    any = true
+    local s = Status(who)
+    local t = theirs[who]
+    print("  " .. who .. ": " .. ((s == "group" and "in your group, so the same layer") or (s == "same" and "same zone, |cff80ff80same layer|r") or (s == "different" and "same zone, |cffffa040different layer|r")
+      or (t and "in another zone, so it cannot be compared") or "not known yet (needs OwlHUD 4.3 and a creature near them)"))
+  end
+  if not any then print("  No friends' owls about.") end
+  print("  Layers can only be compared when you are both in the same zone.")
+end
+O.commands.layertoggle = function() O.commands.layer(OwlHUDDB.layers == false and "on" or "off") end
+Owl.probe = Owl.probe or {}
+Owl.probe.layers = function()
+  local n = 0
+  for _ in pairs(mine) do n = n + 1 end
+  local m = MyMap() and mine[MyMap()]
+  return "creatureId=" .. stats.guid .. " (" .. stats.sample .. ") reads=" .. stats.read .. " zonesKnown=" .. n .. " hereMark=" .. tostring(m and m.uid) .. " sent=" .. stats.sent .. " heard=" .. stats.heard
+end
+end
+
+-- =====================================================================================
+-- Quest marks. The owl keeps a note of every spot where one of your quests moved forward: a red dot where a kill
+-- counted, a little bag where a quest item was picked up, a gold spark for anything else. He also notes where he
+-- sees a creature a quest names. The notes show on the world map and the minimap while the quest still needs
+-- them, and the flock's owls trade them, so a friend who did the quest first leaves the dots for you.
+-- =====================================================================================
+do
+local friends = Owl.cos.friends
+local api = Owl.mapApi or {}
+local stats = { objectives = "untested", world = "untested", related = "untested", gameSpots = "untested", learned = 0, seen = 0, asked = 0, answered = 0, heard = 0, mapPins = 0, miniPins = 0 }
+local ICON = { k = MEDIA .. "pin_slay.tga", s = MEDIA .. "pin_slay.tga", i = MEDIA .. "pin_loot.tga", o = MEDIA .. "pin_obj.tga", a = MEDIA .. "pin_area.tga" }
+local KIND = { monster = "k", item = "i", object = "o" }
+local function On() return OwlHUDDB.questMarks ~= false end
+local function Book()
+  if type(OwlHUDDB.questSpots) ~= "table" then OwlHUDDB.questSpots = {} end
+  return OwlHUDDB.questSpots
+end
+local function Short(text) return (tostring(text or ""):gsub("[|;,%c]", ""):gsub("%s*:?%s*%d+%s*/%s*%d+%s*", ""):sub(1, 40)) end
+
+-- ---------- what the quest log wants ----------
+local wants, wantsAt = {}, -100          -- wants[id] = { title, complete, objs = { [i] = { text, kind, have, need, done } } }
+local function ReadLog()
+  local out = {}
+  if not (C_QuestLog and C_QuestLog.GetQuestObjectives and Owl.ScanQuests) then stats.objectives = "no API" return out end
+  local okQ, q = pcall(Owl.ScanQuests)
+  if not okQ or type(q) ~= "table" or type(q.list) ~= "table" then stats.objectives = "no quest list" return out end
+  stats.objectives = "ok"
+  for _, quest in ipairs(q.list) do
+    local id = Num(quest.id)
+    if id then
+      local entry = { title = tostring(quest.title or ("Quest " .. id)), complete = quest.complete and true or false, objs = {} }
+      local ok, objs = pcall(C_QuestLog.GetQuestObjectives, id)
+      if ok and type(objs) == "table" then
+        for i, o in ipairs(objs) do
+          if type(o) == "table" then
+            entry.objs[i] = { text = Str(Plain(o.text)) or "", kind = KIND[Str(Plain(o.type)) or ""] or "o",
+              have = Num(Plain(o.numFulfilled)) or 0, need = Num(Plain(o.numRequired)) or 0, done = Plain(o.finished) and true or false }
+          end
+        end
+      end
+      out[id] = entry
+    end
+  end
+  return out
+end
+
+-- ---------- keeping a spot ----------
+local function Keep(id, obj, kind, map, x, y, by, title, text)
+  id, obj, map, x, y = tonumber(id), tonumber(obj) or 0, tonumber(map), tonumber(x), tonumber(y)
+  if not id or not map or not x or not y or x <= 0 or y <= 0 or x > 1 or y > 1 or not ICON[kind] or kind == "a" then return false end
+  local book = Book()
+  local q = book[id]
+  if not q then q = { t = Short(title), s = {} } book[id] = q end
+  if type(q.s) ~= "table" then q.s = {} end
+  if title and (q.t == nil or q.t == "") then q.t = Short(title) end
+  q.at = time()
+  local reach = (kind == "s") and 0.014 or 0.009
+  for _, sp in ipairs(q.s) do
+    if sp.m == map and sp.o == obj and math.abs(sp.x - x) < reach and math.abs(sp.y - y) < reach then
+      -- a kill or a pickup is worth more than a sighting, and your own eyes more than a friend's word
+      if not by then sp.n = (sp.n or 1) + 1 sp.by = nil end
+      if sp.k == "s" and kind ~= "s" then sp.k = kind end
+      return false
+    end
+  end
+  if #q.s >= 36 then
+    local worst, worstN
+    for i, sp in ipairs(q.s) do if not worstN or (sp.n or 1) < worstN then worst, worstN = i, sp.n or 1 end end
+    table.remove(q.s, worst)
+  end
+  q.s[#q.s + 1] = { m = map, x = math.floor(x * 10000 + 0.5) / 10000, y = math.floor(y * 10000 + 0.5) / 10000, k = kind, o = obj, n = 1, by = by, w = text and Short(text) or nil }
+  return true
+end
+-- the book is kept small: the quests you hold, and the hundred and twenty you touched last
+local function Tidy()
+  local book, list = Book(), {}
+  for id, q in pairs(book) do
+    if type(q) ~= "table" or type(q.s) ~= "table" or #q.s == 0 then book[id] = nil
+    elseif not wants[id] then list[#list + 1] = { id = id, at = tonumber(q.at) or 0 } end
+  end
+  if #list <= 120 then return end
+  table.sort(list, function(a, b) return a.at > b.at end)
+  for i = 121, #list do book[list[i].id] = nil end
+end
+
+-- ---------- telling the flock ----------
+local function ToFlock(kind, extra)
+  if OwlHUDDB.social == false then return end
+  if Q("IsInGroup") then pcall(Owl.net.Send, kind, extra) end
+  for who, data in pairs(friends) do
+    if data.far and not data.leaving then Owl.Wsp(who, kind .. "|" .. Name() .. "|" .. extra) end
+  end
+end
+local function Ask(ids)
+  if #ids == 0 or not On() then return end
+  local part = {}
+  for i = 1, math.min(#ids, 24) do part[#part + 1] = tostring(ids[i]) end
+  stats.asked = stats.asked + 1
+  ToFlock("QASK", table.concat(part, "."))
+end
+local answeredAt = {}
+local function Answer(sender, extra)
+  if not On() or (answeredAt[sender] and Now() - answeredAt[sender] < 20) then return end
+  local book, sentQ = Book(), 0
+  for idText in extra:gmatch("%d+") do
+    local id = tonumber(idText)
+    local q = book[id]
+    if q and type(q.s) == "table" and #q.s > 0 and sentQ < 6 then
+      -- the map most of the spots are on, and the best of them
+      local count, best = {}, nil
+      for _, sp in ipairs(q.s) do if not sp.by then count[sp.m] = (count[sp.m] or 0) + 1 if not best or count[sp.m] > count[best] then best = sp.m end end end
+      if best then
+        local mineHere = {}
+        for _, sp in ipairs(q.s) do if sp.m == best and not sp.by then mineHere[#mineHere + 1] = sp end end
+        table.sort(mineHere, function(a, b) return (a.n or 1) > (b.n or 1) end)
+        local line = id .. ";" .. best .. ";" .. Short(q.t):sub(1, 28) .. ";"
+        local parts = {}
+        for i = 1, math.min(#mineHere, 12) do
+          local sp = mineHere[i]
+          parts[#parts + 1] = sp.k .. (sp.o or 0) .. "." .. math.floor(sp.x * 10000 + 0.5) .. "." .. math.floor(sp.y * 10000 + 0.5)
+        end
+        Owl.Wsp(sender, "QSP|" .. Name() .. "|" .. line .. table.concat(parts, ","))
+        sentQ = sentQ + 1
+        stats.answered = stats.answered + 1
+      end
+    end
+  end
+  if sentQ > 0 then answeredAt[sender] = Now() end
+end
+local toldFrom = {}
+local function Hear(sender, extra)
+  local id, map, title, rest = extra:match("^(%d+);(%d+);([^;]*);(.*)$")
+  if not id then return end
+  local new = 0
+  for kind, obj, x, y in rest:gmatch("(%a)(%d+)%.(%d+)%.(%d+)") do
+    if Keep(id, obj, kind, map, tonumber(x) / 10000, tonumber(y) / 10000, sender, title) then new = new + 1 end
+  end
+  stats.heard = stats.heard + new
+  id = tonumber(id)
+  if new > 0 and wants[id] and not wants[id].complete and OwlHUDDB.tips and not toldFrom[id] then
+    toldFrom[id] = true
+    Say("qmarks" .. id, sender .. " has done \"" .. wants[id].title .. "\". I have put " .. new .. (new == 1 and " mark" or " marks") .. " on your map where it went for them.", 0)
+  end
+end
+local netBefore = Owl.onNet
+Owl.onNet = function(kind, sender, owl, extra)
+  if netBefore then local okNet, errNet = pcall(netBefore, kind, sender, owl, extra) if not okNet then Owl.Oops("message " .. tostring(kind), errNet) end end
+  if (kind ~= "QASK" and kind ~= "QSP") or type(extra) ~= "string" or not friends[sender] then return end
+  if kind == "QASK" then Answer(sender, extra) else Hear(sender, extra) end
+end
+
+-- ---------- learning ----------
+local first = true
+local function Learn()
+  local now = ReadLog()
+  if stats.objectives ~= "ok" then return end
+  local map, x, y = nil, nil, nil
+  if api.MySpot then map, x, y = api.MySpot() end
+  local fresh = {}
+  for id, entry in pairs(now) do
+    local was = wants[id]
+    if not was and not first then fresh[#fresh + 1] = id end
+    if was and map and x and y then
+      for i, o in ipairs(entry.objs) do
+        local before = was.objs[i]
+        if before and o.have > before.have and o.need > 0 then
+          if Keep(id, i, o.kind, map, x, y, nil, entry.title, o.text) then stats.learned = stats.learned + 1 end
+        end
+      end
+    end
+  end
+  if first then
+    first = false
+    for id in pairs(now) do fresh[#fresh + 1] = id end
+  end
+  wants, wantsAt = now, Now()
+  if #fresh > 0 then
+    table.sort(fresh)
+    if C_Timer and C_Timer.After then C_Timer.After(3, function() O.Try("owl quest ask", Ask, fresh) end) else Ask(fresh) end
+  end
+end
+local dirty, bootAt = true, nil
+O.On("QUEST_LOG_UPDATE", function() dirty = true end)
+O.On("UNIT_QUEST_LOG_CHANGED", function() dirty = true end)
+O.On("QUEST_ACCEPTED", function() dirty = true end)
+O.On("PLAYER_ENTERING_WORLD", function() bootAt = bootAt or (Now() + 15) end)
+
+-- a creature a quest names, seen near you
+local sawAt = {}
+local function Sight()
+  if type(_G.C_QuestLog) == "table" and type(C_QuestLog.UnitIsRelatedToActiveQuest) == "function" then
+    if stats.related == "untested" then stats.related = "there" end
+  elseif stats.related == "untested" then stats.related = "no API" end
+  local map, x, y = nil, nil, nil
+  local function Check(unit)
+    if not Q("UnitExists", unit) or Q("UnitIsPlayer", unit) or Q("UnitIsDead", unit) then return end
+    local name = Str(Q("UnitName", unit))
+    if not name or #name < 3 or (sawAt[name] and Now() - sawAt[name] < 12) then return end
+    for id, entry in pairs(wants) do
+      if not entry.complete then
+        for i, o in ipairs(entry.objs) do
+          if o.kind == "k" and not o.done and o.text:find(name, 1, true) then
+            if not map and api.MySpot then map, x, y = api.MySpot() end
+            if not (map and x and y) then return end
+            sawAt[name] = Now()
+            if Keep(id, i, "s", map, x, y, nil, entry.title, name) then stats.seen = stats.seen + 1 end
+            return
+          end
+        end
+      end
+    end
+  end
+  Check("target") Check("mouseover")
+  for i = 1, 20 do Check("nameplate" .. i) end
+end
+
+-- ---------- which marks matter now ----------
+local live, liveAt = {}, -100
+local function Live()
+  if Now() - liveAt < 1.5 then return live end
+  liveAt = Now()
+  live = {}
+  if not On() then return live end
+  local book = Book()
+  for id, entry in pairs(wants) do
+    local q = book[id]
+    if q and not entry.complete and type(q.s) == "table" then
+      for _, sp in ipairs(q.s) do
+        local o = entry.objs[sp.o or 0]
+        if not o or not o.done then live[#live + 1] = { id = id, sp = sp, title = entry.title, text = (o and o.text ~= "" and o.text) or sp.w } end
+      end
+    end
+  end
+  return live
+end
+-- where the game itself says a quest is, on the map you stand in
+local gameSpots, gameAt = {}, -100
+local function GameSpots()
+  if Now() - gameAt < 5 then return gameSpots end
+  gameAt = Now()
+  gameSpots = {}
+  if not On() then return gameSpots end
+  if not (C_QuestLog and C_QuestLog.GetQuestsOnMap and C_Map and C_Map.GetBestMapForUnit) then stats.gameSpots = "no API" return gameSpots end
+  local map = Num(Plain(C_Map.GetBestMapForUnit("player")))
+  if not map then return gameSpots end
+  local ok, spots = pcall(C_QuestLog.GetQuestsOnMap, map)
+  if not ok or type(spots) ~= "table" then stats.gameSpots = ok and "nothing" or "error" return gameSpots end
+  for _, s in ipairs(spots) do
+    if type(s) == "table" then
+      local id, x, y = Num(Plain(s.questID)), Num(Plain(s.x)), Num(Plain(s.y))
+      if id and x and y and x > 0 and y > 0 then
+        local entry = wants[id]
+        gameSpots[#gameSpots + 1] = { id = id, sp = { m = map, x = x, y = y, k = "a", n = 1 }, title = entry and entry.title or ("Quest " .. id), text = entry and entry.complete and "Ready to hand in" or "The game marks this quest here" }
+      end
+    end
+  end
+  stats.gameSpots = "ok, " .. #gameSpots
+  return gameSpots
+end
+
+-- ---------- a pin ----------
+local function Tip(self)
+  local tip, m = _G.GameTooltip, self.mark
+  if type(tip) ~= "table" or not tip.SetOwner or not m then return end
+  tip:SetOwner(self, "ANCHOR_RIGHT")
+  tip:AddLine(tostring(m.title), 1, 0.82, 0)
+  local sp = m.sp
+  if type(m.text) == "string" and m.text ~= "" then tip:AddLine(m.text, 1, 1, 1) end
+  if sp.k == "a" then tip:AddLine("From the game's own quest map.", 0.7, 0.7, 0.7)
+  elseif sp.by then tip:AddLine((sp.k == "i" and "Picked up here by " or sp.k == "s" and "Seen here by " or "Done here by ") .. tostring(sp.by) .. ".", 0.6, 0.85, 1)
+  elseif sp.k == "s" then tip:AddLine("Your owl saw one here.", 0.7, 0.7, 0.7)
+  else tip:AddLine((sp.k == "i" and "You picked one up here" or sp.k == "k" and "A kill counted here" or "This moved forward here") .. ((sp.n or 1) > 1 and (", " .. sp.n .. " times.") or "."), 0.7, 0.7, 0.7) end
+  tip:Show()
+end
+local function NewPin(parent, size)
+  local p = CreateFrame("Frame", nil, parent)
+  p:SetSize(size, size)
+  p.tex = p:CreateTexture(nil, "OVERLAY")
+  p.tex:SetAllPoints(p)
+  if p.EnableMouse then p:EnableMouse(true) end
+  p:SetScript("OnEnter", Tip)
+  p:SetScript("OnLeave", function() local tip = _G.GameTooltip if type(tip) == "table" and tip.Hide then tip:Hide() end end)
+  return p
+end
+local function Paint(p, m, size)
+  local sp = m.sp
+  p.mark = m
+  if p.kind ~= sp.k then p.kind = sp.k p.tex:SetTexture(ICON[sp.k] or ICON.o) end
+  local a = (sp.k == "s" and 0.75) or (sp.by and 0.85) or 1
+  if p.tex.SetVertexColor then if sp.by then p.tex:SetVertexColor(0.8, 0.92, 1, a) else p.tex:SetVertexColor(1, 1, 1, a) end end
+  p:SetSize(size, size)
+end
+
+-- ---------- the world map ----------
+local mapPool = {}
+local function DrawMap()
+  if not api.Canvas then return end
+  local canvas, wm = api.Canvas()
+  if not canvas then return end
+  local shown = wm.GetMapID and Num(Plain(select(2, pcall(wm.GetMapID, wm)))) or nil
+  local w, h = Num(canvas:GetWidth()) or 0, Num(canvas:GetHeight()) or 0
+  local scale = Num(canvas.GetScale and canvas:GetScale()) or 1
+  local n = 0
+  if shown and w > 0 and h > 0 and On() and OwlHUDDB.questMarksMap ~= false then
+    for _, m in ipairs(Live()) do
+      local x, y = api.OnShown({ map = m.sp.m, x = m.sp.x, y = m.sp.y }, shown)
+      if x and n < 240 then
+        n = n + 1
+        local p = mapPool[n]
+        if not p then
+          p = NewPin(canvas, 16)
+          if p.SetFrameStrata then p:SetFrameStrata("HIGH") end
+          mapPool[n] = p
+        end
+        Paint(p, m, m.sp.k == "s" and 13 or 16)
+        if p.SetScale and scale > 0 then p:SetScale(1 / scale) end
+        if p.SetFrameLevel and canvas.GetFrameLevel then pcall(p.SetFrameLevel, p, (Num(canvas:GetFrameLevel()) or 1) + 4) end
+        p:ClearAllPoints()
+        p:SetPoint("CENTER", canvas, "TOPLEFT", x * w * scale, -y * h * scale)
+        p:Show()
+      end
+    end
+  end
+  for i = n + 1, #mapPool do mapPool[i]:Hide() end
+  stats.mapPins = n
+end
+
+-- ---------- the minimap ----------
+local OUTDOOR = { 466.67, 400, 333.33, 266.67, 200, 133.33 }
+local INDOOR = { 300, 240, 180, 120, 80, 50 }
+local worldOf = setmetatable({}, { __mode = "k" })       -- a mark's place in yards, worked out once
+local function WorldSpot(sp)
+  local c = worldOf[sp]
+  if c ~= nil then return c and c[1], c and c[2] end
+  if not (C_Map and C_Map.GetWorldPosFromMapPos and type(_G.CreateVector2D) == "function") then stats.world = "no API" worldOf[sp] = false return nil end
+  local ok, _, pos = pcall(C_Map.GetWorldPosFromMapPos, sp.m, _G.CreateVector2D(sp.x, sp.y))
+  local wx, wy
+  if ok and type(pos) == "table" then
+    if pos.GetXY then local okX, a, b = pcall(pos.GetXY, pos) if okX then wx, wy = Num(Plain(a)), Num(Plain(b)) end end
+    if not wx then wx, wy = Num(Plain(pos.x)), Num(Plain(pos.y)) end
+  end
+  if not wx or not wy then stats.world = ok and "unreadable" or "error" worldOf[sp] = false return nil end
+  worldOf[sp] = { wx, wy }
+  return wx, wy
+end
+local miniPool = {}
+local function DrawMini()
+  local mm = _G.Minimap
+  local n = 0
+  if type(mm) == "table" and mm.GetWidth and On() and OwlHUDDB.questMarksMini ~= false and (not mm.IsVisible or mm:IsVisible()) then
+    local px, py = nil, nil
+    if type(_G.UnitPosition) == "function" then
+      local ok, a, b = pcall(_G.UnitPosition, "player")
+      if ok then px, py = Num(Plain(a)), Num(Plain(b)) end
+      if not px then stats.world = ok and "position hidden here" or "error" end
+    else stats.world = "no UnitPosition" end
+    if px and py then
+      local zoom = (Num(Plain(mm.GetZoom and mm:GetZoom())) or 0) + 1
+      local inside = Q("IsIndoors") and true or false
+      local radius = ((inside and INDOOR or OUTDOOR)[zoom] or 466.67) / 2
+      local half = (Num(mm:GetWidth()) or 140) / 2
+      local turn = Str(Q("GetCVar", "rotateMinimap")) == "1" and (Num(Q("GetPlayerFacing")) or 0) or nil
+      local function Place(m)
+        local wx, wy = WorldSpot(m.sp)
+        if not wx then return end
+        stats.world = "ok"
+        local dx, dy = (py - wy) / radius, (wx - px) / radius       -- right and up, as shares of the minimap's reach
+        if turn then dx, dy = dx * math.cos(turn) + dy * math.sin(turn), -dx * math.sin(turn) + dy * math.cos(turn) end
+        local far = math.sqrt(dx * dx + dy * dy)
+        if far > 0.92 or n >= 40 then return end
+        n = n + 1
+        local p = miniPool[n]
+        if not p then
+          p = NewPin(mm, 12)
+          if p.SetFrameLevel and mm.GetFrameLevel then pcall(p.SetFrameLevel, p, (Num(mm:GetFrameLevel()) or 1) + 5) end
+          miniPool[n] = p
+        end
+        Paint(p, m, m.sp.k == "a" and 14 or (m.sp.k == "s" and 10 or 12))
+        p:ClearAllPoints()
+        p:SetPoint("CENTER", mm, "CENTER", dx * half, dy * half)
+        p:Show()
+      end
+      for _, m in ipairs(Live()) do Place(m) end
+      for _, m in ipairs(GameSpots()) do Place(m) end
+    end
+  end
+  for i = n + 1, #miniPool do miniPool[i]:Hide() end
+  stats.miniPins = n
+end
+
+O.defaults.questMarks = true
+local learnAcc, sightAcc, mapAcc, miniAcc, tidyAcc = 0, 0, 0, 0, 0
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  learnAcc, sightAcc, mapAcc, miniAcc, tidyAcc = learnAcc + e, sightAcc + e, mapAcc + e, miniAcc + e, tidyAcc + e
+  if learnAcc >= 0.5 then
+    learnAcc = 0
+    if dirty and bootAt and Now() >= bootAt then dirty = false O.Try("owl quest marks", Learn) liveAt = -100 end
+  end
+  if sightAcc >= 1 then sightAcc = 0 if On() and not first then O.Try("owl quest sight", Sight) end end
+  if miniAcc >= 0.2 then
+    miniAcc = 0
+    local ok, err = pcall(DrawMini)
+    if not ok then stats.lastErr = tostring(err) Owl.Oops("quest marks on the minimap", err) end
+  end
+  if mapAcc >= 0.5 then
+    mapAcc = 0
+    local wm = _G.WorldMapFrame
+    if type(wm) == "table" and wm.IsShown and wm:IsShown() then
+      local ok, err = pcall(DrawMap)
+      if not ok then stats.lastErr = tostring(err) Owl.Oops("quest marks on the map", err) end
+    end
+  end
+  if tidyAcc >= 300 then tidyAcc = 0 O.Try("owl quest tidy", Tidy) end
+end)
+
+O.commands.spots = function(arg)
+  arg = type(arg) == "string" and arg:lower() or ""
+  if arg == "on" or arg == "off" then
+    OwlHUDDB.questMarks = arg == "on"
+    liveAt, gameAt = -100, -100
+    O.Print("quest marks on your map and minimap" .. (OwlHUDDB.questMarks and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    return
+  end
+  if arg == "minimap" or arg == "map" then
+    local key = arg == "map" and "questMarksMap" or "questMarksMini"
+    OwlHUDDB[key] = OwlHUDDB[key] == false
+    O.Print("quest marks on the " .. (arg == "map" and "world map" or "minimap") .. (OwlHUDDB[key] and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    return
+  end
+  if arg == "clear" then
+    OwlHUDDB.questSpots = {}
+    liveAt = -100
+    O.Print("every quest mark he had noted is forgotten.")
+    return
+  end
+  O.Print("|cffffd100Quest marks|r")
+  local book, any = Book(), false
+  local ids = {}
+  for id in pairs(wants) do ids[#ids + 1] = id end
+  table.sort(ids, function(a, b) return wants[a].title < wants[b].title end)
+  for _, id in ipairs(ids) do
+    local entry, q = wants[id], book[id]
+    local mineN, theirN, from = 0, 0, {}
+    if q and type(q.s) == "table" then
+      for _, sp in ipairs(q.s) do
+        if sp.by then theirN = theirN + 1 from[sp.by] = true else mineN = mineN + 1 end
+      end
+    end
+    any = true
+    local names = {}
+    for who in pairs(from) do names[#names + 1] = who end
+    table.sort(names)
+    print("  " .. entry.title .. ": " .. ((mineN + theirN == 0) and "|cff909090no marks yet|r" or (mineN .. " of your own" .. (theirN > 0 and (", " .. theirN .. " from " .. table.concat(names, " and ")) or "")))
+      .. (entry.complete and " |cff80ff80(done, hand it in)|r" or ""))
+  end
+  if not any then print("  You hold no quests he can read.") end
+  print("  A red dot is where a kill counted or he saw the creature, a bag is where a quest item was picked up.")
+  print("  He learns the spots as you play, and friends' owls hand theirs over. /owl spots off hides them.")
+end
+O.commands.spotstoggle = function() O.commands.spots(OwlHUDDB.questMarks == false and "on" or "off") end
+Owl.probe = Owl.probe or {}
+Owl.probe.marks = function()
+  local quests, spots = 0, 0
+  for _, q in pairs(Book()) do quests = quests + 1 spots = spots + (type(q.s) == "table" and #q.s or 0) end
+  local held = 0
+  for _ in pairs(wants) do held = held + 1 end
+  return "on=" .. tostring(On()) .. " objectives=" .. stats.objectives .. " questsHeld=" .. held .. " questsNoted=" .. quests .. " spots=" .. spots .. " learned=" .. stats.learned .. " seen=" .. stats.seen
+    .. " asked=" .. stats.asked .. " answered=" .. stats.answered .. " heard=" .. stats.heard .. " mapPins=" .. stats.mapPins .. " miniPins=" .. stats.miniPins .. " yards=" .. stats.world
+    .. " gameSpots=" .. stats.gameSpots .. " relatedCheck=" .. stats.related .. (stats.lastErr and (" drawError=" .. stats.lastErr) or "")
+end
+end
+
+-- =====================================================================================
+-- Out on your own. Two quiet helpers for long stretches alone: a tally he keeps once you settle into killing the
+-- same things (kills and experience an hour, how long to the next level, a call when you are three kills away),
+-- and a nose for your bags (how much of the load is junk, what it is worth, where to sell it, how soon you fill up).
+-- =====================================================================================
+do
+local stats = { xpLines = 0, runs = 0, bagApi = "untested", bagLines = 0 }
+local WORD = { "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight" }
+local function Lively() return OwlHUDDB.flavor ~= false end
+local function Sub(rec, key) if type(rec[key]) ~= "table" then rec[key] = {} end return rec[key] end
+local function Pick(lines) return lines[Lively() and math.random(#lines) or 1] end
+local function Mins(seconds)
+  local m = math.floor(seconds / 60 + 0.5)
+  if m < 60 then return m .. " min" end
+  return math.floor(m / 60) .. " h " .. (m % 60) .. " min"
+end
+local function Thousands(n)
+  n = math.floor(n + 0.5)
+  if n >= 10000 then return (math.floor(n / 100 + 0.5) / 10) .. "k" end
+  return tostring(n)
+end
+
+-- ---------- the grind ----------
+local recent, run, lastRun = {}, nil, nil      -- recent kills: { t, xp, name }
+local function GrindOn() return OwlHUDDB.grind ~= false and OwlHUDDB.tips end
+local function Money() return Num(Q("GetMoney")) end
+local function Top(names)
+  local best, bestN, kinds = nil, 0, 0
+  for name, n in pairs(names) do kinds = kinds + 1 if n > bestN then best, bestN = name, n end end
+  return best, bestN, kinds
+end
+local function Pace(r)
+  local secs = math.max(60, (r.last or Now()) - r.start)
+  return r.kills / secs * 3600, r.xp / secs * 3600, secs
+end
+local function LeftToLevel()
+  local cur, max = Num(Plain(UnitXP("player"))), Num(Plain(UnitXPMax("player")))
+  if not cur or not max or max <= cur then return nil end
+  return max - cur
+end
+local function Summary(r)
+  local _, xpHour, secs = Pace(r)
+  local top, topN, kinds = Top(r.names)
+  local line = r.kills .. " kills in " .. Mins(secs) .. ", " .. Thousands(r.xp) .. " experience (" .. Thousands(xpHour) .. " an hour)"
+  local coin = r.money0 and Money() and (Money() - r.money0) or 0
+  if coin > 0 and O.Money then line = line .. ", " .. O.Money(coin) .. " picked up" end
+  line = line .. "."
+  if top and top ~= "" then line = line .. ((kinds == 1) and (" All " .. top .. ".") or (" Mostly " .. top .. ".")) end
+  return line
+end
+local function Finish()
+  local r = run
+  run = nil
+  if not r then return end
+  lastRun = r
+  if r.kills < 20 then return end
+  stats.runs = stats.runs + 1
+  local rec = Record()
+  local best = type(rec.grindBest) == "table" and rec.grindBest or nil
+  local top = Top(r.names)
+  local record = not best or r.kills > (Num(best.kills) or 0)
+  if record then rec.grindBest = { kills = r.kills, secs = math.floor((r.last or Now()) - r.start), xp = r.xp, mob = top, zone = Zone(), at = time() } end
+  if GrindOn() then
+    Say("grindend", "That run: " .. Summary(r) .. ((record and best) and " Your longest yet." or ""), 0)
+  end
+end
+O.On("CHAT_MSG_COMBAT_XP_GAIN", function(msg)
+  msg = Plain(msg)
+  if type(msg) ~= "string" then return end
+  local name, xp = msg:match("^(.-) dies, you gain (%d+) experience")
+  xp = tonumber(xp)
+  if not xp or xp <= 0 then return end
+  stats.xpLines = stats.xpLines + 1
+  local now = Now()
+  recent[#recent + 1] = { t = now, xp = xp, name = name or "" }
+  while #recent > 0 and now - recent[1].t > 360 do table.remove(recent, 1) end
+  if not run then
+    if #recent < 10 then return end
+    -- ten kills inside six minutes: you have settled in
+    run = { start = recent[1].t, kills = 0, xp = 0, names = {}, money0 = Money(), levels = 0 }
+    for _, k in ipairs(recent) do run.kills = run.kills + 1 run.xp = run.xp + k.xp if k.name ~= "" then run.names[k.name] = (run.names[k.name] or 0) + 1 end end
+    run.last = now
+    if GrindOn() then
+      local top = Top(run.names)
+      Say("grindstart", Pick({ "Ten down in a few minutes. Settling in? I will keep the tally.", "You have found a rhythm" .. (top and (" with the " .. top) or "") .. ". I am counting.", "A proper grind, then. I will keep count so you do not have to." }), 0, "c")
+    end
+    return
+  end
+  run.kills, run.xp, run.last = run.kills + 1, run.xp + xp, now
+  if name and name ~= "" then run.names[name] = (run.names[name] or 0) + 1 end
+  if not GrindOn() then return end
+  -- three kills from the next level
+  local left = LeftToLevel()
+  if left then
+    local sum, n = 0, 0
+    for i = math.max(1, #recent - 7), #recent do sum, n = sum + recent[i].xp, n + 1 end
+    local need = math.ceil((left - xp) / (sum / n))
+    local level = Level()
+    if need >= 1 and need <= 3 and run.calledAt ~= level then
+      run.calledAt = level
+      Say("grindding", Pick({ (WORD[need] or need) .. " more and you ding.", (WORD[need] or need) .. " more of these and it is level " .. (level + 1) .. ".", "Nearly there: " .. need .. (need == 1 and " kill" or " kills") .. " to level " .. (level + 1) .. "." }), 0, "c")
+      return
+    end
+  end
+  -- every so often, the numbers
+  local k = run.kills
+  if k == 25 or k == 50 or (k >= 100 and k % 50 == 0) then
+    local killsHour, xpHour = Pace(run)
+    local line = k .. " down. " .. math.floor(killsHour + 0.5) .. " kills and " .. Thousands(xpHour) .. " experience an hour."
+    if left and xpHour > 0 then
+      local secs = left / xpHour * 3600
+      if secs < 4 * 3600 then line = line .. " Level " .. (Level() + 1) .. " in about " .. Mins(secs) .. " at this pace." end
+    end
+    Say("grindtally", line, 0, "c")
+  end
+end)
+O.On("PLAYER_LEVEL_UP", function() if run then run.levels = (run.levels or 0) + 1 end end)
+
+-- ---------- the bags ----------
+local function BagOn() return OwlHUDDB.bagSense ~= false and OwlHUDDB.tips end
+local function ReadBags()
+  local C = _G.C_Container
+  if not (type(C) == "table" and C.GetContainerNumSlots and C.GetContainerNumFreeSlots and C.GetContainerItemInfo) then stats.bagApi = "no API" return nil end
+  local b = { free = 0, total = 0, greys = 0, greyStacks = 0, greyValue = 0, value = 0 }
+  for bag = 0, 4 do
+    local slots = Num(Plain(C.GetContainerNumSlots(bag))) or 0
+    b.total = b.total + slots
+    b.free = b.free + (Num(Plain(C.GetContainerNumFreeSlots(bag))) or 0)
+    for slot = 1, slots do
+      local ok, info = pcall(C.GetContainerItemInfo, bag, slot)
+      local link = ok and type(info) == "table" and Str(Plain(info.hyperlink))
+      if link then
+        local price = (C_Item and C_Item.GetItemInfo) and Num(Pack(pcall(C_Item.GetItemInfo, link))[11]) or 0
+        local count = Num(Plain(info.stackCount)) or 1
+        local value = price * count
+        b.value = b.value + value
+        if Num(Plain(info.quality)) == 0 then b.greys, b.greyStacks, b.greyValue = b.greys + count, b.greyStacks + 1, b.greyValue + value end
+        if value > 0 and (not b.cheapValue or value < b.cheapValue) then b.cheap, b.cheapValue = link:match("%[(.-)%]") or "something", value end
+      end
+    end
+  end
+  stats.bagApi = b.total > 0 and "ok" or "no bags read"
+  return b.total > 0 and b or nil
+end
+local function Vendor()
+  local zone = Zone()
+  for name, v in pairs(Sub(Record(), "vendors")) do
+    if type(v) == "table" and v.zone == zone then return name, v.place end
+  end
+end
+local samples, wasFree = {}, nil          -- { t, free } while the bags only fill
+local function FillMinutes(free)
+  local first = samples[1]
+  if not first or Now() - first.t < 120 or first.free - free < 3 then return nil end
+  local perMin = (first.free - free) / ((Now() - first.t) / 60)
+  if perMin <= 0 then return nil end
+  return free / perMin
+end
+local bagDirty, said = true, {}
+O.On("BAG_UPDATE_DELAYED", function() bagDirty = true end)
+local function Sense()
+  if not bagDirty then return end
+  if Plain(UnitAffectingCombat("player")) or Plain(UnitIsDeadOrGhost("player")) then return end
+  bagDirty = false
+  local b = ReadBags()
+  if not b then return end
+  local free, now = b.free, Now()
+  if wasFree and free > wasFree + 2 then samples = {} end          -- sold or banked: start the clock again
+  samples[#samples + 1] = { t = now, free = free }
+  while #samples > 1 and now - samples[1].t > 900 do table.remove(samples, 1) end
+  local before = wasFree
+  wasFree = free
+  if not BagOn() or not before or free >= before then return end
+  local shop = type(_G.MerchantFrame) == "table" and _G.MerchantFrame.IsShown and _G.MerchantFrame:IsShown()
+  if shop then return end
+  local function Tell(key, line, gap) if not said[key] or now - said[key] > gap then if Say(key, line, 0) then said[key] = now stats.bagLines = stats.bagLines + 1 end end end
+  if free == 0 then
+    if b.cheap then Tell("bagsense0", "If something good drops, the cheapest thing you carry is " .. b.cheap .. (O.Money and (", worth " .. O.Money(b.cheapValue)) or "") .. ". That is the one to drop.", 300) end
+  elseif free <= 4 and before > 4 then
+    local line = (WORD[free] or free) .. (free == 1 and " slot" or " slots") .. " left"
+    if b.greyStacks > 0 then
+      line = line .. ", and " .. b.greyStacks .. " of the full ones " .. (b.greyStacks == 1 and "holds" or "hold") .. " grey junk" .. ((O.Money and b.greyValue > 0) and (" worth " .. O.Money(b.greyValue)) or "") .. "."
+      local name, place = Vendor()
+      line = line .. (name and (" " .. name .. (place and (" in " .. place) or "") .. " will take it.") or " Sell at the next vendor.")
+    else
+      line = line .. ", and none of it is junk. Time to bank or mail something."
+    end
+    Tell("bagsense4", line, 600)
+  elseif free <= 8 and run then
+    local mins = FillMinutes(free)
+    if mins and mins <= 6 then Tell("bagsensefill", "At this rate your bags are full in about " .. math.max(1, math.floor(mins + 0.5)) .. " min. " .. free .. " slots left.", 900) end
+  end
+end
+
+O.defaults.grind, O.defaults.bagSense = true, true
+local acc, bagAcc = 0, 0
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  acc, bagAcc = acc + e, bagAcc + e
+  if acc >= 5 then
+    acc = 0
+    if run and Now() - run.last > 240 then O.Try("owl grind end", Finish) end
+  end
+  if bagAcc >= 3 then bagAcc = 0 O.Try("owl bag sense", Sense) end
+end)
+
+O.commands.grind = function(arg)
+  arg = type(arg) == "string" and arg:lower() or ""
+  if arg == "on" or arg == "off" then
+    OwlHUDDB.grind = arg == "on"
+    O.Print("keeping a tally when you settle into a grind" .. (OwlHUDDB.grind and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    return
+  end
+  O.Print("|cffffd100The grind|r")
+  if run then
+    local killsHour, xpHour = Pace(run)
+    print("  Now: " .. Summary(run))
+    print("  Pace: " .. math.floor(killsHour + 0.5) .. " kills an hour.")
+    local left = LeftToLevel()
+    if left and xpHour > 0 then print("  Level " .. (Level() + 1) .. " in about " .. Mins(left / xpHour * 3600) .. " at this pace.") end
+  elseif lastRun and lastRun.kills >= 10 then
+    print("  Last run: " .. Summary(lastRun))
+  else
+    print("  Not grinding right now. He starts counting after ten kills inside six minutes, and stops after four quiet ones.")
+  end
+  local best = Record().grindBest
+  if type(best) == "table" and Num(best.kills) then
+    print("  Longest ever: " .. best.kills .. " kills in " .. Mins(Num(best.secs) or 0) .. (best.mob and (", mostly " .. tostring(best.mob)) or "") .. (best.zone and (", in " .. tostring(best.zone)) or "") .. ".")
+  end
+end
+O.commands.grindtoggle = function() O.commands.grind(OwlHUDDB.grind == false and "on" or "off") end
+O.commands.bags = function(arg)
+  arg = type(arg) == "string" and arg:lower() or ""
+  if arg == "on" or arg == "off" then
+    OwlHUDDB.bagSense = arg == "on"
+    O.Print("speaking up about your bags before they fill" .. (OwlHUDDB.bagSense and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    return
+  end
+  local b = ReadBags()
+  if not b then O.Print("he cannot read your bags in this version of the game.") return end
+  O.Print("|cffffd100Your bags|r")
+  print("  " .. b.free .. " of " .. b.total .. " slots free.")
+  if b.greyStacks > 0 then print("  Grey junk: " .. b.greyStacks .. (b.greyStacks == 1 and " slot" or " slots") .. (O.Money and (", worth " .. O.Money(b.greyValue) .. " at a vendor") or "") .. ".")
+  else print("  No grey junk.") end
+  if O.Money then print("  Everything at a vendor: " .. O.Money(b.value) .. ".") end
+  if b.cheap then print("  Cheapest thing you carry: " .. b.cheap .. (O.Money and (" (" .. O.Money(b.cheapValue) .. ")") or "") .. ".") end
+  local mins = FillMinutes(b.free)
+  if mins then print("  Filling up: full in about " .. math.max(1, math.floor(mins + 0.5)) .. " min at this rate.") end
+  local name, place = Vendor()
+  if name then print("  A vendor he knows here: " .. name .. (place and (" in " .. place) or "") .. ".") end
+end
+O.commands.bagstoggle = function() O.commands.bags(OwlHUDDB.bagSense == false and "on" or "off") end
+Owl.probe = Owl.probe or {}
+Owl.probe.grind = function()
+  return "grind=" .. tostring(OwlHUDDB.grind ~= false) .. " xpLines=" .. stats.xpLines .. " running=" .. tostring(run and run.kills or false) .. " runsDone=" .. stats.runs
+    .. " bagSense=" .. tostring(OwlHUDDB.bagSense ~= false) .. " bags=" .. stats.bagApi .. " free=" .. tostring(wasFree) .. " bagLines=" .. stats.bagLines
+end
+end
+
+-- =====================================================================================
+-- His eyes. Day to day he wears a slit of fire or a black sun, whichever you choose. When an enemy player is seen, or
+-- you are in a fight, they turn to soul fire, and go back a little after it is over.
+-- =====================================================================================
+do
+local stats = { changes = 0, battles = 0 }
+local NAMES = { a = "eyes of fire", b = "a black sun", d = "soul fire" }
+local foeAt, fightAt = -1000, -1000
+local function Normal() return OwlHUDDB.eyes == "b" and "b" or "a" end
+local function Want()
+  if OwlHUDDB.battleEyes ~= false then
+    if Plain(UnitAffectingCombat("player")) then fightAt = Now() end
+    if Now() - fightAt < 6 or Now() - foeAt < 25 then return "d" end
+  end
+  return Normal()
+end
+local foeBefore = Owl.onFoeFresh
+Owl.onFoeFresh = function(...)
+  foeAt = Now()
+  if foeBefore then return foeBefore(...) end
+end
+local was = nil
+local function Step()
+  if type(Owl.SetEyes) ~= "function" then return end
+  local want = Want()
+  if want ~= was then
+    if want == "d" then stats.battles = stats.battles + 1 end
+    was = want
+  end
+  if Owl.SetEyes(want) then stats.changes = stats.changes + 1 end
+end
+O.On("PLAYER_REGEN_DISABLED", function() fightAt = Now() O.Try("owl eyes", Step) end)
+O.On("PLAYER_ENTERING_WORLD", function() O.Try("owl eyes", Step) end)
+local acc = 0
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  acc = acc + e
+  if acc < 0.5 then return end
+  acc = 0
+  O.Try("owl eyes", Step)
+end)
+O.defaults.battleEyes = true
+O.commands.eyes = function(arg)
+  arg = type(arg) == "string" and arg:lower() or ""
+  if arg:find("fire") or arg:find("slit") or arg == "a" then OwlHUDDB.eyes = "a"
+  elseif arg:find("sun") or arg:find("black") or arg == "b" then OwlHUDDB.eyes = "b"
+  elseif arg:find("battle") or arg:find("soul") or arg:find("fight") then
+    if arg:find("off") then OwlHUDDB.battleEyes = false elseif arg:find("on") then OwlHUDDB.battleEyes = true else OwlHUDDB.battleEyes = OwlHUDDB.battleEyes == false end
+  elseif arg == "next" then OwlHUDDB.eyes = Normal() == "a" and "b" or "a"
+  elseif arg == "test" then foeAt = Now() O.Print("soul fire for the next 25 seconds.") Step() return
+  end
+  Step()
+  O.Print("his eyes: |cffffd100" .. NAMES[Normal()] .. "|r day to day. Soul fire in a fight or when an enemy player is seen: " .. (OwlHUDDB.battleEyes ~= false and "|cff40ff40on|r" or "|cffff4040off|r") .. ".")
+  if arg == "" then print("  /owl eyes fire  |  /owl eyes sun  |  /owl eyes battle (on or off)  |  /owl eyes test") end
+end
+O.commands.eyesnext = function() O.commands.eyes("next") end
+O.commands.eyesbattle = function() O.commands.eyes("battle") end
+Owl.probe = Owl.probe or {}
+Owl.probe.eyes = function()
+  return "normal=" .. Normal() .. " now=" .. tostring(Owl.EyesNow and Owl.EyesNow()) .. " battleEyes=" .. tostring(OwlHUDDB.battleEyes ~= false) .. " changes=" .. stats.changes .. " battles=" .. stats.battles
+end
+end
+
+-- =====================================================================================
+-- In the air. On a flight path or a mount he is seen from the side, wings beating, and wisps of wind stream past him.
+-- =====================================================================================
+do
+local perchFrame = _G.OwlHUDPerch
+local holder, wisps = nil, {}
+local stats = { shown = 0 }
+local function Build()
+  holder = CreateFrame("Frame", "OwlHUDWind", UIParent)
+  holder:SetAllPoints(perchFrame)
+  if holder.SetFrameStrata then pcall(holder.SetFrameStrata, holder, "HIGH") end
+  local rnd = math.random
+  -- each wisp: how high it runs (share of his size), how fast, how long, when it starts, and whether it passes in front
+  local spec = { { 0.34, 1.25, 1.0, 0.00, false, 1 }, { 0.12, 1.6, 0.8, 0.37, true, 2 }, { -0.10, 1.05, 1.15, 0.62, false, 1 }, { -0.30, 1.45, 0.7, 0.18, true, 1 },
+                 { 0.22, 1.9, 0.6, 0.81, false, 2 }, { -0.20, 1.3, 0.9, 0.49, false, 2 }, { 0.02, 2.1, 0.55, 0.93, true, 1 } }
+  for i, sp in ipairs(spec) do
+    local t = holder:CreateTexture(nil, sp[5] and "OVERLAY" or "BACKGROUND")
+    t:SetTexture(MEDIA .. "wisp" .. sp[6] .. ".tga")
+    if t.SetBlendMode then pcall(t.SetBlendMode, t, "ADD") end
+    t:Hide()
+    wisps[i] = { tex = t, y = sp[1], speed = sp[2], len = sp[3], phase = sp[4], front = sp[5] }
+  end
+end
+local was = false
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  if not perchFrame then return end
+  local talking = pal and pal.icon and pal:IsShown()
+  local host = talking and pal.icon or perchFrame.icon or perchFrame
+  local flyingNow = O.OwlFlying and O.OwlFlying()
+  -- while he speaks in the air the talking owl stands in for the perched one: it keeps beating its wings just the same
+  if flyingNow and talking then
+    local beat = math.floor(Now() / 0.13) % 4
+    local file = beat == 0 and "owl_glide1.tga" or beat == 2 and "owl_glide3.tga" or "owl_glide2.tga"
+    if file ~= ticker.palFile or Now() - (ticker.palAt or 0) > 0.04 then ticker.palFile, ticker.palAt = file, Now() pal.icon:SetTexture(MEDIA .. file) end
+  elseif ticker.palFile then
+    ticker.palFile = nil
+    if talking then pal.icon:SetTexture(MEDIA .. "owl.tga") end
+  end
+  local on = OwlHUDDB.windWisps ~= false and flyingNow and (perchFrame:IsShown() or talking) and not Q("UnitIsDeadOrGhost", "player")
+  if not on then
+    if was then was = false for _, w in ipairs(wisps) do w.tex:Hide() end end
+    return
+  end
+  if not holder then local ok, err = pcall(Build) if not ok then Owl.Oops("wind wisps", err) holder = holder or false end end
+  if not holder then return end
+  was = true
+  local size = Num(host.GetWidth and host:GetWidth()) or 86
+  if size < 20 then size = 86 end
+  local now = Now()
+  stats.shown = #wisps
+  for _, w in ipairs(wisps) do
+    -- it crosses from ahead of him to behind, over and over
+    local p = (now * w.speed * 0.55 + w.phase) % 1
+    local x = (0.95 - p * 2.1) * size
+    local y = (w.y + math.sin((p + w.phase) * 6.28) * 0.035) * size
+    local a = math.sin(p * math.pi)
+    a = a * a * (w.front and 0.5 or 0.8)
+    w.tex:ClearAllPoints()
+    w.tex:SetPoint("CENTER", host, "CENTER", x, y)
+    w.tex:SetSize(size * 0.95 * w.len, size * 0.24 * w.len)
+    w.tex:SetVertexColor(0.86, 0.93, 1, a)
+    w.tex:Show()
+  end
+end)
+O.defaults.windWisps = true
+O.commands.flytest = function()
+  Owl.flyTestUntil = Now() + 15
+  O.Print("he takes to the air for 15 seconds, so you can see how he flies.")
+end
+O.commands.windtoggle = function()
+  OwlHUDDB.windWisps = OwlHUDDB.windWisps == false
+  O.Print("wind streaming past him when he flies" .. (OwlHUDDB.windWisps and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.flight = function() return "flying=" .. tostring(O.OwlFlying and O.OwlFlying()) .. " wind=" .. tostring(OwlHUDDB.windWisps ~= false) .. " wisps=" .. stats.shown .. " built=" .. tostring(holder and true or false) end
+end
+
+-- =====================================================================================
+-- Little reactions. Something happens and a small sign pops over his head while he moves to match: a start at an
+-- enemy, sweat when you are nearly dead, a storm cloud when you fall, a seal when a quest is handed in.
+-- =====================================================================================
+do
+local perchFrame = _G.OwlHUDPerch
+local stats = { played = 0, last = "none", skipped = 0 }
+-- what shows (picture, how many, how they move), what his body does, his face, how long, and the wait before the same again
+local REACT = {
+  alert   = { tex = "alert",   n = 1, move = "pop",     body = { "jolt", 0.7 },   face = "owl_nervous.tga", dur = 1.7, wait = 8,  label = "an enemy player is spotted" },
+  curious = { tex = "curious", n = 1, move = "pop",     body = { "peer", 1.6 },   face = "owl_right.tga",   dur = 1.9, wait = 45, label = "you walk into a new zone, or target something rare" },
+  sweat   = { tex = "sweat",   n = 3, move = "drops",   body = { "shiver", 1.4 }, face = "owl_worried.tga", dur = 1.5, wait = 20, label = "your health is low in a fight" },
+  gloom   = { tex = "gloom",   n = 1, move = "loom",    body = { "droop", 2.6 },  face = nil,               dur = 3.0, wait = 5,  label = "you die" },
+  fury    = { tex = "fury",    n = 1, move = "throb",   body = { "stomp", 1.3 },  face = "owl_squint.tga",  dur = 1.8, wait = 10, label = "you are back on your feet after dying" },
+  sparkle = { tex = "sparkle", n = 5, move = "twinkle", body = { "glint", 1.2 },  face = nil,               dur = 1.8, wait = 4,  label = "a level, or a rare find" },
+  note    = { tex = "note",    n = 3, move = "rise",    body = { "sway", 2.2 },   face = nil,               dur = 2.4, wait = 120, label = "you settle in at an inn or a city" },
+  sleep   = { tex = "sleep",   n = 3, move = "rise",    body = nil,               face = "owl_sleepy.tga",  dur = 3.0, wait = 30, label = "you go away from the keys" },
+  coin    = { tex = "coin",    n = 3, move = "toss",    body = { "nod", 0.9 },    face = nil,               dur = 1.4, wait = 40, label = "coin comes in" },
+  skull   = { tex = "skull",   n = 1, move = "pop",     body = { "shiver", 1.2 }, face = "owl_nervous.tga", dur = 1.9, wait = 15, label = "you target something far too strong" },
+  done    = { tex = "done",    n = 1, move = "stamp",   body = { "nod", 0.9 },    face = nil,               dur = 1.7, wait = 2,  label = "a quest is handed in" },
+}
+local ORDER = { "alert", "curious", "sweat", "gloom", "fury", "sparkle", "note", "sleep", "coin", "skull", "done" }
+local holder, parts = nil, {}
+-- he is either on his perch or, while he talks, beside his words: the signs go over whichever is showing
+local function Host()
+  if perchFrame and perchFrame:IsShown() and perchFrame.icon then return perchFrame.icon, true end
+  if pal and pal.icon and pal:IsShown() then return pal.icon, false end
+  return nil
+end
+local cur, curT, lastAt = nil, 0, {}
+local SEEDS = { { 0.31, 0.77 }, { 0.83, 0.12 }, { 0.05, 0.52 }, { 0.62, 0.93 }, { 0.47, 0.28 } }
+local function Build()
+  holder = CreateFrame("Frame", "OwlHUDReact", UIParent)
+  if holder.SetFrameStrata then pcall(holder.SetFrameStrata, holder, "HIGH") end
+  holder:SetSize(1, 1)
+  holder:SetPoint("CENTER")
+  for i = 1, 5 do
+    local t = holder:CreateTexture(nil, "OVERLAY")
+    t:Hide()
+    parts[i] = t
+  end
+end
+local function Stop()
+  cur = nil
+  for _, t in ipairs(parts) do t:Hide() end
+end
+local function Play(name, force)
+  local def = REACT[name]
+  if not def or not perchFrame then return false end
+  if not force then
+    if OwlHUDDB.reactions == false or not OwlHUDDB.fancy then return false end
+    local now = Now()
+    if lastAt[name] and now - lastAt[name] < def.wait then stats.skipped = stats.skipped + 1 return false end
+    -- one at a time: a new one only cuts in once the last is mostly done
+    if cur and curT < cur.dur * 0.6 then stats.skipped = stats.skipped + 1 return false end
+  end
+  local host, onPerch = Host()
+  if not host then return false end
+  if not holder then local ok, err = pcall(Build) if not ok then Owl.Oops("reactions", err) return false end end
+  lastAt[name] = Now()
+  Stop()
+  cur, curT = def, 0
+  for i = 1, def.n do parts[i]:SetTexture(MEDIA .. "react_" .. def.tex .. ".tga") end
+  if onPerch and def.body and Owl.cos and Owl.cos.Idle and not (O.OwlFlying and O.OwlFlying()) then Owl.cos.Idle(def.body[1], def.body[2]) end
+  if def.face then Owl.reactFace, Owl.reactFaceUntil = def.face, Now() + math.min(def.dur, 1.6) end
+  stats.played, stats.last = stats.played + 1, name
+  return true
+end
+Owl.React = Play
+-- pops in a touch too big, settles, and slips away at the end
+local function Pop(p)
+  if p < 0.10 then return p / 0.10 * 1.35, 1 end
+  if p < 0.20 then return 1.35 - (p - 0.10) / 0.10 * 0.35, 1 end
+  if p > 0.82 then local q = (p - 0.82) / 0.18 return 1 - q * 0.25, 1 - q end
+  return 1, 1
+end
+local hostNow
+local function Place(i, size, x, y, k, a, rot)
+  local t = parts[i]
+  if a <= 0.01 or k <= 0.01 then t:Hide() return end
+  t:ClearAllPoints()
+  t:SetPoint("CENTER", hostNow, "CENTER", x * size, y * size)
+  t:SetSize(size * k, size * k)
+  t:SetAlpha(a)
+  if t.SetRotation then t:SetRotation(rot or 0) end
+  t:Show()
+end
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  if not cur then return end
+  curT = curT + e
+  local p = curT / cur.dur
+  hostNow = Host()
+  if p >= 1 or not hostNow then Stop() return end
+  local size = Num(hostNow:GetWidth()) or 86
+  if size < 20 then size = 86 end
+  local move, n = cur.move, cur.n
+  if move == "pop" then
+    local k, a = Pop(p)
+    Place(1, size, 0.40, 0.50 + math.sin(curT * 5) * 0.012, 0.46 * k, a, math.sin(curT * 9) * 0.07 * (1 - p))
+  elseif move == "throb" then
+    local k, a = Pop(p)
+    Place(1, size, 0.36, 0.44, 0.40 * k * (1 + 0.16 * math.abs(math.sin(curT * 11))), a, 0.2)
+  elseif move == "stamp" then
+    -- comes down hard like a seal pressed into wax
+    local k, a = 1, 1
+    if p < 0.14 then k, a = 2.2 - p / 0.14 * 1.3, p / 0.14
+    elseif p < 0.22 then k = 0.9 + (p - 0.14) / 0.08 * 0.1
+    elseif p > 0.8 then a = 1 - (p - 0.8) / 0.2 end
+    Place(1, size, 0.40, 0.46, 0.46 * k, a, -0.18)
+  elseif move == "loom" then
+    local k, a = Pop(p)
+    Place(1, size, 0.02 + math.sin(curT * 1.6) * 0.02, 0.62 - math.min(1, p / 0.2) * 0.08, 0.62 * k, a * 0.95, 0)
+  elseif move == "drops" then
+    for i = 1, n do
+      local q = (p * 1.6 - (i - 1) * 0.22)
+      if q <= 0 or q >= 1 then parts[i]:Hide()
+      else
+        local side = (i == 2) and -1 or 1
+        local x = side * (0.26 + q * (0.20 + i * 0.03))
+        local y = 0.36 + q * 0.30 - q * q * 0.34
+        Place(i, size, x, y, 0.20 * (1 - q * 0.3), math.min(1, q * 6) * (1 - q * q), -side * (0.6 + q * 0.8))
+      end
+    end
+  elseif move == "rise" then
+    for i = 1, n do
+      local q = (p * 1.5 - (i - 1) * 0.25)
+      if q <= 0 or q >= 1 then parts[i]:Hide()
+      else
+        local grow = cur.tex == "sleep" and (0.16 + i * 0.05) or 0.26
+        Place(i, size, 0.30 + (i - 1) * 0.10 + math.sin(q * 6 + i * 2) * 0.05, 0.36 + q * 0.42, grow * (0.7 + q * 0.4), math.sin(q * math.pi), math.sin(q * 5 + i) * 0.22)
+      end
+    end
+  elseif move == "twinkle" then
+    for i = 1, n do
+      local s = SEEDS[i]
+      local q = (p * 1.4 - s[2] * 0.4)
+      if q <= 0 or q >= 1 then parts[i]:Hide()
+      else
+        local ang = (i - 1) / n * 6.283 + 0.6
+        local k = math.sin(q * math.pi)
+        Place(i, size, math.cos(ang) * (0.42 + s[1] * 0.14), 0.12 + math.sin(ang) * (0.40 + s[2] * 0.12), (0.16 + s[1] * 0.16) * k, k, q * 1.6)
+      end
+    end
+  elseif move == "toss" then
+    for i = 1, n do
+      local q = (p * 1.35 - (i - 1) * 0.14)
+      if q <= 0 or q >= 1 then parts[i]:Hide()
+      else
+        local side = (i - 2) * 0.22
+        Place(i, size, 0.10 + side * (0.3 + q), 0.30 + q * 1.1 - q * q * 1.15, 0.22, math.min(1, q * 8) * math.min(1, (1 - q) * 5), q * 5 * (i == 2 and -1 or 1))
+      end
+    end
+  end
+end)
+
+-- ---------- what sets them off ----------
+local function Soon(name, delay) if C_Timer and C_Timer.After then C_Timer.After(delay or 0, function() O.Try("reaction", Play, name) end) else O.Try("reaction", Play, name) end end
+local foeBefore = Owl.onFoeFresh
+Owl.onFoeFresh = function(...)
+  O.Try("reaction", Play, "alert")
+  if foeBefore then return foeBefore(...) end
+end
+O.On("UNIT_HEALTH", function(unit)
+  if unit ~= "player" then return end
+  local hp, max = Num(Plain(UnitHealth("player"))), Num(Plain(UnitHealthMax("player")))
+  if hp and max and max > 0 and hp > 0 and hp / max < 0.35 and Plain(UnitAffectingCombat("player")) then Play("sweat") end
+end)
+local died = false
+O.On("PLAYER_DEAD", function() died = true Soon("gloom", 0.9) end)
+local function Back() if died and not Q("UnitIsDeadOrGhost", "player") then died = false Soon("fury", 1.2) end end
+O.On("PLAYER_UNGHOST", Back)
+O.On("PLAYER_ALIVE", Back)
+O.On("PLAYER_LEVEL_UP", function() Soon("sparkle", 0.4) end)
+O.On("CHAT_MSG_LOOT", function(msg)
+  msg = Str and Str(Plain(msg)) or (type(msg) == "string" and msg) or nil
+  if type(msg) ~= "string" then return end
+  local mine = (LOOT_ITEM_SELF or "You receive loot: %s."):gsub("%%s.*", "")
+  if msg:sub(1, #mine) ~= mine then return end
+  -- blue, purple or orange
+  local c = msg:lower()
+  if c:find("|cff0070dd", 1, true) or c:find("|cffa335ee", 1, true) or c:find("|cffff8000", 1, true) then Play("sparkle") end
+end)
+local rested = nil
+O.On("PLAYER_UPDATE_RESTING", function()
+  local r = Q("IsResting") and true or false
+  if rested == false and r then Soon("note", 1.5) end
+  rested = r
+end)
+O.On("PLAYER_ENTERING_WORLD", function() rested = Q("IsResting") and true or false end)
+O.On("PLAYER_FLAGS_CHANGED", function(unit)
+  if unit ~= "player" then return end
+  if Q("UnitIsAFK", "player") then Play("sleep") end
+end)
+O.On("CHAT_MSG_MONEY", function() Play("coin") end)
+O.On("QUEST_TURNED_IN", function() Soon("done", 0.3) end)
+O.On("ZONE_CHANGED_NEW_AREA", function() Soon("curious", 2) end)
+O.On("PLAYER_TARGET_CHANGED", function()
+  if not Q("UnitExists", "target") or Q("UnitIsDead", "target") or Q("UnitIsFriend", "player", "target") then return end
+  local lvl, kind = Num(Plain(UnitLevel("target"))), Q("UnitClassification", "target")
+  local mine = Level and Level() or Num(Plain(UnitLevel("player"))) or 1
+  if type(mine) ~= "number" then mine = 1 end
+  if kind == "worldboss" or (lvl and (lvl == -1 or lvl >= mine + 8)) or ((kind == "elite" or kind == "rareelite") and lvl and lvl >= mine + 3) then Play("skull")
+  elseif kind == "rare" then Play("curious") end
+end)
+
+O.defaults.reactions = true
+O.commands.react = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if arg == "on" or arg == "off" then
+    OwlHUDDB.reactions = arg == "on"
+    O.Print("his little reactions" .. (OwlHUDDB.reactions and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  elseif arg == "toggle" then
+    OwlHUDDB.reactions = OwlHUDDB.reactions == false
+    O.Print("his little reactions" .. (OwlHUDDB.reactions and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  elseif REACT[arg] then
+    if not Play(arg, true) then O.Print("he is not on screen just now.") end
+  elseif arg == "list" then
+    for _, name in ipairs(ORDER) do O.Print("|cffffd100" .. name .. "|r  when " .. REACT[name].label) end
+  else
+    -- the whole set, one after the other
+    local at = 0
+    for _, name in ipairs(ORDER) do
+      local n = name
+      if C_Timer and C_Timer.After then C_Timer.After(at, function() O.Try("reaction", Play, n, true) end) end
+      at = at + REACT[name].dur + 0.5
+    end
+    O.Print("all eleven of his reactions, one after another. /owl react list says what sets each one off.")
+  end
+end
+O.commands.reacttoggle = function() O.commands.react("toggle") end
+Owl.probe = Owl.probe or {}
+Owl.probe.react = function() return "on=" .. tostring(OwlHUDDB.reactions ~= false) .. " played=" .. stats.played .. " last=" .. stats.last .. " skipped=" .. stats.skipped .. " now=" .. tostring(cur and cur.tex) end
+end
+
+-- =====================================================================================
+-- Living details. He never leaves his spot, but a good deal happens on it: he strikes when you kill, glances at
+-- what you target, feels the weather and the hour, smoulders on a streak, turns spirit when you are a ghost,
+-- flares a rune circle on your big spells, sheds feathers, coughs up pellets, keeps trophies and makes camp.
+-- =====================================================================================
+do
+local perchFrame = _G.OwlHUDPerch
+local L = { parts = {}, live = {}, t = 0, slow = 0, stats = { strikes = 0, runes = 0, molts = 0, glances = 0 }, test = {} }
+local FEATURES = { "strike", "glance", "night", "weather", "mood", "spirit", "rune", "pellet", "molt", "friends", "camp" }
+local LABEL = { strike = "strikes when you land a kill", glance = "glances at what you target", night = "fireflies at night, drowsy at noon", weather = "rain, snow and sand on his feathers",
+  mood = "smoulders on a kill streak, sulks after deaths", spirit = "turns spirit and looks to your body when you are a ghost", rune = "a rune circle on your big cooldowns",
+  pellet = "coughs up a pellet now and then", molt = "sheds feathers every fifth level", trophies = "trophies hung under his perch", friends = "greets and bows with friends' owls", camp = "a campfire when you sit, eat or drink" }
+local function On(name)
+  if OwlHUDDB.lifeAll == false or not OwlHUDDB.fancy then return false end
+  return not (type(OwlHUDDB.life) == "table" and OwlHUDDB.life[name] == false)
+end
+local function Flying() return O.OwlFlying and O.OwlFlying() and true or false end
+local function Ready() return perchFrame and perchFrame.icon and perchFrame:IsShown() end
+local function Size() local w = Num(perchFrame.icon:GetWidth()) or 86 if w < 20 then w = 86 end return w end
+local function Glance(file, secs) Owl.reactFace, Owl.reactFaceUntil = file, Now() + (secs or 1.2) L.stats.glances = L.stats.glances + 1 end
+local function Body(kind, dur) if Owl.cos and Owl.cos.Idle and not Flying() then Owl.cos.Idle(kind, dur) end end
+-- which way is the middle of the screen from where he sits: that is where your target stands
+local function Inward()
+  local x = Num(perchFrame.icon:GetCenter())
+  local w = Num(UIParent:GetWidth()) or 1920
+  local s = Num(perchFrame.GetEffectiveScale and perchFrame:GetEffectiveScale()) or 1
+  local us = Num(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+  if not x then return 1 end
+  return (x * s / us) < w / 2 and 1 or -1
+end
+
+-- ---------- a pool of small lights and pieces that drift about him ----------
+local function Build()
+  L.holder = CreateFrame("Frame", "OwlHUDLife", perchFrame)
+  L.holder:SetAllPoints(perchFrame)
+  if L.holder.SetFrameLevel and perchFrame.GetFrameLevel then pcall(L.holder.SetFrameLevel, L.holder, (Num(perchFrame:GetFrameLevel()) or 1) + 4) end
+  for i = 1, 48 do local t = L.holder:CreateTexture(nil, "OVERLAY") t:Hide() L.parts[i] = { tex = t, on = false } end
+  L.rune = perchFrame:CreateTexture(nil, "BACKGROUND", nil, -6) L.rune:SetTexture(MEDIA .. "fx_rune.tga") L.rune:Hide()
+  L.heat = perchFrame:CreateTexture(nil, "BACKGROUND", nil, -7) L.heat:SetTexture(MEDIA .. "fx_mote.tga") L.heat:Hide()
+  if L.rune.SetBlendMode then pcall(L.rune.SetBlendMode, L.rune, "ADD") pcall(L.heat.SetBlendMode, L.heat, "ADD") end
+  L.slash = L.holder:CreateTexture(nil, "OVERLAY", nil, 2) L.slash:SetTexture(MEDIA .. "fx_slash.tga") L.slash:Hide()
+  L.cap = L.holder:CreateTexture(nil, "ARTWORK") L.cap:SetTexture(MEDIA .. "fx_snowcap.tga") L.cap:Hide()
+  L.fire = L.holder:CreateTexture(nil, "ARTWORK", nil, 1) L.fire:Hide()
+  L.wisp = L.holder:CreateTexture(nil, "OVERLAY", nil, 3) L.wisp:SetTexture(MEDIA .. "fx_mote.tga") L.wisp:Hide()
+  if L.wisp.SetBlendMode then pcall(L.wisp.SetBlendMode, L.wisp, "ADD") end
+  -- trophies: three small tokens in a row under the perch, each with its count
+  L.troph = {}
+  for i, key in ipairs({ "boss", "pvp", "rank" }) do
+    local t = L.holder:CreateTexture(nil, "ARTWORK")
+    t:SetTexture(MEDIA .. (key == "boss" and "troph_skull.tga" or key == "pvp" and "troph_blade.tga" or "troph_ribbon.tga"))
+    local f = L.holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    t:Hide() f:Hide()
+    L.troph[i] = { key = key, tex = t, text = f }
+  end
+  -- the pellet is a thing you click
+  L.pellet = CreateFrame("Button", "OwlHUDPellet", perchFrame)
+  L.pellet.tex = L.pellet:CreateTexture(nil, "ARTWORK") L.pellet.tex:SetAllPoints() L.pellet.tex:SetTexture(MEDIA .. "fx_pellet.tga")
+  L.pellet:SetScript("OnClick", function() O.Try("pellet", L.OpenPellet) end)
+  L.pellet:SetScript("OnEnter", function(self) if GameTooltip and GameTooltip.SetOwner then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") GameTooltip:SetText("An owl pellet. Click to pick it apart.") GameTooltip:Show() end end)
+  L.pellet:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  L.pellet:Hide()
+  return true
+end
+-- one piece: where it starts, how it moves, how long it lasts, how it looks
+local function Emit(o)
+  for _, p in ipairs(L.parts) do
+    if not p.on then
+      p.on, p.age = true, 0
+      p.x, p.y, p.vx, p.vy, p.g = o.x or 0, o.y or 0, o.vx or 0, o.vy or 0, o.g or 0
+      p.life, p.w, p.h = o.life or 1, o.w or 0.06, o.h or o.w or 0.06
+      p.r, p.gr, p.b, p.a = o.r or 1, o.gr or 1, o.b or 1, o.a or 1
+      p.spin, p.rot, p.sway, p.pulse = o.spin or 0, o.rot or 0, o.sway or 0, o.pulse or 0
+      p.tex:SetTexture(MEDIA .. (o.tex or "fx_mote") .. ".tga")
+      if p.tex.SetBlendMode then pcall(p.tex.SetBlendMode, p.tex, o.add and "ADD" or "BLEND") end
+      return p
+    end
+  end
+end
+local function MoveParts(e, size)
+  local icon = perchFrame.icon
+  for _, p in ipairs(L.parts) do
+    if p.on then
+      p.age = p.age + e
+      if p.age >= p.life then p.on = false p.tex:Hide()
+      else
+        p.vy = p.vy - p.g * e
+        p.x, p.y = p.x + p.vx * e, p.y + p.vy * e
+        local q = p.age / p.life
+        local a = p.a * math.min(1, q * 6) * math.min(1, (1 - q) * 3)
+        if p.pulse > 0 then a = a * (0.45 + 0.55 * math.abs(math.sin(p.age * p.pulse))) end
+        p.tex:ClearAllPoints()
+        p.tex:SetPoint("CENTER", icon, "CENTER", (p.x + math.sin(p.age * 2.2 + p.rot) * p.sway) * size, p.y * size)
+        p.tex:SetSize(math.max(1, p.w * size), math.max(1, p.h * size))
+        p.tex:SetVertexColor(p.r, p.gr, p.b, a)
+        if p.spin ~= 0 and p.tex.SetRotation then p.tex:SetRotation(p.rot + p.spin * p.age) end
+        p.tex:Show()
+      end
+    end
+  end
+end
+local function ClearParts() for _, p in ipairs(L.parts) do p.on = false p.tex:Hide() end end
+local rand = math.random
+local function R(a, b) return a + (b - a) * rand() end
+
+-- ---------- 1. the strike ----------
+local function Strike(crit)
+  if not On("strike") or not Ready() or Flying() then return end
+  if L.strikeAt and Now() - L.strikeAt < 2.5 then return end
+  L.strikeAt = Now()
+  Owl.strikeDir = Inward()
+  Body("strike", 0.55)
+  Glance("owl_squint.tga", 0.7)
+  L.slashT, L.slashDir = 0, Owl.strikeDir
+  L.stats.strikes = L.stats.strikes + 1
+  if crit then L.glintAt = Now() + 0.5 end
+end
+-- ---------- 7. the rune circle ----------
+local TINT = { PALADIN = { 1, 0.86, 0.4 }, PRIEST = { 1, 1, 0.92 }, MAGE = { 0.45, 0.7, 1 }, WARLOCK = { 0.66, 0.36, 1 }, SHAMAN = { 0.3, 0.6, 1 }, DRUID = { 0.45, 1, 0.5 },
+  HUNTER = { 0.6, 0.95, 0.35 }, ROGUE = { 1, 0.9, 0.35 }, WARRIOR = { 1, 0.4, 0.25 }, DEATHKNIGHT = { 0.5, 0.85, 1 } }
+local function Rune()
+  if not On("rune") or not Ready() then return end
+  if L.runeAt and Now() - L.runeAt < 4 then return end
+  L.runeAt, L.runeT = Now(), 0
+  local _, class = UnitClass("player")
+  L.runeCol = TINT[Plain(class) or ""] or { 0.8, 0.8, 1 }
+  Body("glint", 1.2)
+  L.stats.runes = L.stats.runes + 1
+  local c = L.runeCol
+  for i = 1, 8 do Emit({ x = R(-0.5, 0.5), y = R(-0.45, -0.2), vy = R(0.25, 0.6), life = R(0.8, 1.5), w = R(0.04, 0.08), r = c[1], gr = c[2], b = c[3], add = true }) end
+end
+-- ---------- 9. the molt ----------
+local function Molt(quiet)
+  if not Ready() then return end
+  Body("puff", 1.4)
+  L.stats.molts = L.stats.molts + 1
+  for i = 1, 14 do
+    local a = R(0, 6.283)
+    Emit({ tex = "fx_feather", x = math.cos(a) * 0.15, y = math.sin(a) * 0.15, vx = math.cos(a) * R(0.35, 0.8), vy = math.sin(a) * R(0.3, 0.7) + 0.35, g = 1.1, life = R(1.3, 2.1),
+      w = R(0.16, 0.26), rot = a, spin = R(-4, 4), sway = 0.03, r = 0.8, gr = 0.8, b = 0.88 })
+  end
+  if not quiet then Say("molt", { "Out with the old feathers. Do not look.", "A molt. It happens to the best of us.", "New feathers coming in. I shall be magnificent by nightfall." }, 0) end
+end
+-- ---------- 8. pellets ----------
+local TIPS = {
+  "A grey pelt, some small bones. Whatever it was, it ran slower than me.",
+  "Owls swallow the small ones whole and return what they cannot use. You are welcome.",
+  "An owl hears a mouse under a foot of snow. I heard you open your bags.",
+  "We fly without a sound: the edge of each feather is combed soft. Yours clank.",
+  "An owl cannot move its eyes, only its head. That is why I stare.",
+  "Sell the grey things before the bags fill. It is all in the pellet, if you read it right.",
+  "Rested by an inn fire, you learn twice as fast from each kill. I learn nothing. I know it all.",
+  "The bones say: repair before the dungeon, not inside it.",
+  "Fur, mostly. And a warning: never fight by a cliff edge.",
+  "Nothing but fluff in this one. Some days are like that.",
+}
+local FINDS = { "a murloc's ear bone", "a bent copper coin", "a kobold's candle stub", "a gnoll's tooth", "half a brass key", "a spider's fang", "a tiny rusted arrowhead", "a bead of blue glass",
+  "a raptor claw tip", "a button stamped with a lion", "a wolf's whisker", "a chip of dark iron", "a fish scale the size of a thumbnail", "a harpy's pin feather", "a goblin cog, very small",
+  "a scrap of runecloth", "a troll bead on a hair", "a splinter of dragon scale", "a ghoul's knuckle", "a pearl, somehow" }
+local function PelletDB()
+  if type(OwlHUDDB.pellets) ~= "table" then OwlHUDDB.pellets = { opened = 0, finds = {} } end
+  if type(OwlHUDDB.pellets.finds) ~= "table" then OwlHUDDB.pellets.finds = {} end
+  OwlHUDDB.pellets.opened = Num(OwlHUDDB.pellets.opened) or 0
+  return OwlHUDDB.pellets
+end
+local function DropPellet()
+  if not Ready() or Flying() or not L.pellet then return false end
+  Body("peck", 0.9)
+  L.pelletUntil = Now() + 300
+  L.pellet:Show()
+  Say("pelletdrop", { "Hrk. Pardon me. There is something by the perch for you.", "Kaff. One pellet, fresh. Click it if you dare." }, 0)
+  return true
+end
+L.OpenPellet = function()
+  L.pellet:Hide()
+  L.pelletUntil = nil
+  L.nextPellet = Now() + R(1500, 2700)
+  local db = PelletDB()
+  db.opened = db.opened + 1
+  local line = TIPS[rand(#TIPS)]
+  if db.opened % 3 == 0 then
+    local left = {}
+    for _, f in ipairs(FINDS) do if not db.finds[f] then left[#left + 1] = f end end
+    if #left > 0 then
+      local f = left[rand(#left)]
+      db.finds[f] = true
+      local have = 0 for _ in pairs(db.finds) do have = have + 1 end
+      line = "In among the fur: " .. f .. ". That is " .. have .. " of " .. #FINDS .. " oddities kept."
+      if Owl.React then pcall(Owl.React, "sparkle", true) end
+    end
+  end
+  if not Say("pellet" .. db.opened, line, 0) then O.Print(line) end
+end
+-- ---------- 6. trophies ----------
+local function Troph()
+  if type(OwlHUDDB.trophies) ~= "table" then OwlHUDDB.trophies = {} end
+  local t = OwlHUDDB.trophies
+  t.boss, t.pvp = Num(t.boss) or 0, Num(t.pvp) or 0
+  return t
+end
+local function TrophCount(key)
+  local t = Troph()
+  if key == "rank" then local lv = Level() return math.floor((type(lv) == "number" and lv or 1) / 10) end
+  return t[key]
+end
+local function Won(key, line)
+  local t = Troph()
+  t[key] = t[key] + 1
+
+end
+-- ---------- 5. mood ----------
+L.heatN, L.sullen, L.heatAt = 0, 0, 0
+local function Kill(crit)
+  L.heatN, L.heatAt = math.min(15, L.heatN + 1), Now()
+  if L.sullen >= 2 and On("mood") then
+    if Owl.React then pcall(Owl.React, "fury", true) end
+    Say("moodback", { "There. That is better. Again.", "Good. I was beginning to worry about us." }, 120)
+  else Strike(crit) end
+  L.sullen = 0
+  if L.heatN == 5 and On("mood") then Say("mood5", { "Five without a pause. I can feel my feathers warming.", "A streak. Keep it going." }, 300) end
+  if L.heatN == 10 and On("mood") then Say("mood10", { "Ten. I am fairly sure I am on fire. Do not stop.", "Ten in a row. They should be running from us." }, 300) end
+end
+
+-- ---------- what the world is doing ----------
+local SKY = { [1] = "rain", [2] = "snow", [3] = "sand" }
+local function Weather()
+  if L.test.sky and Now() < L.test.until_ then return L.test.sky end
+  if not On("weather") or Q("IsIndoors") then return nil end
+  if not (C_Weather and C_Weather.GetCurrentWeather) then return nil end
+  local ok, kind, hard = pcall(C_Weather.GetCurrentWeather)
+  if not ok then return nil end
+  if type(kind) == "table" then kind, hard = kind.type, kind.intensity end
+  kind, hard = Num(Plain(kind)), Num(Plain(hard))
+  if not kind or (hard and hard < 0.05) then return nil end
+  return SKY[kind]
+end
+local function Hour()
+  if L.test.hour and Now() < L.test.until_ then return L.test.hour end
+  local h = Q("GetGameTime")
+  return Num(h)
+end
+local function Resting()
+  if L.test.camp and Now() < L.test.until_ then return true end
+  if not On("camp") or Flying() or Plain(UnitAffectingCombat("player")) or Q("UnitIsDeadOrGhost", "player") then L.sat = false return false end
+  local speed = Num(Q("GetUnitSpeed", "player"))
+  if speed and speed > 0 then L.sat = false return false end
+  if L.sat then return true end
+  if AuraUtil and AuraUtil.FindAuraByName then
+    for _, n in ipairs({ "Food", "Drink", "Refreshment", "Food & Drink" }) do
+      local ok, found = pcall(AuraUtil.FindAuraByName, n, "player")
+      if ok and found then return true end
+    end
+  end
+  return false
+end
+local function CorpseWay()
+  -- how far round from straight ahead your body lies: 0 ahead, positive to your left
+  if not (C_DeathInfo and C_DeathInfo.GetCorpseMapPosition and C_Map and C_Map.GetBestMapForUnit) then return nil end
+  local okM, map = pcall(C_Map.GetBestMapForUnit, "player")
+  map = okM and Num(Plain(map))
+  if not map then return nil end
+  local okC, c = pcall(C_DeathInfo.GetCorpseMapPosition, map)
+  local okP, p = pcall(C_Map.GetPlayerMapPosition, map, "player")
+  if not (okC and okP and c and p and c.GetXY and p.GetXY) then return nil end
+  local cx, cy = c:GetXY()
+  local px, py = p:GetXY()
+  cx, cy, px, py = Num(Plain(cx)), Num(Plain(cy)), Num(Plain(px)), Num(Plain(py))
+  local face = Num(Plain(Q("GetPlayerFacing")))
+  if not (cx and cy and px and py and face) then return nil end
+  if math.abs(cx - px) + math.abs(cy - py) < 0.0005 then return nil end
+  return math.atan2(-(cx - px), -(cy - py)) - face
+end
+
+-- ---------- once a second: read the world, start and stop things ----------
+local function Slow(now, size)
+  L.sky = Weather()
+  Owl.sky = L.sky
+  local h = Hour()
+  L.night = On("night") and h and (h >= 20 or h < 5) and not Q("IsIndoors") or false
+  L.noon = On("night") and h and h >= 11 and h < 13 or false
+  L.ghost = OwlHUDDB.spirit ~= false and On("spirit") and Q("UnitIsGhost", "player") and true or false
+  L.camp = Resting()
+  if L.ghost then L.way = CorpseWay() end
+  -- streaks cool off
+  if L.heatN > 0 and now - L.heatAt > 40 then L.heatN, L.heatAt = L.heatN - 1, now end
+  -- drowsy at noon
+  if L.noon and not L.camp and now >= (L.nextNod or 0) and not Plain(UnitAffectingCombat("player")) then L.nextNod = now + R(35, 60) Glance("owl_sleepy.tga", 3) end
+  -- sulking after two deaths with no kill between
+  if On("mood") and L.sullen >= 2 and now >= (L.nextSulk or 0) and not Q("UnitIsDeadOrGhost", "player") then
+    L.nextSulk = now + R(20, 32)
+    Body("droop", 2.2)
+    Glance("owl_worried.tga", 2)
+    Emit({ tex = "fx_feather", x = R(-0.2, 0.2), y = 0, vx = R(-0.1, 0.1), vy = -0.12, g = 0.25, life = 2.4, w = 0.2, rot = R(0, 6), spin = R(-1.5, 1.5), sway = 0.08, r = 0.7, gr = 0.7, b = 0.76 })
+  end
+  if On("mood") and L.heatN >= 10 and now >= (L.nextPuff or 0) then L.nextPuff = now + R(10, 16) Body("puff", 1.2) end
+  -- rain: now and then he shakes it off
+  if L.sky == "rain" and now >= (L.nextShake or 0) then
+    L.nextShake = now + R(16, 28)
+    Body("wiggle", 0.8)
+    for i = 1, 10 do local a = R(0.3, 2.84) Emit({ x = math.cos(a) * 0.3, y = 0.1 + math.sin(a) * 0.25, vx = math.cos(a) * R(0.5, 1), vy = math.sin(a) * R(0.4, 0.9), g = 2.2, life = 0.7, w = 0.035, r = 0.75, gr = 0.88, b = 1, a = 0.9 }) end
+  end
+  if L.sky == "sand" then Glance("owl_squint.tga", 1.3) end
+  if L.camp then Glance("owl_sleepy.tga", 1.3) end
+  if L.ghost and L.way then
+    local sn = math.sin(L.way)
+    if sn > 0.35 then Glance("owl_left.tga", 1.3) elseif sn < -0.35 then Glance("owl_right.tga", 1.3) end
+  end
+  -- a pellet when one is due
+  if On("pellet") then
+    if not L.nextPellet then L.nextPellet = now + R(1200, 2400) end
+    if L.pelletUntil and now > L.pelletUntil then L.pellet:Hide() L.pelletUntil = nil L.nextPellet = now + R(1500, 2700) end
+    if not L.pelletUntil and now >= L.nextPellet and not Plain(UnitAffectingCombat("player")) and not Q("UnitIsAFK", "player") and not Q("UnitIsDeadOrGhost", "player") then
+      if not DropPellet() then L.nextPellet = now + 60 end
+    end
+  end
+  -- friends' owls: a nod when one turns up
+  if On("friends") then
+    L.known = L.known or {}
+    for i = 1, 3 do
+      local f = _G["OwlHUDFriendOwl" .. i]
+      local who = f and f.who and f:IsShown() and f.who or nil
+      if who and not L.known[who] then
+        L.known[who] = now
+        if L.friendsSeen then
+          Body("nod", 0.9)
+          local fx, mx = Num(f:GetCenter()), Num(perchFrame.icon:GetCenter())
+          if fx and mx then Glance(fx < mx and "owl_left.tga" or "owl_right.tga", 1.5) end
+          if Owl.cos and Owl.cos.Hop then pcall(Owl.cos.Hop, who) end
+        end
+      end
+    end
+    for who in pairs(L.known) do
+      local still = false
+      for i = 1, 3 do local f = _G["OwlHUDFriendOwl" .. i] if f and f.who == who and f:IsShown() then still = true end end
+      if not still then L.known[who] = nil end
+    end
+    L.friendsSeen = true
+  end
+  -- trophies under the perch
+  local shown, x = 0, 0
+  local want = false      -- the row of trophies under the perch was taken off; the counts are still kept
+  local n = 0
+  for _, tr in ipairs(L.troph) do if want and (TrophCount(tr.key) or 0) > 0 then n = n + 1 end end
+  local step = size * 0.44
+  for _, tr in ipairs(L.troph) do
+    local c = want and TrophCount(tr.key) or 0
+    if c > 0 then
+      tr.tex:ClearAllPoints()
+      tr.tex:SetPoint("TOP", perchFrame, "BOTTOM", (shown - (n - 1) / 2) * step - size * 0.07, -size * 0.04)
+      tr.tex:SetSize(size * 0.2, size * 0.2)
+      tr.text:ClearAllPoints()
+      tr.text:SetPoint("LEFT", tr.tex, "RIGHT", 1, 0)
+      tr.text:SetText(tostring(c))
+      tr.tex:Show() tr.text:Show()
+      shown = shown + 1
+    else tr.tex:Hide() tr.text:Hide() end
+  end
+  Owl.trophiesShown = (shown > 0) or (Owl.statusRowShown and true or false)
+  if L.pellet:IsShown() then
+    L.pellet:ClearAllPoints()
+    L.pellet:SetPoint("BOTTOMLEFT", perchFrame, "BOTTOMRIGHT", -size * 0.1, 0)
+    L.pellet:SetSize(size * 0.36, size * 0.36)
+  end
+end
+
+-- ---------- every frame ----------
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  if not perchFrame or OwlHUDDB.lifeAll == false or not OwlHUDDB.fancy then
+    if L.was then L.was = false ClearParts() for _, k in ipairs({ "rune", "heat", "slash", "cap", "fire", "wisp" }) do if L[k] then L[k]:Hide() end end end
+    return
+  end
+  if not Ready() then return end
+  if not L.holder then local ok, err = pcall(Build) if not ok then Owl.Oops("living details", err) L.holder = L.holder or false end end
+  if not L.holder or not L.pellet then return end
+  L.was = true
+  local now, size, icon = Now(), Size(), perchFrame.icon
+  L.t = L.t + e
+  L.slow = L.slow + e
+  if L.slow >= 1 then L.slow = 0 local ok, err = pcall(Slow, now, size) if not ok then Owl.Oops("living details", err) end end
+  local flying = Flying()
+  -- weather falling past him
+  if L.sky == "rain" then
+    L.acc = (L.acc or 0) + e * 26
+    while L.acc >= 1 do L.acc = L.acc - 1 Emit({ x = R(-0.75, 0.85), y = R(0.55, 0.8), vx = -0.35, vy = -2.6, life = 0.5, w = 0.014, h = 0.13, r = 0.72, gr = 0.85, b = 1, a = 0.55 }) end
+  elseif L.sky == "snow" then
+    L.acc = (L.acc or 0) + e * 9
+    while L.acc >= 1 do L.acc = L.acc - 1 Emit({ x = R(-0.8, 0.8), y = R(0.55, 0.75), vx = R(-0.08, 0.02), vy = R(-0.38, -0.22), life = R(2.6, 3.6), w = R(0.03, 0.055), sway = 0.05, rot = R(0, 6), a = 0.9 }) end
+  elseif L.sky == "sand" then
+    L.acc = (L.acc or 0) + e * 22
+    while L.acc >= 1 do L.acc = L.acc - 1 Emit({ x = R(0.7, 0.9), y = R(-0.5, 0.6), vx = R(-3.2, -2.2), vy = R(-0.15, 0.1), life = 0.6, w = R(0.05, 0.12), h = 0.02, r = 0.86, gr = 0.72, b = 0.48, a = 0.6 }) end
+  end
+  -- snow settles on him until he shakes it off
+  if L.sky == "snow" and not flying then
+    L.capA = math.min(1, (L.capA or 0) + e / 40)
+    if L.capA >= 1 then
+      L.capA = 0
+      Body("wiggle", 0.8)
+      for i = 1, 12 do local a = R(0.2, 2.94) Emit({ x = math.cos(a) * 0.3, y = 0.25 + math.sin(a) * 0.15, vx = math.cos(a) * R(0.3, 0.8), vy = R(0.2, 0.7), g = 1.6, life = 0.9, w = R(0.04, 0.07), a = 0.95 }) end
+    end
+  else L.capA = math.max(0, (L.capA or 0) - e / 3) end
+  if (L.capA or 0) > 0.02 and not flying then
+    L.cap:ClearAllPoints() L.cap:SetAllPoints(icon) L.cap:SetAlpha(L.capA) L.cap:Show()
+  else L.cap:Hide() end
+  -- fireflies after dark
+  if L.night and not L.sky and not flying then
+    L.fly = (L.fly or 0) + e * 0.55
+    while L.fly >= 1 do L.fly = L.fly - 1 Emit({ x = R(-0.75, 0.75), y = R(-0.35, 0.55), vx = R(-0.05, 0.05), vy = R(-0.02, 0.05), life = R(4, 7), w = 0.05, sway = 0.09, rot = R(0, 6), pulse = R(1.2, 2.4), r = 0.8, gr = 1, b = 0.45, a = 0.95, add = true }) end
+  end
+  -- a streak: embers rise off him and the air behind him glows
+  local hot = On("mood") and L.heatN >= 5 and L.heatN or 0
+  if hot > 0 then
+    L.emb = (L.emb or 0) + e * (hot - 3) * 0.9
+    while L.emb >= 1 do L.emb = L.emb - 1 Emit({ x = R(-0.35, 0.35), y = R(-0.45, -0.1), vx = R(-0.06, 0.06), vy = R(0.3, 0.7), life = R(0.9, 1.6), w = R(0.03, 0.06), sway = 0.04, rot = R(0, 6), r = 1, gr = R(0.35, 0.7), b = 0.1, add = true }) end
+    L.heat:ClearAllPoints() L.heat:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    L.heat:SetSize(size * 1.9, size * 1.9)
+    L.heat:SetVertexColor(1, 0.25, 0.05, math.min(0.5, (hot - 4) * 0.045) * (0.75 + 0.25 * math.sin(L.t * 3)))
+    L.heat:Show()
+  elseif L.camp then
+    L.heat:ClearAllPoints() L.heat:SetPoint("CENTER", icon, "CENTER", -size * 0.6, -size * 0.3)
+    L.heat:SetSize(size * 1.5, size * 1.5)
+    L.heat:SetVertexColor(1, 0.5, 0.12, 0.3 + 0.06 * math.sin(L.t * 9))
+    L.heat:Show()
+  else L.heat:Hide() end
+  -- the camp
+  L.campA = math.max(0, math.min(1, (L.campA or 0) + (L.camp and e or -e) * 2))
+  if L.campA > 0.02 and not flying then
+    L.fire:SetTexture(MEDIA .. ((math.floor(L.t / 0.16) % 2 == 0) and "fx_fire1.tga" or "fx_fire2.tga"))
+    L.fire:ClearAllPoints() L.fire:SetPoint("BOTTOM", icon, "BOTTOM", -size * 0.62, -size * 0.04)
+    L.fire:SetSize(size * 0.6, size * 0.6 * (1 + 0.03 * math.sin(L.t * 13)))
+    L.fire:SetAlpha(L.campA) L.fire:Show()
+    L.spark = (L.spark or 0) + e * 3
+    while L.spark >= 1 do L.spark = L.spark - 1 Emit({ x = -0.62 + R(-0.08, 0.08), y = R(-0.2, -0.05), vx = R(-0.05, 0.08), vy = R(0.35, 0.7), life = R(0.8, 1.5), w = R(0.025, 0.045), sway = 0.04, rot = R(0, 6), r = 1, gr = R(0.5, 0.8), b = 0.15, add = true }) end
+  else L.fire:Hide() end
+  -- spirit: a blue wisp circles to the side your body lies on
+  if L.ghost and L.way and not flying then
+    local wx, wy = -math.sin(L.way) * 0.62, math.cos(L.way) * 0.5 + 0.05
+    L.wx, L.wy = (L.wx or wx) + (wx - (L.wx or wx)) * math.min(1, e * 4), (L.wy or wy) + (wy - (L.wy or wy)) * math.min(1, e * 4)
+    L.wisp:ClearAllPoints() L.wisp:SetPoint("CENTER", icon, "CENTER", L.wx * size, (L.wy + math.sin(L.t * 3) * 0.02) * size)
+    L.wisp:SetSize(size * 0.3, size * 0.3)
+    L.wisp:SetVertexColor(0.55, 0.85, 1, 0.75 + 0.25 * math.sin(L.t * 5))
+    L.wisp:Show()
+    L.trail = (L.trail or 0) + e * 6
+    while L.trail >= 1 do L.trail = L.trail - 1 Emit({ x = L.wx + R(-0.03, 0.03), y = L.wy + R(-0.03, 0.03), vy = -0.05, life = 0.8, w = 0.07, r = 0.5, gr = 0.8, b = 1, a = 0.6, add = true }) end
+  else L.wisp:Hide() L.wx, L.wy = nil, nil end
+  -- the slash of a strike
+  if L.slashT then
+    L.slashT = L.slashT + e
+    local p = (L.slashT - 0.1) / 0.38
+    if p >= 1 then L.slashT = nil L.slash:Hide()
+    elseif p >= 0 then
+      L.slash:ClearAllPoints() L.slash:SetPoint("CENTER", icon, "CENTER", L.slashDir * size * (0.5 + p * 0.06), -size * 0.02)
+      L.slash:SetSize(size * 0.62, size * 0.62)
+      if L.slash.SetTexCoord then if L.slashDir > 0 then L.slash:SetTexCoord(1, 0, 0, 1) else L.slash:SetTexCoord(0, 1, 0, 1) end end
+      L.slash:SetAlpha(p < 0.2 and p / 0.2 or 1 - (p - 0.2) / 0.8)
+      L.slash:Show()
+    end
+  else L.slash:Hide() end
+  if L.glintAt and now >= L.glintAt then
+    L.glintAt = nil
+    Emit({ tex = "react_sparkle", x = -0.1 * (L.slashDir or 1), y = 0.2, life = 0.7, w = 0.3, spin = 2.5 })
+  end
+  -- the rune circle
+  if L.runeT then
+    L.runeT = L.runeT + e
+    local p = L.runeT / 1.7
+    if p >= 1 then L.runeT = nil L.rune:Hide()
+    else
+      local a = p < 0.12 and p / 0.12 or (1 - (p - 0.12) / 0.88)
+      local c = L.runeCol
+      L.rune:ClearAllPoints() L.rune:SetPoint("CENTER", icon, "CENTER", 0, -size * 0.02)
+      local k = size * (1.25 + 0.3 * p)
+      L.rune:SetSize(k, k)
+      L.rune:SetVertexColor(c[1], c[2], c[3], a * 0.95)
+      if L.rune.SetRotation then L.rune:SetRotation(L.runeT * 1.3) end
+      L.rune:Show()
+    end
+  else L.rune:Hide() end
+  MoveParts(e, size)
+end)
+
+-- ---------- what sets things off ----------
+local blowBefore = Owl.onBlow
+Owl.onBlow = function(...)
+  O.Try("living details", Kill, L.critAt and Now() - L.critAt < 1.5)
+  if blowBefore then return blowBefore(...) end
+end
+local pvpBefore = Owl.onPvpKill
+Owl.onPvpKill = function(...)
+  O.Try("living details", Won, "pvp", "Another notch on the blade under my perch.")
+  if pvpBefore then return pvpBefore(...) end
+end
+-- was your last blow a critical one: read from the fight record, where it lets us
+local okF, critFrame = pcall(CreateFrame, "Frame")
+if okF and critFrame and pcall(critFrame.RegisterEvent, critFrame, "COMBAT_LOG_EVENT_UNFILTERED") then
+  critFrame:SetScript("OnEvent", function()
+    if type(CombatLogGetCurrentEventInfo) ~= "function" then return end
+    local r = { pcall(CombatLogGetCurrentEventInfo) }
+    if not r[1] then return end
+    local sub, src = Plain(r[3]), Plain(r[5])
+    if type(sub) ~= "string" or src ~= Plain(UnitGUID("player")) then return end
+    local crit
+    if sub == "SWING_DAMAGE" then crit = Plain(r[19]) elseif sub == "SPELL_DAMAGE" or sub == "RANGE_DAMAGE" then crit = Plain(r[22]) else return end
+    if crit == true then L.critAt = Now() end
+  end)
+end
+local bossAt = 0
+local function Boss()
+  if Now() - bossAt < 8 then return end
+  bossAt = Now()
+  Won("boss", "A skull for the perch. I am keeping count.")
+  if On("friends") then
+    Body("bow", 1.4)
+    for i = 1, 3 do local f = _G["OwlHUDFriendOwl" .. i] if f and f.who and f:IsShown() and Owl.cos and Owl.cos.Hop then pcall(Owl.cos.Hop, f.who, nil, "cheer") end end
+  end
+end
+O.On("BOSS_KILL", function() O.Try("living details", Boss) end)
+O.On("ENCOUNTER_END", function(_, _, _, _, success) if Plain(success) == 1 then O.Try("living details", Boss) end end)
+O.On("PLAYER_DEAD", function() L.sullen, L.heatN = L.sullen + 1, 0 end)
+O.On("PLAYER_LEVEL_UP", function(level)
+  level = Num(Plain(level))
+  if level and level % 5 == 0 and On("molt") and C_Timer and C_Timer.After then C_Timer.After(2.5, function() O.Try("living details", Molt) end) end
+end)
+O.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spell)
+  if unit ~= "player" then return end
+  spell = Num(Plain(spell))
+  if not spell then return end
+  local cd = Num(Q("GetSpellBaseCooldown", spell))
+  if cd and cd >= 60000 then O.Try("living details", Rune) return end
+  -- where the game will not say what a spell's cooldown is meant to be, look a moment later at the one it started
+  if not cd and C_Spell and C_Spell.GetSpellCooldown and C_Timer and C_Timer.After then
+    C_Timer.After(0.3, function()
+      local ok, info = pcall(C_Spell.GetSpellCooldown, spell)
+      local dur = ok and type(info) == "table" and Num(Plain(info.duration)) or nil
+      if dur and dur >= 60 then O.Try("living details", Rune) end
+    end)
+  end
+end)
+O.On("PLAYER_TARGET_CHANGED", function()
+  if not On("glance") or not Ready() or Flying() then return end
+  if not Q("UnitExists", "target") or Q("UnitIsUnit", "target", "player") then return end
+  if L.glanceAt and Now() - L.glanceAt < 4 then return end
+  L.glanceAt = Now()
+  Glance(Inward() > 0 and "owl_right.tga" or "owl_left.tga", 1.2)
+end)
+local foeBefore = Owl.onFoeFresh
+Owl.onFoeFresh = function(...)
+  if On("friends") then for i = 1, 3 do local f = _G["OwlHUDFriendOwl" .. i] if f and f.who and f:IsShown() and Owl.cos and Owl.cos.Hop then pcall(Owl.cos.Hop, f.who) end end end
+  if foeBefore then return foeBefore(...) end
+end
+-- sitting down: the game does not say you sat, so the key and the emote are watched instead
+if type(hooksecurefunc) == "function" then
+  if type(SitStandOrDescendStart) == "function" then pcall(hooksecurefunc, "SitStandOrDescendStart", function() L.sat = not L.sat end) end
+  if type(DoEmote) == "function" then pcall(hooksecurefunc, "DoEmote", function(token) token = Plain(token) if type(token) == "string" then token = token:upper() if token == "SIT" then L.sat = true elseif token == "STAND" then L.sat = false end end end) end
+end
+
+-- ---------- commands ----------
+O.defaults.lifeAll = true
+O.commands.life = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  local name, word = arg:match("^(%S+)%s*(%S*)$")
+  if type(OwlHUDDB.life) ~= "table" then OwlHUDDB.life = {} end
+  if arg == "toggle" or arg == "on" or arg == "off" then
+    if arg == "toggle" then OwlHUDDB.lifeAll = OwlHUDDB.lifeAll == false else OwlHUDDB.lifeAll = arg == "on" end
+    O.Print("his living details" .. (OwlHUDDB.lifeAll and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  elseif name and LABEL[name] and (word == "on" or word == "off") then
+    OwlHUDDB.life[name] = word == "on" and nil or false
+    O.Print(name .. " (" .. LABEL[name] .. ")" .. (word == "on" and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  elseif arg == "test" then
+    -- a tour: each for a few seconds
+    local at = 0
+    local function After(d, fn) if C_Timer and C_Timer.After then C_Timer.After(at, function() O.Try("living details", fn) end) end at = at + d end
+    L.test.until_ = Now() + 60
+    After(2.5, function() L.strikeAt = nil Strike(true) end)
+    After(3, function() L.runeAt = nil Rune() end)
+    After(3.5, function() Molt(true) end)
+    After(6, function() L.test.sky, L.test.hour, L.test.camp = "rain", 12, false L.nextShake = Now() + 2 end)
+    After(7, function() L.test.sky, L.capA = "snow", 0.8 end)
+    After(4, function() L.test.sky = "sand" end)
+    After(7, function() L.test.sky, L.test.hour = nil, 23 end)
+    After(7, function() L.test.hour, L.test.camp = 12, true end)
+    After(6, function() L.test.camp = false L.heatN, L.heatAt = 12, Now() end)
+    After(1, function() L.test = {} DropPellet() end)
+    O.Print("a tour of his living details, about fifty seconds: strike, rune, molt, rain, snow, sand, night, camp, a streak, a pellet.")
+  else
+    O.Print("Living details" .. (OwlHUDDB.lifeAll == false and " (all |cffff4040off|r)" or "") .. ". /owl life <name> on|off, /owl life test for a tour.")
+    for _, n in ipairs(FEATURES) do O.Print("  |cffffd100" .. n .. "|r " .. (OwlHUDDB.life[n] == false and "|cffff4040off|r" or "|cff40ff40on|r") .. "  " .. LABEL[n]) end
+  end
+end
+O.commands.lifetoggle = function() O.commands.life("toggle") end
+O.commands.pellet = function()
+  if L.pellet then L.nextPellet = 0 if not DropPellet() then O.Print("he has to be on his perch for that.") end else O.Print("give him a moment after logging in.") end
+end
+O.commands.pellets = function()
+  local db = PelletDB()
+  local have = {}
+  for _, f in ipairs(FINDS) do if db.finds[f] then have[#have + 1] = f end end
+  O.Print("Pellets picked apart: " .. db.opened .. ". Oddities kept: " .. #have .. " of " .. #FINDS .. (#have > 0 and (": " .. table.concat(have, ", ") .. ".") or "."))
+end
+O.commands.molt = function() Molt(true) end
+O.commands.mood = function()
+  O.Print("Kill streak: " .. L.heatN .. " (he smoulders from 5, burns from 10; it cools by one every 40 seconds). Deaths since the last kill: " .. L.sullen .. " (he sulks from 2).")
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.life = function()
+  local n = 0 for _, p in ipairs(L.parts) do if p.on then n = n + 1 end end
+  return "all=" .. tostring(OwlHUDDB.lifeAll ~= false) .. " sky=" .. tostring(L.sky) .. " night=" .. tostring(L.night) .. " noon=" .. tostring(L.noon) .. " camp=" .. tostring(L.camp) .. " ghost=" .. tostring(L.ghost)
+    .. " way=" .. (L.way and string.format("%.2f", L.way) or "nil") .. " heat=" .. L.heatN .. " sullen=" .. L.sullen .. " pieces=" .. n .. " strikes=" .. L.stats.strikes .. " runes=" .. L.stats.runes .. " molts=" .. L.stats.molts
+    .. " glances=" .. L.stats.glances .. " cap=" .. string.format("%.2f", L.capA or 0) .. " pellet=" .. tostring(L.pellet and L.pellet:IsShown() or false)
+end
+end
+
+-- =====================================================================================
+-- The roost box. A framed panel, dark stone in a plain iron frame, drawn round him and whichever friends' owls are out,
+-- so they read as one tidy place on the screen. It grows and shrinks as owls come and go.
+-- =====================================================================================
+do
+local perchFrame = _G.OwlHUDPerch
+local B = { slow = 1, stats = { owls = 0 } }
+local BORDERS = { "iron", "silver", "royal", "forest", "shadow", "frost", "stone", "crypt", "basalt", "gargoyle", "gilt", "wood", "bone", "rune" }
+-- the carved stone ones are drawn heavier: a thick surround of blocks, as on the old menus
+local HEAVY = { stone = 0.8, crypt = 0.8, basalt = 0.8, gargoyle = 0.8 }
+local BACKS = { "slate", "black", "charcoal", "navy", "none", "auto", "midnight", "starlit", "twilight", "northstar", "owlstars", "fireflies", "moondust", "dawn", "overcast", "dusk", "bloodmoon", "graveyard", "castle", "forest", "cavern", "aurora",
+  "fullmoon", "cloudsea", "crescent", "harvest", "eclipse", "moonlake", "moonbranch", "bones", "runes", "eyes", "web", "embers",
+  "vellum", "marble", "planks", "bricks", "stars", "velvet", "scales" }
+-- plain ones are a flat colour; scenes are one picture fitted to the box; the rest repeat like wallpaper
+local PLAIN = { black = { 0, 0, 0 }, charcoal = { 0.085, 0.085, 0.095 }, navy = { 0.035, 0.055, 0.12 }, none = false }
+local SCENE = { bloodmoon = true, graveyard = true, castle = true, forest = true, cavern = true, aurora = true,
+  fullmoon = true, cloudsea = true, crescent = true, harvest = true, eclipse = true, moonlake = true, moonbranch = true,
+  dawn = true, overcast = true, dusk = true,
+  midnight = true, starlit = true, twilight = true, northstar = true, owlstars = true, fireflies = true, moondust = true }
+local SAYS = { iron = "plain forged iron", stone = "rough grey blocks, a skull cut in each corner", crypt = "cold blue stone with lit runes", basalt = "black rock cracked with fire", gargoyle = "mossy stone, a horned face at each corner", gilt = "old gold on black", wood = "a dark beam with brass caps", bone = "pale bone, lashed at the corners", rune = "obsidian with a seam of light",
+  silver = "a fine silver line, a crescent in each corner", royal = "old gold and a thread of blue", forest = "dark bark, a leaf over each corner", shadow = "black with a violet seam", frost = "pale ice, a star in each corner",
+  midnight = "deep blue and a dozen stars", starlit = "a sparse field and a small crescent", twilight = "violet with a low glow", northstar = "one bright star", owlstars = "a small constellation",
+  fireflies = "a dark green hush and a few lights", moondust = "a low moon and slow motes",
+  auto = "follows the hour: dawn, day, dusk, night", dawn = "first light over the hills", overcast = "a brooding grey day", dusk = "embers on the horizon",
+  black = "plain black", charcoal = "plain dark grey", navy = "plain midnight blue", none = "no backdrop, just the frame",
+  bloodmoon = "a red moon through bare branches", graveyard = "headstones under a crescent", castle = "a keep in a storm", forest = "pines, and eyes among them", cavern = "rock teeth over fire", aurora = "lights over the peaks",
+  fullmoon = "a full moon, cloud drifting over it", cloudsea = "above the clouds by moonlight", crescent = "a crescent in a violet night", harvest = "a huge amber moon over the hills",
+  eclipse = "the moon across the sun", moonlake = "the moon on still water", moonbranch = "a bare branch across the moon",
+  bones = "a catacomb wall", runes = "carved runes, faintly lit", eyes = "watched from the dark", web = "spider silk", embers = "char with fire in the cracks",
+  slate = "dark slate", vellum = "aged vellum", marble = "black marble, veined", planks = "dark planks", bricks = "dungeon blocks", stars = "a night sky", velvet = "quilted red velvet", scales = "dragon hide" }
+local function Pick(list, v) for _, n in ipairs(list) do if n == v then return n end end return list[1] end
+local function Border() return Pick(BORDERS, OwlHUDDB.boxBorder) end
+local function Back()
+  local v = Pick(BACKS, OwlHUDDB.boxBack)
+  if v ~= "auto" then return v end
+  local h = Num(Q("GetGameTime"))
+  if not h then return "fullmoon" end
+  if h >= 5 and h < 8 then return "dawn" elseif h >= 8 and h < 17 then return "overcast" elseif h >= 17 and h < 20 then return "dusk" end
+  return "fullmoon"
+end
+-- put the chosen frame and backdrop on. The backdrop repeats, so bricks stay brick-sized however big the box is
+local function Skin()
+  local f = B.frame
+  if not f then return end
+  local bd, bk = Border(), Back()
+  if B.skin == bd .. ":" .. bk then return end
+  B.skin = bd .. ":" .. bk
+  B.edgeTiles = true
+  for i = 1, 4 do
+    if not pcall(f.edge[i].SetTexture, f.edge[i], MEDIA .. "box_edge_" .. bd .. ".tga", "REPEAT", "REPEAT") then B.edgeTiles = false f.edge[i]:SetTexture(MEDIA .. "box_edge_" .. bd .. ".tga") end
+    f.corner[i]:SetTexture(MEDIA .. "box_corner_" .. bd .. ".tga")
+  end
+  B.scene, B.plain, B.tiles = SCENE[bk] or false, PLAIN[bk] ~= nil, false
+  if PLAIN[bk] then
+    local c = PLAIN[bk]
+    if f.fill.SetColorTexture then f.fill:SetColorTexture(c[1], c[2], c[3], 1) else f.fill:SetTexture(c[1], c[2], c[3], 1) end
+    f.fill:Show()
+  elseif PLAIN[bk] == false then f.fill:Hide()
+  elseif B.scene then f.fill:SetTexture(MEDIA .. "box_bg_" .. bk .. ".tga") f.fill:Show()
+  else
+    B.tiles = pcall(f.fill.SetTexture, f.fill, MEDIA .. "box_bg_" .. bk .. ".tga", "REPEAT", "REPEAT") and true or false
+    if not B.tiles then f.fill:SetTexture(MEDIA .. "box_bg_" .. bk .. ".tga") end
+    f.fill:Show()
+  end
+  B.key = nil
+end
+local function Build()
+  local f = CreateFrame("Frame", "OwlHUDBox", UIParent)
+  if f.SetFrameStrata then pcall(f.SetFrameStrata, f, "BACKGROUND") end
+  f:SetSize(100, 100)
+  f.fill = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+  f.edge, f.corner = {}, {}
+  for i = 1, 4 do
+    f.edge[i] = f:CreateTexture(nil, "BORDER")
+    f.corner[i] = f:CreateTexture(nil, "ARTWORK")
+  end
+  f.rule = f:CreateTexture(nil, "ARTWORK", nil, 1) f.rule:SetTexture(MEDIA .. "box_rule.tga") f.rule:Hide()
+  -- top, bottom: the strip as drawn and upside down. left, right: the same strip turned on its side
+  f.edge[1]:SetTexCoord(0, 1, 0, 1)
+  f.edge[2]:SetTexCoord(0, 1, 1, 0)
+  f.edge[3]:SetTexCoord(0, 0, 1, 0, 0, 1, 1, 1)
+  f.edge[4]:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)
+  f.corner[1]:SetTexCoord(0, 1, 0, 1)
+  f.corner[2]:SetTexCoord(1, 0, 0, 1)
+  f.corner[3]:SetTexCoord(0, 1, 1, 0)
+  f.corner[4]:SetTexCoord(1, 0, 1, 0)
+  f:Hide()
+  B.frame = f
+  Skin()
+end
+local function Arrange(w, h, c)
+  local f = B.frame
+  f:SetSize(w, h)
+  local inset = c * (HEAVY[Border()] and 0.2 or 0.07)
+  f.fill:ClearAllPoints()
+  f.fill:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
+  f.fill:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+  f.fill:SetAlpha(OwlHUDDB.boxDim or 0.9)
+  if B.tiles then f.fill:SetTexCoord(0, math.max(0.2, (w - inset * 2) / 104), 0, math.max(0.2, (h - inset * 2) / 104))
+  elseif B.scene then
+    -- fit the picture to the box without squashing it: a tall box takes the middle strip, a wide one keeps the ground
+    local fw, fh = math.max(1, w - inset * 2), math.max(1, h - inset * 2)
+    if fh >= fw then local k = fw / fh f.fill:SetTexCoord(0.5 - k / 2, 0.5 + k / 2, 0, 1) else local k = fh / fw f.fill:SetTexCoord(0, 1, (1 - k) * 0.3, (1 - k) * 0.3 + k) end
+  else f.fill:SetTexCoord(0, 1, 0, 1) end
+  local at = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }
+  for i = 1, 4 do f.corner[i]:ClearAllPoints() f.corner[i]:SetPoint(at[i], f, at[i], 0, 0) f.corner[i]:SetSize(c, c) end
+  f.edge[1]:ClearAllPoints() f.edge[1]:SetPoint("TOPLEFT", f, "TOPLEFT", c, 0) f.edge[1]:SetPoint("TOPRIGHT", f, "TOPRIGHT", -c, 0) f.edge[1]:SetHeight(c)
+  f.edge[2]:ClearAllPoints() f.edge[2]:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", c, 0) f.edge[2]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -c, 0) f.edge[2]:SetHeight(c)
+  f.edge[3]:ClearAllPoints() f.edge[3]:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -c) f.edge[3]:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, c) f.edge[3]:SetWidth(c)
+  f.edge[4]:ClearAllPoints() f.edge[4]:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -c) f.edge[4]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, c) f.edge[4]:SetWidth(c)
+  -- each length of edge is twice as long as it is deep, and repeats along the side
+  local uw, uh = B.edgeTiles and math.max(0.05, (w - c * 2) / (c * 2)) or 1, B.edgeTiles and math.max(0.05, (h - c * 2) / (c * 2)) or 1
+  f.edge[1]:SetTexCoord(0, uw, 0, 1)
+  f.edge[2]:SetTexCoord(0, uw, 1, 0)
+  f.edge[3]:SetTexCoord(0, 0, uh, 0, 0, 1, uh, 1)
+  f.edge[4]:SetTexCoord(0, 1, uh, 1, 0, 0, uh, 0)
+  for i = 1, 4 do f.edge[i]:SetShown(w > c * 2 + 1 and h > c * 2 + 1 or i > 2 and h > c * 2 + 1 or i <= 2 and w > c * 2 + 1) end
+  -- a fine line between him and the owls listed with him
+  local slots = Owl.cos and Owl.cos.slots
+  if B.stats.owls > 1 and slots and slots.boxed and B.ruleY then
+    f.rule:ClearAllPoints()
+    f.rule:SetPoint("LEFT", f, "BOTTOMLEFT", c * 0.5, B.ruleY - B.b)
+    f.rule:SetPoint("RIGHT", f, "BOTTOMRIGHT", -c * 0.5, B.ruleY - B.b)
+    f.rule:SetHeight(4)
+    f.rule:Show()
+  else f.rule:Hide() end
+end
+-- the edges of a thing, in the box's own measure
+local function Rect(r, scaleTo)
+  if not r or not r.GetLeft then return nil end
+  local l, rt, t, b = Num(r:GetLeft()), Num(r:GetRight()), Num(r:GetTop()), Num(r:GetBottom())
+  if not (l and rt and t and b) then return nil end
+  local parent = r.GetEffectiveScale and r or (r.GetParent and r:GetParent())
+  local s = (Num(parent and parent.GetEffectiveScale and parent:GetEffectiveScale()) or 1) / scaleTo
+  return l * s, rt * s, t * s, b * s
+end
+local function Measure()
+  local us = Num(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+  local l, r, t, b = Rect(perchFrame, us)
+  if not l then return nil end
+  local size = r - l
+  -- room for his hat and brows above, his tail and the trophies below
+  local up = Owl.cos and Owl.cos.slots and Owl.cos.slots.boxUp
+  B.ruleY = up and (t + size * 0.28) or (b - size * (Owl.trophiesShown and 0.50 or 0.19))
+  -- the same room on every side, so he sits in the middle of his box (a little more below when the feathers show)
+  local side = Owl.trophiesShown and 0.2 or 0.15
+  l, r, t, b = l - size * side, r + size * side, t + size * 0.15, b - size * (Owl.trophiesShown and 0.42 or 0.15)
+  -- while he talks he stands a little apart and larger: the box stretches to keep all of him inside
+  if OwlHUDDB.talkGrow == true and pal and pal.icon and pal:IsShown() then
+    local pl, pr, pt, pb = Rect(pal.icon, us)
+    if pl and pr - pl > 8 and pr - pl < 600 then
+      local ps = pr - pl
+      l, r, t, b = math.min(l, pl - ps * 0.14), math.max(r, pr + ps * 0.14), math.max(t, pt + ps * 0.2), math.min(b, pb - ps * 0.1)
+      B.talking = true
+    end
+  else B.talking = false end
+  local owls = 1
+  for i = 1, 3 do
+    local f = _G["OwlHUDFriendOwl" .. i]
+    if f and f.who and f:IsShown() then
+      owls = owls + 1
+      local fl, fr, ft, fb = Rect(f, us)
+      if fl then
+        local fs = fr - fl
+        l, r, t, b = math.min(l, fl - fs * 0.14), math.max(r, fr + fs * 0.14), math.max(t, ft + fs * 0.2), math.min(b, fb - fs * 0.12)
+        local lab = f.label
+        if lab and lab.IsShown and lab:IsShown() and Str(lab.GetText and lab:GetText()) then
+          local ll, lr, lt, lb = Rect(lab, us)
+          if ll and lr - ll < 400 then l, r, t, b = math.min(l, ll - 4), math.max(r, lr + 8), math.max(t, lt + 3), math.min(b, lb - 3) end
+        end
+      end
+    end
+  end
+  B.stats.owls = owls
+  return l, r, t, b, size
+end
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  if not perchFrame then return end
+  local want = OwlHUDDB.box ~= false and OwlHUDDB.tips and OwlHUDDB.perch and (perchFrame:IsShown() or (pal and pal:IsShown()))
+  if not want then if B.frame and B.frame:IsShown() then B.frame:Hide() end return end
+  if not B.frame then local ok, err = pcall(Build) if not ok then Owl.Oops("roost box", err) B.frame = B.frame or false end end
+  if not B.frame then return end
+  B.slow = B.slow + e
+  if B.slow >= 0.2 then
+    B.slow = 0
+    local ok, l, r, t, b, size = pcall(Measure)
+    if ok and l then
+      -- friends' owls bob and hop: the box only follows a real change, not every wobble
+      -- a heavy surround needs room of its own, or the stone sits on the owls
+      local heavy = HEAVY[Border()]
+      if heavy then local pad = math.max(14, math.min(26, size * 0.3)) * heavy * 0.36 l, r, t, b = l - pad, r + pad, t + pad, b - pad end
+      if not B.l or math.abs(l - B.tl) > 5 or math.abs(r - B.tr) > 5 or math.abs(t - B.tt) > 5 or math.abs(b - B.tb) > 5 then B.tl, B.tr, B.tt, B.tb = l, r, t, b end
+      B.size = size
+      if not B.l then B.l, B.r, B.t, B.b = l, r, t, b end
+    end
+  end
+  if not B.l then return end
+  local k = math.min(1, e * 9)
+  B.l, B.r, B.t, B.b = B.l + (B.tl - B.l) * k, B.r + (B.tr - B.r) * k, B.t + (B.tt - B.t) * k, B.b + (B.tb - B.b) * k
+  local w, h = B.r - B.l, B.t - B.b
+  local key = math.floor(B.l + 0.5) .. ":" .. math.floor(B.b + 0.5) .. ":" .. math.floor(w + 0.5) .. ":" .. math.floor(h + 0.5) .. ":" .. B.stats.owls .. ":" .. math.floor(B.ruleY or 0) .. ":" .. tostring(OwlHUDDB.boxDim) .. ":" .. Border()
+  Skin()
+  if key ~= B.key then
+    B.key = key
+    local c = math.max(12, math.min(22, (B.size or 60) * 0.26)) * (HEAVY[Border()] or 1)
+    B.frame:ClearAllPoints()
+    B.frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", B.l, B.b)
+    Arrange(math.max(w, c * 2), math.max(h, c * 2), c)
+  end
+  if not B.frame:IsShown() then B.frame:Show() end
+end)
+O.defaults.box = true
+O.commands.box = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  local kind, pick = arg:match("^(%a+)%s+(%a+)$")
+  if kind == "border" or kind == "back" or arg == "border" or arg == "back" then
+    kind = kind or arg
+    local list, key = kind == "border" and BORDERS or BACKS, kind == "border" and "boxBorder" or "boxBack"
+    local cur = Pick(list, OwlHUDDB[key])
+    if pick and pick ~= "next" then
+      if Pick(list, pick) ~= pick then O.Print("no such " .. (kind == "border" and "border" or "backdrop") .. ". The choices: " .. table.concat(list, ", ") .. ".") return end
+      OwlHUDDB[key] = pick
+    else
+      -- the next one along
+      for i, n in ipairs(list) do if n == cur then OwlHUDDB[key] = list[i % #list + 1] end end
+    end
+    OwlHUDDB.box = true
+    local now = Pick(list, OwlHUDDB[key])
+    O.Print((kind == "border" and "roost box border: |cffffd100" or "roost box backdrop: |cffffd100") .. now .. "|r, " .. SAYS[now] .. ".  /owl box list shows them all.")
+  elseif arg == "list" then
+    O.Print("Borders: " .. table.concat(BORDERS, ", ") .. ".  /owl box border <name>")
+    O.Print("Backdrops, plain: slate, black, charcoal, navy, none.  /owl box back <name>   (auto follows the hour)")
+    O.Print("Backdrops, quiet nights: midnight, starlit, twilight, northstar, owlstars, fireflies, moondust.")
+    O.Print("Backdrops, scenes: dawn, overcast, dusk, bloodmoon, graveyard, castle, forest, cavern, aurora.")
+    O.Print("Backdrops, night skies: fullmoon, cloudsea, crescent, harvest, eclipse, moonlake, moonbranch.")
+    O.Print("Backdrops, patterns: bones, runes, eyes, web, embers, vellum, marble, planks, bricks, stars, velvet, scales.")
+  elseif arg == "dark" or arg == "light" or arg == "clear" then
+    OwlHUDDB.boxDim = arg == "dark" and 1 or arg == "light" and 0.55 or 0.25
+    O.Print("the roost box is now " .. (arg == "dark" and "solid dark." or arg == "light" and "half see-through." or "nearly clear: just the iron frame."))
+  elseif arg == "on" or arg == "off" or arg == "" or arg == "toggle" then
+    if arg == "on" then OwlHUDDB.box = true elseif arg == "off" then OwlHUDDB.box = false else OwlHUDDB.box = OwlHUDDB.box == false end
+    O.Print("the roost box round him and his friends" .. (OwlHUDDB.box and ": |cff40ff40on|r  (/owl box list for borders and backdrops)" or ": |cffff4040off|r"))
+    if Owl.cos and Owl.cos.slots then Owl.cos.slots.rowAt = 0 end
+    if Owl.cos and Owl.cos.Layout then pcall(Owl.cos.Layout) end
+  else O.Print("/owl box on or off, /owl box border <name>, /owl box back <name>, /owl box list, /owl box dark, light or clear.") end
+end
+O.commands.boxtoggle = function() O.commands.box("toggle") end
+O.commands.boxborder = function() O.commands.box("border next") end
+O.commands.boxback = function() O.commands.box("back next") end
+Owl.boxLook = function() return Border(), Back() end
+Owl.boxLists = { BORDERS = BORDERS, BACKS = BACKS, PLAIN = PLAIN, SCENE = SCENE, HEAVY = HEAVY, SAYS = SAYS }
+Owl.probe = Owl.probe or {}
+Owl.probe.box = function()
+  local f = B.frame
+  return "on=" .. tostring(OwlHUDDB.box ~= false) .. " look=" .. Border() .. "+" .. Back() .. " tiles=" .. tostring(B.tiles) .. " shown=" .. tostring(f and f:IsShown() or false) .. " owls=" .. B.stats.owls .. (B.l and string.format(" at=%.0f,%.0f size=%.0fx%.0f", B.l, B.b, B.r - B.l, B.t - B.b) or " unmeasured")
+end
+end
+
+-- =====================================================================================
+-- The windows wear the same dress as the roost box: a forged or carved frame and a backdrop behind the words.
+-- The Roost, the wardrobe, the options, the finds, the welcome and the flock board all take it.
+-- =====================================================================================
+do
+local M = { slow = 1, done = {}, stats = { dressed = 0 } }
+local WINDOWS = { "OwlHUDRoost", "OwlHUDWardrobe", "OwlHUDOptions", "OwlHUDFinds", "OwlHUDWelcome", "OwlHUDBoard", "OwlHUDChooser" }
+local function Lists() return Owl.boxLists or {} end
+-- wide night skies painted for the windows alone: twice as wide as they are tall, so nothing is lost off the sides
+local WIDE = { "moonrise", "nightsea", "nightwood", "nightkeep", "starfall", "moonperch" }
+local WIDE_SAYS = { moonrise = "a great moon over rolling cloud", nightsea = "above the clouds by moonlight", nightwood = "pines under a crescent", nightkeep = "a keep against the moon",
+  starfall = "the river of stars, and falling ones", moonperch = "a bare branch across a low moon" }
+local function IsWide(v) for _, n in ipairs(WIDE) do if n == v then return true end end return false end
+local function MenuBacks()
+  local out = {}
+  for _, n in ipairs(WIDE) do out[#out + 1] = n end
+  for _, n in ipairs(Lists().BACKS or {}) do if n ~= "none" and n ~= "auto" then out[#out + 1] = n end end
+  return out
+end
+local function Has(list, v) for _, n in ipairs(list or {}) do if n == v then return true end end return false end
+-- which frame and backdrop the windows wear: their own choice, or else whatever the roost box has on
+local function Look()
+  local li = Lists()
+  local bd, bk = "iron", "slate"
+  if Owl.boxLook then bd, bk = Owl.boxLook() end
+  if Has(li.BORDERS, OwlHUDDB.menuBorder) then bd = OwlHUDDB.menuBorder end
+  if Has(li.BACKS, OwlHUDDB.menuBack) or IsWide(OwlHUDDB.menuBack) then bk = OwlHUDDB.menuBack end
+  if bk == "none" then bk = "slate" end      -- a window needs something behind its words
+  return bd, bk
+end
+local function Fit(f)
+  local k = f.owlDress
+  if not k then return end
+  local li = Lists()
+  local w, h = Num(f:GetWidth()) or 400, Num(f:GetHeight()) or 300
+  local heavy = li.HEAVY and li.HEAVY[k.border]
+  local c = heavy and 30 or 24
+  if math.min(w, h) < 140 then c = c * 0.7 end
+  local inset = c * (heavy and 0.2 or 0.07)
+  k.fill:ClearAllPoints()
+  k.fill:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
+  k.fill:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+  k.dim:ClearAllPoints()
+  k.dim:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
+  k.dim:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+  local fw, fh = math.max(1, w - inset * 2), math.max(1, h - inset * 2)
+  if k.tiles then k.fill:SetTexCoord(0, fw / 128, 0, fh / 128)
+  elseif k.scene then
+    -- show as much of the picture as fits without squashing it
+    local ta, wa = k.wide and 2 or 1, fw / fh
+    if wa <= ta then local q = wa / ta k.fill:SetTexCoord(0.5 - q / 2, 0.5 + q / 2, 0, 1) else local q = ta / wa k.fill:SetTexCoord(0, 1, (1 - q) * 0.3, (1 - q) * 0.3 + q) end
+  else k.fill:SetTexCoord(0, 1, 0, 1) end
+  local at = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }
+  for i = 1, 4 do k.corner[i]:ClearAllPoints() k.corner[i]:SetPoint(at[i], f, at[i], 0, 0) k.corner[i]:SetSize(c, c) end
+  local e = k.edge
+  e[1]:ClearAllPoints() e[1]:SetPoint("TOPLEFT", f, "TOPLEFT", c, 0) e[1]:SetPoint("TOPRIGHT", f, "TOPRIGHT", -c, 0) e[1]:SetHeight(c)
+  e[2]:ClearAllPoints() e[2]:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", c, 0) e[2]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -c, 0) e[2]:SetHeight(c)
+  e[3]:ClearAllPoints() e[3]:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -c) e[3]:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, c) e[3]:SetWidth(c)
+  e[4]:ClearAllPoints() e[4]:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -c) e[4]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, c) e[4]:SetWidth(c)
+  local uw, uh = k.edgeTiles and math.max(0.05, (w - c * 2) / (c * 2)) or 1, k.edgeTiles and math.max(0.05, (h - c * 2) / (c * 2)) or 1
+  e[1]:SetTexCoord(0, uw, 0, 1)
+  e[2]:SetTexCoord(0, uw, 1, 0)
+  e[3]:SetTexCoord(0, 0, uh, 0, 0, 1, uh, 1)
+  e[4]:SetTexCoord(0, 1, uh, 1, 0, 0, uh, 0)
+  k.w, k.h = w, h
+end
+local function Wear(f)
+  local k = f.owlDress
+  local li = Lists()
+  local bd, bk = Look()
+  if k.border ~= bd or k.back ~= bk then
+    k.border, k.back = bd, bk
+    k.edgeTiles = true
+    for i = 1, 4 do
+      if not pcall(k.edge[i].SetTexture, k.edge[i], MEDIA .. "box_edge_" .. bd .. ".tga", "REPEAT", "REPEAT") then k.edgeTiles = false k.edge[i]:SetTexture(MEDIA .. "box_edge_" .. bd .. ".tga") end
+      k.corner[i]:SetTexture(MEDIA .. "box_corner_" .. bd .. ".tga")
+    end
+    local plain = li.PLAIN and li.PLAIN[bk]
+    k.wide = IsWide(bk)
+    k.scene, k.tiles = k.wide or (li.SCENE and li.SCENE[bk]) or false, false
+    if plain then
+      if k.fill.SetColorTexture then k.fill:SetColorTexture(plain[1], plain[2], plain[3], 1) end
+    elseif k.scene then k.fill:SetTexture(MEDIA .. "box_bg_" .. bk .. ".tga")
+    else
+      k.tiles = pcall(k.fill.SetTexture, k.fill, MEDIA .. "box_bg_" .. bk .. ".tga", "REPEAT", "REPEAT") and true or false
+      if not k.tiles then k.fill:SetTexture(MEDIA .. "box_bg_" .. bk .. ".tga") end
+    end
+    k.fill:SetAlpha(1)
+    -- a veil over the backdrop so the words always read: heavier over a picture than over plain stone
+    k.dim:SetColorTexture(0, 0, 0, plain and 0 or (k.wide and 0.42 or (k.scene and 0.55 or 0.4)))
+    k.w = nil
+  end
+  if k.w ~= Num(f:GetWidth()) or k.h ~= Num(f:GetHeight()) then Fit(f) end
+end
+local function Dress(f)
+  if f.owlDress then return end
+  local k = { edge = {}, corner = {} }
+  k.fill = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+  k.dim = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+  for i = 1, 4 do k.edge[i] = f:CreateTexture(nil, "BORDER", nil, 6) k.corner[i] = f:CreateTexture(nil, "BORDER", nil, 7) end
+  k.corner[1]:SetTexCoord(0, 1, 0, 1) k.corner[2]:SetTexCoord(1, 0, 0, 1) k.corner[3]:SetTexCoord(0, 1, 1, 0) k.corner[4]:SetTexCoord(1, 0, 1, 0)
+  f.owlDress = k
+  M.stats.dressed = M.stats.dressed + 1
+end
+local function Show(f, on)
+  local k = f.owlDress
+  if not k then return end
+  for _, t in ipairs({ k.fill, k.dim, k.edge[1], k.edge[2], k.edge[3], k.edge[4], k.corner[1], k.corner[2], k.corner[3], k.corner[4] }) do if on then t:Show() else t:Hide() end end
+  -- what the window used to stand on steps aside, and comes back if the dress is taken off
+  if f.bg and f.bg.SetAlpha then f.bg:SetAlpha(on and 0 or 1) end
+  if f.panel and f.panel.Color then if on then f.panel.Color(0, 0, 0, 0) else f.panel.Color(0.03, 0.03, 0.04, 0.94) end end
+  k.on = on
+end
+local lines = 0
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  M.slow = M.slow + e
+  if M.slow < 0.25 then return end
+  M.slow = 0
+  local on = OwlHUDDB.menuDress ~= false
+  for _, name in ipairs(WINDOWS) do
+    local f = _G[name]
+    if type(f) == "table" and f.CreateTexture and f.IsShown and f:IsShown() then
+      local ok, err = pcall(function()
+        if on then Dress(f) end
+        if f.owlDress then
+          if f.owlDress.on ~= on then Show(f, on) end
+          if on then Wear(f) end
+        end
+      end)
+      if not ok then Owl.Oops("window dress", err) end
+    end
+  end
+  -- the thin gold lines round the older windows: put away under the new frame
+  local gl = Owl.goldLines
+  if type(gl) == "table" and (#gl ~= lines or M.linesOn ~= on) then
+    lines, M.linesOn = #gl, on
+    for _, t in ipairs(gl) do if t.SetAlpha then t:SetAlpha(on and 0 or 1) end end
+  end
+end)
+O.defaults.menuDress = true
+-- once: the windows are given a night sky of their own (he can change it, or /owl menu same to match the box)
+O.On("PLAYER_LOGIN", function()
+  if not OwlHUDDB.nightMenuGiven then
+    OwlHUDDB.nightMenuGiven = true
+    if OwlHUDDB.menuBack == nil then OwlHUDDB.menuBack = "moonrise" end
+  end
+end)
+O.commands.menu = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  local li = Lists()
+  local kind, pick = arg:match("^(%a+)%s+(%a+)$")
+  if kind == "border" or kind == "back" or arg == "border" or arg == "back" then
+    kind = kind or arg
+    local list, key = kind == "border" and li.BORDERS or MenuBacks(), kind == "border" and "menuBorder" or "menuBack"
+    if type(list) ~= "table" then return end
+    local bd, bk = Look()
+    local cur = kind == "border" and bd or bk
+    if pick and pick ~= "next" then
+      if not Has(list, pick) then O.Print("no such " .. (kind == "border" and "border" or "backdrop") .. ". /owl menu list shows the names.") return end
+      OwlHUDDB[key] = pick
+    else
+      for i, n in ipairs(list) do if n == cur then OwlHUDDB[key] = list[i % #list + 1] end end
+    end
+    OwlHUDDB.menuDress = true
+    bd, bk = Look()
+    O.Print("the windows now wear |cffffd100" .. bd .. "|r with |cffffd100" .. bk .. "|r behind" .. (WIDE_SAYS[bk] and (": " .. WIDE_SAYS[bk]) or "") .. ".")
+  elseif arg == "list" then
+    O.Print("Window backdrops, wide night skies: " .. table.concat(WIDE, ", ") .. ".  /owl menu back <name>")
+    O.Print("Any roost box backdrop works too (/owl box list), and any border: /owl menu border <name>.")
+  elseif arg == "same" then
+    OwlHUDDB.menuBorder, OwlHUDDB.menuBack, OwlHUDDB.menuDress = nil, nil, true
+    O.Print("the windows now wear whatever the roost box wears.")
+  elseif arg == "" then
+    if O.commands.roost then O.commands.roost("") end
+  elseif arg == "on" or arg == "off" or arg == "toggle" then
+    if arg == "on" then OwlHUDDB.menuDress = true elseif arg == "off" then OwlHUDDB.menuDress = false else OwlHUDDB.menuDress = OwlHUDDB.menuDress == false end
+    O.Print("framed windows" .. (OwlHUDDB.menuDress and ": |cff40ff40on|r  (/owl menu border <name>, /owl menu back <name>, /owl menu same)" or ": |cffff4040off|r, back to the plain ones"))
+  else O.Print("/owl menu on or off, /owl menu border <name>, /owl menu back <name>, /owl menu list, /owl menu same (match the roost box).") end
+end
+O.commands.menuborder = function() O.commands.menu("border next") end
+O.commands.menuback = function() O.commands.menu("back next") end
+Owl.menuLook = Look
+Owl.menuWide = WIDE
+Owl.probe = Owl.probe or {}
+Owl.probe.menu = function() local bd, bk = Look() return "on=" .. tostring(OwlHUDDB.menuDress ~= false) .. " look=" .. bd .. "+" .. bk .. " dressed=" .. M.stats.dressed .. " lines=" .. lines end
+end
+
+-- =====================================================================================
+-- Everything new, in the menu. Three more groups on the Settings page (Roost box, Windows, Alive), and a chooser
+-- that shows every border and backdrop as a small picture so you pick by eye, not by stepping through names.
+-- =====================================================================================
+do
+local chooser
+local CELL_W, CELL_H, COLS = 112, 84, 8
+local function Lists() return Owl.boxLists or {} end
+local function Nice(n) n = tostring(n) return n:sub(1, 1):upper() .. n:sub(2) end
+local function BuildChooser()
+  chooser = CreateFrame("Frame", "OwlHUDChooser", UIParent)
+  if chooser.SetFrameStrata then chooser:SetFrameStrata("FULLSCREEN_DIALOG") end
+  chooser:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+  if chooser.EnableMouse then chooser:EnableMouse(true) end
+  chooser.bg = chooser:CreateTexture(nil, "BACKGROUND")
+  chooser.bg:SetAllPoints()
+  chooser.bg:SetColorTexture(0.04, 0.04, 0.05, 0.97)
+  chooser.title = chooser:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  chooser.title:SetPoint("TOPLEFT", chooser, "TOPLEFT", 30, -18)
+  chooser.hint = chooser:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  chooser.hint:SetPoint("BOTTOMLEFT", chooser, "BOTTOMLEFT", 30, 16)
+  chooser.hint:SetText("Click one to wear it. It changes at once, so you can try several. Esc closes.")
+  chooser.close = CreateFrame("Button", nil, chooser)
+  chooser.close:SetSize(70, 22)
+  chooser.close:SetPoint("BOTTOMRIGHT", chooser, "BOTTOMRIGHT", -26, 12)
+  chooser.close.bg = chooser.close:CreateTexture(nil, "BACKGROUND") chooser.close.bg:SetAllPoints() chooser.close.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95)
+  chooser.close.label = chooser.close:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") chooser.close.label:SetPoint("CENTER") chooser.close.label:SetText("Done")
+  chooser.close:SetScript("OnClick", function() chooser:Hide() end)
+  chooser.cells = {}
+  if type(_G.UISpecialFrames) == "table" then table.insert(_G.UISpecialFrames, "OwlHUDChooser") end
+  chooser:Hide()
+end
+local function Cell(i)
+  local c = chooser.cells[i]
+  if c then return c end
+  c = CreateFrame("Button", nil, chooser)
+  c:SetSize(CELL_W - 8, CELL_H - 8)
+  c.ring = c:CreateTexture(nil, "BACKGROUND") c.ring:SetAllPoints() c.ring:SetColorTexture(0, 0, 0, 0.5)
+  c.pic = c:CreateTexture(nil, "ARTWORK")
+  c.pic:SetPoint("TOP", c, "TOP", 0, -5)
+  c.label = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  c.label:SetPoint("BOTTOM", c, "BOTTOM", 0, 5)
+  c:SetScript("OnEnter", function(self) if not self.on then self.ring:SetColorTexture(0.31, 0.235, 0.11, 0.95) end end)
+  c:SetScript("OnLeave", function(self) if not self.on then self.ring:SetColorTexture(0, 0, 0, 0.5) end end)
+  chooser.cells[i] = c
+  return c
+end
+-- items: { name, kind = "border" | "plain" | "scene" | "wide" | "tile" | "none", color }
+local function Choose(title, items, current, onPick)
+  if not chooser then local ok, err = pcall(BuildChooser) if not ok then Owl.Oops("chooser", err) return end end
+  local rows = math.ceil(#items / COLS)
+  chooser:SetSize(COLS * CELL_W + 52, rows * CELL_H + 104)
+  chooser.title:SetText(title)
+  chooser.title:SetTextColor(0.96, 0.80, 0.44)
+  local function Paint()
+    local cur = current()
+    for i, c in ipairs(chooser.cells) do
+      local it = items[i]
+      if it then
+        c.on = it.name == cur
+        c.ring:SetColorTexture(c.on and 0.52 or 0, c.on and 0.37 or 0, c.on and 0.12 or 0, c.on and 0.95 or 0.5)
+        c.label:SetTextColor(c.on and 1 or 0.86, c.on and 0.86 or 0.86, c.on and 0.5 or 0.86)
+      end
+    end
+  end
+  for i, it in ipairs(items) do
+    local c = Cell(i)
+    c:ClearAllPoints()
+    c:SetPoint("TOPLEFT", chooser, "TOPLEFT", 26 + ((i - 1) % COLS) * CELL_W + 4, -52 - math.floor((i - 1) / COLS) * CELL_H)
+    c.pic:SetTexCoord(0, 1, 0, 1)
+    if c.pic.SetVertexColor then c.pic:SetVertexColor(1, 1, 1, 1) end
+    if it.kind == "coin" then
+      c.pic:SetSize(58, 58) c.pic:SetTexture(MEDIA .. "coin_" .. it.name .. ".tga")
+      if it.locked and c.pic.SetVertexColor then c.pic:SetVertexColor(0.12, 0.12, 0.14, 1) end
+    elseif it.kind == "border" then c.pic:SetSize(54, 54) c.pic:SetTexture(MEDIA .. "box_corner_" .. it.name .. ".tga")
+    elseif it.kind == "plain" then c.pic:SetSize(92, 54) c.pic:SetColorTexture(it.color[1], it.color[2], it.color[3], 1)
+    elseif it.kind == "none" then c.pic:SetSize(92, 54) c.pic:SetColorTexture(0.3, 0.3, 0.3, 0.15)
+    elseif it.kind == "auto" then c.pic:SetSize(92, 54) c.pic:SetTexture(MEDIA .. "box_bg_dusk.tga") c.pic:SetTexCoord(0, 1, 0.3, 0.89)
+    elseif it.kind == "wide" then c.pic:SetSize(98, 49) c.pic:SetTexture(MEDIA .. "box_bg_" .. it.name .. ".tga")
+    elseif it.kind == "scene" then c.pic:SetSize(92, 54) c.pic:SetTexture(MEDIA .. "box_bg_" .. it.name .. ".tga") c.pic:SetTexCoord(0, 1, 0.2, 0.79)
+    else c.pic:SetSize(92, 54) c.pic:SetTexture(MEDIA .. "box_bg_" .. it.name .. ".tga") c.pic:SetTexCoord(0, 1, 0, 0.59) end
+    c.label:SetText(it.label or Nice(it.name))
+    c:SetScript("OnClick", function() O.Try("chooser pick", onPick, it.name) Paint() end)
+    c:Show()
+  end
+  for i = #items + 1, #chooser.cells do chooser.cells[i]:Hide() end
+  Paint()
+  chooser:Show()
+  if chooser.Raise then chooser:Raise() end
+end
+local function BorderItems()
+  local out = {}
+  for _, n in ipairs(Lists().BORDERS or {}) do out[#out + 1] = { name = n, kind = "border" } end
+  return out
+end
+local function BackItems(forMenu)
+  local li, out = Lists(), {}
+  if forMenu and Owl.menuWide then for _, n in ipairs(Owl.menuWide) do out[#out + 1] = { name = n, kind = "wide" } end end
+  for _, n in ipairs(li.BACKS or {}) do
+    local plain = li.PLAIN and li.PLAIN[n]
+    if plain then out[#out + 1] = { name = n, kind = "plain", color = plain }
+    elseif plain == false then if not forMenu then out[#out + 1] = { name = n, kind = "none" } end
+    elseif n == "auto" then if not forMenu then out[#out + 1] = { name = n, kind = "auto" } end
+    elseif li.SCENE and li.SCENE[n] then out[#out + 1] = { name = n, kind = "scene" }
+    else out[#out + 1] = { name = n, kind = "tile" } end
+  end
+  return out
+end
+local function BoxLook(i) if not Owl.boxLook then return i == 1 and "iron" or "slate" end local a, b = Owl.boxLook() return i == 1 and a or b end
+local function MenuLook(i) if not Owl.menuLook then return i == 1 and "iron" or "slate" end local a, b = Owl.menuLook() return i == 1 and a or b end
+O.commands.boxborderpick = function() Choose("Roost box: border", BorderItems(), function() return BoxLook(1) end, function(n) O.commands.box("border " .. n) end) end
+O.commands.boxbackpick = function() Choose("Roost box: backdrop", BackItems(false), function() return OwlHUDDB.boxBack == "auto" and "auto" or BoxLook(2) end, function(n) O.commands.box("back " .. n) end) end
+O.commands.menuborderpick = function() Choose("Windows: frame", BorderItems(), function() return MenuLook(1) end, function(n) O.commands.menu("border " .. n) end) end
+O.commands.menubackpick = function() Choose("Windows: backdrop", BackItems(true), function() return MenuLook(2) end, function(n) O.commands.menu("back " .. n) end) end
+Owl.Choose = Choose
+
+-- ---------- small commands the menu lines call ----------
+local DIMS = { { 1, "solid" }, { 0.9, "nearly solid" }, { 0.55, "half see-through" }, { 0.25, "faint" } }
+local function DimNow() local d = Num(OwlHUDDB.boxDim) or 0.9 for i, v in ipairs(DIMS) do if math.abs(v[1] - d) < 0.03 then return i end end return 2 end
+O.commands.boxdimnext = function() OwlHUDDB.boxDim = DIMS[DimNow() % #DIMS + 1][1] end
+O.commands.trophytoggle = function() OwlHUDDB.trophyRow = OwlHUDDB.trophyRow == false end
+O.commands.menutoggle = function() O.commands.menu("toggle") end
+local function Matching() return OwlHUDDB.menuBorder == nil and OwlHUDDB.menuBack == nil end
+O.commands.menumatch = function()
+  if Matching() then OwlHUDDB.menuBorder, OwlHUDDB.menuBack = MenuLook(1), MenuLook(2) else O.commands.menu("same") end
+end
+O.commands.lifetour = function() O.commands.life("test") end
+O.commands.reactall = function() O.commands.react("") end
+local FEATURES = { { "strike", "Strikes when you land a kill" }, { "glance", "Glances at your target" }, { "night", "Fireflies at night, drowsy at noon" }, { "weather", "Rain, snow and sand on him" },
+  { "mood", "Kill streaks and sulks" }, { "spirit", "Spirit form when you are a ghost" }, { "rune", "Rune circle on big cooldowns" }, { "pellet", "Owl pellets to pick apart" },
+  { "molt", "Sheds feathers every fifth level" }, { "friends", "Greets friends' owls" }, { "camp", "Campfire when you rest" } }
+local function LifeOn(n) return not (type(OwlHUDDB.life) == "table" and OwlHUDDB.life[n] == false) end
+local alive = {
+  { "All living details", "lifetoggle", function() return OwlHUDDB.lifeAll ~= false end },
+}
+for _, f in ipairs(FEATURES) do
+  local n = f[1]
+  O.commands["life" .. n] = function()
+    if type(OwlHUDDB.life) ~= "table" then OwlHUDDB.life = {} end
+    if LifeOn(n) then OwlHUDDB.life[n] = false else OwlHUDDB.life[n] = nil end
+  end
+  alive[#alive + 1] = { f[2], "life" .. n, function() return LifeOn(n) end }
+end
+alive[#alive + 1] = { "Little reactions over his head", "reacttoggle", function() return OwlHUDDB.reactions ~= false end }
+alive[#alive + 1] = { "Wind when he flies", "windtoggle", function() return OwlHUDDB.windWisps ~= false end }
+alive[#alive + 1] = { "Soul fire eyes in a fight", "eyesbattle", function() return OwlHUDDB.battleEyes ~= false end }
+alive[#alive + 1] = { "Tour the living details", "lifetour", function() return "play" end }
+alive[#alive + 1] = { "Show every reaction", "reactall", function() return "play" end }
+alive[#alive + 1] = { "See him fly", "flytest", function() return "play" end }
+alive[#alive + 1] = { "Cough up a pellet", "pellet", function() return "now" end }
+alive[#alive + 1] = { "Shed feathers", "molt", function() return "now" end }
+Owl.moreSets = {
+  { "Roost box", {
+    { "Show the box round the owls", "boxtoggle", function() return OwlHUDDB.box ~= false end },
+    { "Border", "boxborderpick", function() return BoxLook(1) end },
+    { "Backdrop", "boxbackpick", function() return OwlHUDDB.boxBack == "auto" and ("auto: " .. BoxLook(2)) or BoxLook(2) end },
+    { "How solid the backdrop is", "boxdimnext", function() return DIMS[DimNow()][2] end },
+    { "He grows when he talks", "talkgrow", function() return OwlHUDDB.talkGrow == true end },
+    { "Friends in a row (box off)", "branch", function() return OwlHUDDB.friendRow == true end },
+    { "Name plates on friends' owls", "cardstoggle", function() return OwlHUDDB.friendCards ~= false end },
+  } },
+  { "Windows", {
+    { "Framed windows", "menutoggle", function() return OwlHUDDB.menuDress ~= false end },
+    { "Frame", "menuborderpick", function() return MenuLook(1) end },
+    { "Backdrop", "menubackpick", function() return MenuLook(2) end },
+    { "Always match the roost box", "menumatch", function() return Matching() end },
+  } },
+  { "Alive", alive },
+}
+end
+
+-- =====================================================================================
+-- His words, the old way. A dark soft-cornered box as on the cartridge adventures: white letters with a shadow,
+-- no name tag, a blue arrow under the words while he is still speaking and a blue square when he is done. The box
+-- is cut to fit what he says and sits just outside the roost box, level with him, never across it.
+-- =====================================================================================
+do
+local perchFrame = _G.OwlHUDPerch
+local bubble = pal and pal.bubble
+local T = { full = "", still = 0, last = nil, stats = { laid = 0 } }
+local PADX, PADY, CORNER = 16, 11, 16
+local function On() return OwlHUDDB.bubble == "ocarina" and bubble end
+local function Build()
+  T.parts = {}
+  local c = 16 / 64
+  local cuts = { { 0, c }, { c, 1 - c }, { 1 - c, 1 } }
+  for iy = 1, 3 do
+    for ix = 1, 3 do
+      local t = bubble:CreateTexture(nil, "BACKGROUND", nil, -2)
+      t:SetTexture(MEDIA .. "talk_box.tga")
+      t:SetTexCoord(cuts[ix][1], cuts[ix][2], cuts[iy][1], cuts[iy][2])
+      T.parts[(iy - 1) * 3 + ix] = t
+    end
+  end
+  local p = T.parts
+  p[1]:SetPoint("TOPLEFT", bubble, "TOPLEFT", 0, 0) p[1]:SetSize(CORNER, CORNER)
+  p[3]:SetPoint("TOPRIGHT", bubble, "TOPRIGHT", 0, 0) p[3]:SetSize(CORNER, CORNER)
+  p[7]:SetPoint("BOTTOMLEFT", bubble, "BOTTOMLEFT", 0, 0) p[7]:SetSize(CORNER, CORNER)
+  p[9]:SetPoint("BOTTOMRIGHT", bubble, "BOTTOMRIGHT", 0, 0) p[9]:SetSize(CORNER, CORNER)
+  p[2]:SetPoint("TOPLEFT", p[1], "TOPRIGHT") p[2]:SetPoint("BOTTOMRIGHT", p[3], "BOTTOMLEFT")
+  p[8]:SetPoint("TOPLEFT", p[7], "TOPRIGHT") p[8]:SetPoint("BOTTOMRIGHT", p[9], "BOTTOMLEFT")
+  p[4]:SetPoint("TOPLEFT", p[1], "BOTTOMLEFT") p[4]:SetPoint("BOTTOMRIGHT", p[7], "TOPRIGHT")
+  p[6]:SetPoint("TOPLEFT", p[3], "BOTTOMLEFT") p[6]:SetPoint("BOTTOMRIGHT", p[9], "TOPRIGHT")
+  p[5]:SetPoint("TOPLEFT", p[1], "BOTTOMRIGHT") p[5]:SetPoint("BOTTOMRIGHT", p[9], "TOPLEFT")
+  T.mark = bubble:CreateTexture(nil, "OVERLAY")
+  T.mark:SetSize(15, 15)
+  T.mark:Hide()
+  -- a second line of type nobody sees, to measure his words before they are shown
+  T.meas = bubble:CreateFontString(nil, "BACKGROUND", "GameFontHighlight")
+  T.meas:SetAlpha(0)
+  if T.meas.SetWordWrap then T.meas:SetWordWrap(true) end
+  if T.meas.SetJustifyH then T.meas:SetJustifyH("LEFT") end
+end
+local function Font()
+  -- the old serif face the game ships with, at his own text size, with a plain drop shadow
+  local size = math.max(10, math.min(26, tonumber(OwlHUDDB.textSize) or 16))
+  for _, fs in ipairs({ pal.text, T.meas }) do
+    if fs and fs.SetFont then
+      local ok, set = pcall(fs.SetFont, fs, "Fonts\\FRIZQT__.TTF", size, "")
+      if (not ok or set == false) and fs.owlFont then pcall(fs.SetFont, fs, fs.owlFont[1], size, "") end
+      if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, 1) end
+      if fs.SetShadowOffset then fs:SetShadowOffset(1.5, -1.5) end
+      if fs.SetSpacing then pcall(fs.SetSpacing, fs, 3) end
+    end
+  end
+  pal.text:SetTextColor(1, 1, 1)
+end
+local function Apply()
+  if not bubble then return end
+  local on = OwlHUDDB.bubble == "ocarina"
+  if on and not T.parts then local ok, err = pcall(Build) if not ok then Owl.Oops("old text box", err) return end end
+  if not T.parts then return end
+  for _, t in ipairs(T.parts) do if on then t:Show() else t:Hide() end end
+  if not on then
+    T.mark:Hide()
+    if T.was then
+      -- put the bubble back the way the other styles expect it
+      T.was = false
+      bubble:ClearAllPoints() bubble:SetPoint("LEFT", pal, "LEFT", 66, 0) bubble:SetWidth(320)
+      pal.name:Show()
+      pal.text:ClearAllPoints() pal.text:SetPoint("TOPLEFT", bubble, "TOPLEFT", 10, -21) pal.text:SetWidth(300)
+      if pal.text.SetSpacing then pcall(pal.text.SetSpacing, pal.text, 0) end
+    end
+    return
+  end
+  T.was = true
+  bubble.bg:SetColorTexture(0, 0, 0, 0)
+  for _, line in ipairs(bubble.lines or {}) do line:Hide() end
+  pal.name:Hide()
+  if bubble.SetScale then bubble:SetScale(1) end
+  Font()
+  T.key = nil
+end
+Owl.OcarinaApply = Apply
+-- what he is in the middle of saying, whole, though it is typed out a letter at a time
+if pal and pal.text and type(hooksecurefunc) == "function" then
+  pcall(hooksecurefunc, pal.text, "SetText", function(_, t)
+    if Owl.recolouring or type(t) ~= "string" then return end
+    T.plain = t
+    if t == "" then return end
+    if #t > #T.full or T.full:sub(1, #t) ~= t then T.full = t T.key = nil end
+  end)
+end
+local function Rect(r, us)
+  local l, rt, t, b = Num(r:GetLeft()), Num(r:GetRight()), Num(r:GetTop()), Num(r:GetBottom())
+  if not (l and rt and t and b) then return nil end
+  local s = (Num(r.GetEffectiveScale and r:GetEffectiveScale()) or 1) / us
+  return l * s, rt * s, t * s, b * s
+end
+local function Layout()
+  local us = Num(UIParent:GetEffectiveScale()) or 1
+  local bs = (Num(bubble:GetEffectiveScale()) or 1) / us
+  if bs <= 0 then bs = 1 end
+  -- the thing to stand beside: the roost box if it is up, or else the owl himself
+  local l, r, t, b
+  local box = _G.OwlHUDBox
+  if box and box.IsShown and box:IsShown() then l, r, t, b = Rect(box, us) end
+  local pl, pr, pt, pb = Rect(perchFrame, us)
+  if not pl then return end
+  if not l then l, r = pl - 4, pr + 4 end
+  local midY = (pt + pb) / 2
+  -- cut the box to the words
+  local full = T.full ~= "" and T.full or (Str(T.plain) or Str(pal.text:GetText()) or " ")
+  local maxText = 330
+  T.meas:SetWidth(2000)
+  T.meas:SetText(full)
+  local one = Num(Plain(T.meas:GetStringWidth())) or 200
+  local textW = math.max(110, math.min(maxText, math.ceil(one) + 2))
+  T.meas:SetWidth(textW)
+  local textH = Num(Plain(T.meas:GetStringHeight())) or 16
+  local w, h = textW + PADX * 2, math.max(40, textH + PADY * 2 + 9)
+  local sw = Num(UIParent:GetWidth()) or 1920
+  local gap = 7
+  local right = (r + gap + w * bs) <= sw - 6 or l - gap - w * bs < 6
+  Owl.talkSide = right and "right" or "left"
+  local key = math.floor(l) .. ":" .. math.floor(r) .. ":" .. math.floor(midY) .. ":" .. w .. ":" .. math.floor(h) .. ":" .. tostring(right)
+  if key == T.key and math.abs((Num(bubble:GetHeight()) or 0) - h) < 0.5 then return end
+  T.key = key
+  bubble:ClearAllPoints()
+  if right then bubble:SetPoint("LEFT", UIParent, "BOTTOMLEFT", (r + gap) / bs, midY / bs)
+  else bubble:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", (l - gap) / bs, midY / bs) end
+  bubble:SetSize(w, h)
+  pal.text:ClearAllPoints()
+  pal.text:SetPoint("TOPLEFT", bubble, "TOPLEFT", PADX, -PADY)
+  pal.text:SetWidth(textW)
+  T.stats.laid = T.stats.laid + 1
+end
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  if not On() or not T.parts or not pal:IsShown() or not bubble:IsShown() then if T.mark then T.mark:Hide() end return end
+  local ok, err = pcall(Layout)
+  if not ok then Owl.Oops("old text box", err) end
+  -- the mark: an arrow bobbing while the letters are still coming, a square once they have stopped
+  local now = T.plain or Str(pal.text:GetText()) or ""
+  if now ~= T.last then T.last, T.still = now, 0 else T.still = T.still + e end
+  T.t = (T.t or 0) + e
+  local done = now ~= "" and (#now >= #T.full or T.still > 0.6)
+  if now == "" then T.mark:Hide()
+  else
+    T.mark:SetTexture(MEDIA .. (done and "talk_end.tga" or "talk_next.tga"))
+    T.mark:ClearAllPoints()
+    T.mark:SetPoint("BOTTOM", bubble, "BOTTOM", 0, 3 + (done and 0 or math.sin(T.t * 7) * 1.6))
+    T.mark:SetAlpha(done and (0.65 + 0.35 * math.sin(T.t * 4)) or 1)
+    T.mark:Show()
+  end
+end)
+-- once: the old box becomes the one he speaks from (the others are still there under Speech bubble)
+O.On("PLAYER_LOGIN", function()
+  if not OwlHUDDB.ocarinaGiven then OwlHUDDB.ocarinaGiven = true OwlHUDDB.bubble = "ocarina" end
+  if Owl.ApplyBubble then pcall(Owl.ApplyBubble) end
+end)
+Owl.probe = Owl.probe or {}
+Owl.probe.talk = function()
+  return "style=" .. tostring(OwlHUDDB.bubble) .. " built=" .. tostring(T.parts ~= nil) .. " laid=" .. T.stats.laid .. " size=" .. tostring(bubble and Num(bubble:GetWidth())) .. "x" .. tostring(bubble and Num(bubble:GetHeight())) .. " full=" .. #T.full
+end
+end
+
+-- =====================================================================================
+-- The old adventure, the rest of it: letters that blip as they come, key words in colour, a find held up in a
+-- burst of light, weather falling inside the roost box, feathers that count your bag space, the world dimmed
+-- behind the Roost, and the name of a new land written across the sky.
+-- =====================================================================================
+do
+local perchFrame = _G.OwlHUDPerch
+local A = { t = 0, stats = { blips = 0, gets = 0, cards = 0, coloured = 0 } }
+local function Want(key) return OwlHUDDB[key] ~= false and OwlHUDDB.fancy end
+local function Snd(file)
+  if not OwlHUDDB.sound or OwlHUDDB.talkSound == false or type(PlaySoundFile) ~= "function" then return false end
+  local ok, played = pcall(PlaySoundFile, MEDIA .. file .. ".ogg", "SFX")
+  return ok and played and true or false
+end
+-- a line opening: two low notes in place of the game's high click. True means it was dealt with (played, or he has
+-- been told to keep quiet), so the old click stays silent
+O.TalkOpen = function() if OwlHUDDB.talkSound == false then return true end return Snd("talk_open") end
+O.TalkUrgent = function() if OwlHUDDB.talkSound == false then return true end return Snd("talk_urgent") end
+
+-- ---------- key words in colour ----------
+local PLACES = { "Stormwind", "Ironforge", "Darnassus", "Orgrimmar", "Thunder Bluff", "Undercity", "Goldshire", "Booty Bay", "Ratchet", "Gadgetzan", "Everlook", "Shattrath", "Dalaran" }
+local foes = {}
+local function Esc(s) return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
+local function Tint(t, word, code)
+  if type(word) ~= "string" or #word < 4 or not t:find(word, 1, true) then return t end
+  return (t:gsub("%f[%w]" .. Esc(word) .. "%f[%W]", function(m) return code .. m .. "|r" end))
+end
+local function Colour(t)
+  if t:find("|c", 1, true) then return t end      -- already coloured by whoever wrote the line
+  local out = t
+  for _, p in ipairs(PLACES) do out = Tint(out, p, "|cff7ab8ff") end
+  for _, fn in ipairs({ "GetRealZoneText", "GetSubZoneText", "GetBindLocation" }) do out = Tint(out, Str(Plain(Q(fn))), "|cff7ab8ff") end
+  for name in pairs(foes) do out = Tint(out, name, "|cffff5a4a") end
+  out = out:gsub("%[[^%]|]+%]", function(m) return "|cff66e066" .. m .. "|r" end)
+  return out
+end
+if pal and pal.text and type(hooksecurefunc) == "function" then
+  pcall(hooksecurefunc, pal.text, "SetText", function(_, t)
+    if Owl.recolouring or type(t) ~= "string" then return end
+    A.plain = t
+    if t == "" or not Want("talkColour") then return end
+    local ok, c = pcall(Colour, t)
+    if ok and c ~= t then
+      Owl.recolouring = true
+      pcall(pal.text.SetText, pal.text, c)
+      Owl.recolouring = false
+      A.stats.coloured = A.stats.coloured + 1
+    end
+  end)
+end
+local foeBefore = Owl.onFoeFresh
+Owl.onFoeFresh = function(name, ...)
+  name = Str(Plain(name))
+  if name then foes[name:gsub("%-.*$", "")] = true end
+  if foeBefore then return foeBefore(name, ...) end
+end
+
+-- ---------- a find, held up ----------
+local QUALITY = { ["0070dd"] = { 0.3, 0.6, 1 }, ["a335ee"] = { 0.75, 0.4, 1 }, ["ff8000"] = { 1, 0.6, 0.15 } }
+local function BuildGet()
+  local f = CreateFrame("Frame", "OwlHUDItemGet", UIParent)
+  if f.SetFrameStrata then f:SetFrameStrata("HIGH") end
+  f:SetSize(160, 110)
+  f.rays = f:CreateTexture(nil, "BACKGROUND") f.rays:SetTexture(MEDIA .. "fx_rays.tga") f.rays:SetPoint("CENTER", f, "BOTTOM", 0, 34)
+  f.rays2 = f:CreateTexture(nil, "BACKGROUND") f.rays2:SetTexture(MEDIA .. "fx_rays.tga") f.rays2:SetPoint("CENTER", f, "BOTTOM", 0, 34)
+  if f.rays.SetBlendMode then pcall(f.rays.SetBlendMode, f.rays, "ADD") pcall(f.rays2.SetBlendMode, f.rays2, "ADD") end
+  f.rim = f:CreateTexture(nil, "BORDER") f.rim:SetColorTexture(0.02, 0.02, 0.04, 1) f.rim:SetPoint("CENTER", f, "BOTTOM", 0, 34)
+  f.icon = f:CreateTexture(nil, "ARTWORK") f.icon:SetPoint("CENTER", f, "BOTTOM", 0, 34)
+  if f.icon.SetTexCoord then f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+  f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  f.name:SetPoint("BOTTOM", f, "BOTTOM", 0, 62)
+  if f.name.SetFont then pcall(f.name.SetFont, f.name, "Fonts\\FRIZQT__.TTF", 14, "") end
+  if f.name.SetShadowColor then f.name:SetShadowColor(0, 0, 0, 1) f.name:SetShadowOffset(1.5, -1.5) end
+  f:Hide()
+  A.get = f
+end
+local function ItemGet(name, icon, col)
+  if not A.get then local ok, err = pcall(BuildGet) if not ok then Owl.Oops("item held up", err) return end end
+  local f = A.get
+  f.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+  f.name:SetText(name or "")
+  f.name:SetTextColor(col[1], col[2], col[3])
+  f.rays:SetVertexColor(col[1], col[2], col[3], 1) f.rays2:SetVertexColor(1, 1, 1, 1)
+  A.getT, A.getCol = 0, col
+  f:Show()
+  Snd("item_get")
+  if Owl.cos and Owl.cos.Idle and not (O.OwlFlying and O.OwlFlying()) then Owl.cos.Idle("glint", 1.4) end
+  A.stats.gets = A.stats.gets + 1
+end
+O.On("CHAT_MSG_LOOT", function(msg)
+  if not Want("itemGet") then return end
+  msg = type(msg) == "string" and Plain(msg) or nil
+  if type(msg) ~= "string" then return end
+  local mine = (LOOT_ITEM_SELF or "You receive loot: %s."):gsub("%%s.*", "")
+  local pushed = (LOOT_ITEM_PUSHED_SELF or "You receive item: %s."):gsub("%%s.*", "")
+  if msg:sub(1, #mine) ~= mine and msg:sub(1, #pushed) ~= pushed then return end
+  local hex = msg:lower():match("|cff(%x%x%x%x%x%x)|hitem:")
+  local col = hex and QUALITY[hex]
+  if not col then return end
+  local id, name = msg:match("|Hitem:(%d+)"), msg:match("%[(.-)%]")
+  local icon = id and (Q("GetItemIcon", tonumber(id)) or (C_Item and C_Item.GetItemIconByID and select(2, pcall(C_Item.GetItemIconByID, tonumber(id)))))
+  if type(icon) ~= "string" and type(icon) ~= "number" then icon = nil end
+  O.Try("item held up", ItemGet, name, icon, col)
+end)
+Owl.ItemGet = ItemGet
+O.commands.itemget = function() ItemGet("Blade of the Quiet Wood", "Interface\\Icons\\INV_Sword_04", QUALITY["0070dd"]) end
+
+-- ---------- weather falling inside the roost box ----------
+local function BuildRain(box)
+  local f = CreateFrame("Frame", nil, box)
+  f:SetAllPoints(box)
+  if f.SetFrameLevel and box.GetFrameLevel then pcall(f.SetFrameLevel, f, (Num(box:GetFrameLevel()) or 0) + 1) end
+  f.drops = {}
+  for i = 1, 28 do local t = f:CreateTexture(nil, "ARTWORK") t:SetTexture(MEDIA .. "fx_mote.tga") t:Hide() f.drops[i] = { tex = t, on = false } end
+  A.rain = f
+end
+local function Rain(e)
+  local box = _G.OwlHUDBox
+  local sky = Want("boxWeather") and Owl.sky or nil
+  if not box or not box.IsShown or not box:IsShown() then return end
+  if not A.rain then if not sky then return end local ok, err = pcall(BuildRain, box) if not ok then Owl.Oops("weather in the box", err) return end end
+  local w, h = Num(box:GetWidth()) or 100, Num(box:GetHeight()) or 100
+  if sky then
+    A.rainAcc = (A.rainAcc or 0) + e * (sky == "snow" and 7 or 18) * math.max(0.6, w / 110)
+    while A.rainAcc >= 1 do
+      A.rainAcc = A.rainAcc - 1
+      for _, d in ipairs(A.rain.drops) do
+        if not d.on then
+          d.on, d.age = true, 0
+          if sky == "rain" then d.x, d.y, d.vx, d.vy, d.w, d.hh, d.r, d.g, d.b, d.a = math.random() * (w + 20) - 4, 4, -24, -h * 2.6, 1.5, 12, 0.72, 0.85, 1, 0.5
+          elseif sky == "snow" then d.x, d.y, d.vx, d.vy, d.w, d.hh, d.r, d.g, d.b, d.a = math.random() * w, 4, -4 + math.random() * 8, -h * 0.3, 4, 4, 1, 1, 1, 0.85
+          else d.x, d.y, d.vx, d.vy, d.w, d.hh, d.r, d.g, d.b, d.a = w - 4, -math.random() * h, -w * 2.4, -6, 9, 1.5, 0.86, 0.72, 0.48, 0.55 end
+          break
+        end
+      end
+    end
+  end
+  for _, d in ipairs(A.rain.drops) do
+    if d.on then
+      d.age = d.age + e
+      d.x, d.y = d.x + d.vx * e, d.y + d.vy * e
+      if d.y < -h + 8 or d.x < 6 or d.x > w - 6 or d.age > 6 then d.on = false d.tex:Hide()
+      else
+        d.tex:ClearAllPoints()
+        d.tex:SetPoint("CENTER", box, "TOPLEFT", d.x, d.y)
+        d.tex:SetSize(d.w, d.hh)
+        d.tex:SetVertexColor(d.r, d.g, d.b, d.a * math.min(1, d.age * 8))
+        d.tex:Show()
+      end
+    end
+  end
+end
+
+-- ---------- under him: bag room in a number, the hour on a half-dial with the sun or moon riding it, a star for rested ----------
+local function BuildStatus()
+  -- it hangs under his perch but is not his child, so it stays put while the talking owl stands in for him
+  local f = CreateFrame("Frame", "OwlHUDStatus", UIParent)
+  f.bag = f:CreateTexture(nil, "ARTWORK")
+  f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.dial = f:CreateTexture(nil, "ARTWORK") f.dial:SetTexture(MEDIA .. "clock_dial.tga")
+  f.orb = f:CreateTexture(nil, "OVERLAY")
+  f.time = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.rest = f:CreateTexture(nil, "OVERLAY")
+  f.gem = f:CreateTexture(nil, "ARTWORK") f.gem:SetTexture(MEDIA .. "pip_gem.tga")
+  f.coin = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  for _, fs in ipairs({ f.count, f.time, f.coin }) do
+    if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, 1) fs:SetShadowOffset(1, -1) end
+  end
+  if f.EnableMouse then f:EnableMouse(true) end
+  f:SetScript("OnEnter", function(self)
+    if not (GameTooltip and GameTooltip.SetOwner) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Bag room: " .. tostring(A.free or "?") .. " of " .. tostring(A.slots or "?") .. " free")
+    GameTooltip:AddLine("Coin: " .. tostring(A.coinLong or "?"), 1, 0.85, 0.4)
+    GameTooltip:AddLine("Server time: " .. tostring(A.clock or "?"), 0.8, 0.8, 0.8)
+    if A.moonName then GameTooltip:AddLine("Tonight's moon: " .. A.moonName, 0.8, 0.85, 1) end
+    local worth = Owl.fortune and Owl.fortune.BagWorth and Owl.fortune.BagWorth()
+    if worth and worth > 0 then
+      local g, sv = math.floor(worth / 10000), math.floor(worth / 100) % 100
+      GameTooltip:AddLine("Your bags would fetch about " .. (g > 0 and (g .. "g ") or "") .. sv .. "s at auction", 1, 0.85, 0.4)
+    end
+    GameTooltip:AddLine(A.rested and "Rested: you learn faster for a while." or "Not rested.", 0.8, 0.8, 0.8)
+    GameTooltip:Show()
+  end)
+  f:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  A.status = f
+end
+local function Status()
+  local up = perchFrame and (perchFrame:IsShown() or (pal and pal:IsShown() and OwlHUDDB.tips and OwlHUDDB.perch))
+  local on = Want("statusRow") and up and not (O.OwlFlying and O.OwlFlying())
+  if not on then if A.status then A.status:Hide() end Owl.statusRowShown = false return end
+  if not A.status then local ok, err = pcall(BuildStatus) if not ok then Owl.Oops("status row", err) return end end
+  local C = _G.C_Container
+  local free, slots = 0, 0
+  for bag = 0, 4 do
+    local okS, sl = pcall(function() return C and C.GetContainerNumSlots and C.GetContainerNumSlots(bag) or (GetContainerNumSlots and GetContainerNumSlots(bag)) end)
+    local okF, fr = pcall(function() return C and C.GetContainerNumFreeSlots and C.GetContainerNumFreeSlots(bag) or (GetContainerNumFreeSlots and GetContainerNumFreeSlots(bag)) end)
+    slots = slots + (okS and Num(Plain(sl)) or 0)
+    free = free + (okF and Num(Plain(fr)) or 0)
+  end
+  A.free, A.slots = free, slots
+  local rest = Num(Plain(Q("GetXPExhaustion")))
+  A.rested = rest and rest > 0 or false
+  local h, m = Q("GetGameTime")
+  h, m = Num(Plain(h)) or 12, Num(Plain(m)) or 0
+  local h12 = h % 12 if h12 == 0 then h12 = 12 end
+  A.clock = h12 .. ":" .. string.format("%02d", m) .. (h < 12 and " am" or " pm")
+  local size = Num(perchFrame:GetWidth()) or 86
+  local f = A.status
+  local dw = size * 0.6
+  local rowH = dw * 0.5
+  f:ClearAllPoints()
+  f:SetPoint("TOP", perchFrame, "BOTTOM", 0, -size * 0.04)
+  f:SetSize(size * 1.3, rowH)
+  local font = math.max(8, math.floor(size * 0.115 + 0.5))
+  for _, fs in ipairs({ f.count, f.time, f.coin }) do if fs.SetFont then pcall(fs.SetFont, fs, "Fonts\\FRIZQT__.TTF", fs == f.time and math.max(7, font - 1) or font, "") end end
+  -- the dial in the middle, the hour on its plate
+  f.dial:ClearAllPoints() f.dial:SetPoint("BOTTOM", f, "BOTTOM", 0, 0) f.dial:SetSize(dw, rowH)
+  f.time:ClearAllPoints() f.time:SetPoint("CENTER", f.dial, "BOTTOM", 0, rowH * 0.27)
+  f.time:SetText(h12 .. ":" .. string.format("%02d", m))
+  f.time:SetTextColor(1, 0.94, 0.78)
+  -- the sun rides the arc from six in the morning to six at night, the moon the other half
+  local day = h >= 6 and h < 18
+  local part = ((h + m / 60 - (day and 6 or 18)) % 24) / 12
+  local ang = math.pi * (1 - part)
+  local rad = dw * 0.375
+  local phase, phaseName
+  if OwlHUDDB.moonPhase ~= false and Owl.fortune and Owl.fortune.MoonPhase then local okM, i, n = pcall(Owl.fortune.MoonPhase) if okM then phase, phaseName = i, n end end
+  A.moonName = phaseName
+  f.orb:SetTexture(MEDIA .. (day and "clock_sun.tga" or (phase and ("clock_moon" .. phase .. ".tga") or "clock_moon.tga")))
+  f.orb:ClearAllPoints() f.orb:SetPoint("CENTER", f.dial, "BOTTOM", math.cos(ang) * rad, rowH * 0.1 + math.sin(ang) * rad)
+  f.orb:SetSize(dw * 0.2, dw * 0.2)
+  -- bag room to the left: a feather and how many slots are free, red when nearly out
+  local low = slots > 0 and free / slots <= 0.12
+  local pip = size * 0.16
+  f.bag:SetTexture(MEDIA .. (low and "pip_bag_warn.tga" or "pip_bag.tga"))
+  f.bag:ClearAllPoints() f.bag:SetPoint("LEFT", f, "LEFT", 0, -rowH * 0.12) f.bag:SetSize(pip, pip)
+  f.count:ClearAllPoints() f.count:SetPoint("LEFT", f.bag, "RIGHT", 1, 0)
+  f.count:SetText(tostring(free))
+  if low then f.count:SetTextColor(1, 0.4, 0.35) else f.count:SetTextColor(1, 1, 1) end
+  -- coin to the right: a cut gem and what you carry, in gold once you have any
+  local copper = Num(Owl.Money and Owl.Money()) or Num(Plain(Q("GetMoney"))) or 0
+  local gold, silver = math.floor(copper / 10000), math.floor(copper / 100) % 100
+  A.coinLong = gold .. "g " .. silver .. "s " .. (copper % 100) .. "c"
+  local shown = gold >= 1000 and (string.format("%.1f", gold / 1000) .. "k") or (gold > 0 and tostring(gold) or (silver .. "s"))
+  f.coin:ClearAllPoints() f.coin:SetPoint("RIGHT", f, "RIGHT", 0, -rowH * 0.12)
+  f.coin:SetText(shown)
+  f.coin:SetTextColor(1, 0.88, 0.45)
+  f.gem:ClearAllPoints() f.gem:SetPoint("RIGHT", f.coin, "LEFT", -1, 0) f.gem:SetSize(pip, pip)
+  -- rested: a small star at the crown of the dial, lit while you are
+  f.rest:SetTexture(MEDIA .. (A.rested and "pip_rest.tga" or "pip_rest_off.tga"))
+  f.rest:ClearAllPoints() f.rest:SetPoint("CENTER", f.dial, "TOP", 0, -rowH * 0.02) f.rest:SetSize(pip * 0.8, pip * 0.8)
+  f:Show()
+  Owl.statusRowShown = true
+end
+
+-- ---------- the world dimmed behind the Roost ----------
+local function BuildDim()
+  local f = CreateFrame("Frame", "OwlHUDDim", UIParent)
+  if f.SetFrameStrata then f:SetFrameStrata("HIGH") end
+  if f.SetFrameLevel then pcall(f.SetFrameLevel, f, 90) end
+  f:SetAllPoints(UIParent)
+  f.shade = f:CreateTexture(nil, "BACKGROUND") f.shade:SetAllPoints() f.shade:SetColorTexture(0, 0, 0, 1)
+  f.ring = f:CreateTexture(nil, "ARTWORK") f.ring:SetTexture(MEDIA .. "fx_rune.tga")
+  f.ring2 = f:CreateTexture(nil, "ARTWORK") f.ring2:SetTexture(MEDIA .. "fx_rune.tga")
+  if f.ring.SetBlendMode then pcall(f.ring.SetBlendMode, f.ring, "ADD") pcall(f.ring2.SetBlendMode, f.ring2, "ADD") end
+  f:Hide()
+  A.dim = f
+end
+local function Dim(e)
+  local roost = _G.OwlHUDRoost
+  local open = Want("pauseDim") and roost and roost.IsShown and roost:IsShown() or false
+  if open and not A.dim then local ok, err = pcall(BuildDim) if not ok then Owl.Oops("dim behind the roost", err) return end end
+  if not A.dim then return end
+  if open and not A.dimOn then A.dimOn = true Snd("menu_open") end
+  if not open then A.dimOn = false end
+  A.dimA = math.max(0, math.min(1, (A.dimA or 0) + (open and e or -e) * 5))
+  if A.dimA <= 0.01 then A.dim:Hide() return end
+  local f = A.dim
+  f.shade:SetAlpha(0.55 * A.dimA)
+  local size = (Num(roost and roost:GetHeight()) or 450) * 1.75
+  for i, ring in ipairs({ f.ring, f.ring2 }) do
+    ring:ClearAllPoints()
+    ring:SetPoint("CENTER", roost or UIParent, "CENTER", 0, 0)
+    ring:SetSize(size * (i == 1 and 1 or 0.72), size * (i == 1 and 1 or 0.72))
+    ring:SetVertexColor(0.95, 0.75, 0.35, (i == 1 and 0.16 or 0.1) * A.dimA)
+    if ring.SetRotation then ring:SetRotation(A.t * (i == 1 and 0.05 or -0.08)) end
+  end
+  f:Show()
+end
+
+-- ---------- the name of a new land ----------
+local CARD_LEN = 7.6
+local function BuildCard()
+  local f = CreateFrame("Frame", "OwlHUDTitleCard", UIParent)
+  if f.SetFrameStrata then f:SetFrameStrata("HIGH") end
+  f:SetSize(760, 170)
+  f:SetPoint("TOP", UIParent, "TOP", 0, -110)
+  f.band = f:CreateTexture(nil, "BACKGROUND") f.band:SetTexture(MEDIA .. "card_band.tga") f.band:SetAllPoints()
+  f.glow = f:CreateTexture(nil, "BORDER") f.glow:SetTexture(MEDIA .. "con_star.tga")
+  if f.glow.SetBlendMode then pcall(f.glow.SetBlendMode, f.glow, "ADD") end
+  f.crest = f:CreateTexture(nil, "ARTWORK") f.crest:SetTexture(MEDIA .. "card_crest.tga")
+  f.crest:SetPoint("CENTER", f, "CENTER", 0, 52)
+  f.glow:SetPoint("CENTER", f.crest, "CENTER", 0, 0)
+  f.lineR = f:CreateTexture(nil, "ARTWORK") f.lineR:SetTexture(MEDIA .. "card_flourish.tga")
+  f.lineR:SetPoint("LEFT", f.crest, "RIGHT", 2, 0)
+  f.lineL = f:CreateTexture(nil, "ARTWORK") f.lineL:SetTexture(MEDIA .. "card_flourish.tga")
+  f.lineL:SetPoint("RIGHT", f.crest, "LEFT", -2, 0)
+  f.tipR = f:CreateTexture(nil, "OVERLAY") f.tipR:SetTexture(MEDIA .. "con_star.tga")
+  f.tipL = f:CreateTexture(nil, "OVERLAY") f.tipL:SetTexture(MEDIA .. "con_star.tga")
+  for _, t in ipairs({ f.tipR, f.tipL }) do if t.SetBlendMode then pcall(t.SetBlendMode, t, "ADD") end end
+  -- the name sits in its own frame so it can settle into place from a little larger
+  f.host = CreateFrame("Frame", nil, f)
+  f.host:SetSize(10, 10)
+  f.host:SetPoint("CENTER", f, "CENTER", 0, 8)
+  f.name = f.host:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+  f.name:SetPoint("CENTER", f.host, "CENTER", 0, 0)
+  local ok, set = pcall(f.name.SetFont, f.name, "Fonts\\MORPHEUS.TTF", 42, "")
+  if not ok or set == false then pcall(f.name.SetFont, f.name, "Fonts\\FRIZQT__.TTF", 36, "") end
+  f.name:SetTextColor(0.99, 0.96, 0.86)
+  if f.name.SetShadowColor then f.name:SetShadowColor(0, 0, 0, 1) f.name:SetShadowOffset(2, -2) end
+  f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  pcall(f.sub.SetFont, f.sub, "Fonts\\FRIZQT__.TTF", 15, "")
+  f.sub:SetTextColor(0.86, 0.84, 0.76)
+  if f.sub.SetShadowColor then f.sub:SetShadowColor(0, 0, 0, 1) f.sub:SetShadowOffset(1, -1) end
+  f.tag = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  pcall(f.tag.SetFont, f.tag, "Fonts\\FRIZQT__.TTF", 12, "")
+  if f.tag.SetShadowColor then f.tag:SetShadowColor(0, 0, 0, 1) f.tag:SetShadowOffset(1, -1) end
+  f.stars = {}
+  for i = 1, 10 do
+    local st = f:CreateTexture(nil, "OVERLAY") st:SetTexture(MEDIA .. "con_star.tga")
+    if st.SetBlendMode then pcall(st.SetBlendMode, st, "ADD") end
+    st:Hide()
+    f.stars[i] = st
+  end
+  f:Hide()
+  A.card = f
+end
+-- whose land it is, in a word and a colour
+-- songs you made yourself: drop them in Media\MyMusic, named for the land ("Stranglethorn Vale.mp3") or the kind of
+-- land (friendly, contested, hostile, sanctuary, plain). The game cannot list a folder, so each name is simply tried.
+local function SongName(zone) return (tostring(zone or ""):gsub('[\\/:%*%?"<>|]', ""):gsub("%s+$", "")) end
+A.MySong = function(name)
+  if OwlHUDDB.myMusic == false or not OwlHUDDB.sound or OwlHUDDB.talkSound == false or type(PlaySoundFile) ~= "function" then return false end
+  name = SongName(name)
+  if name == "" then return false end
+  for _, ext in ipairs({ ".mp3", ".ogg" }) do
+    local ok, played, handle = pcall(PlaySoundFile, MEDIA .. "MyMusic\\" .. name .. ext, "SFX")
+    if ok and played then
+      -- one song at a time: the last one fades as the next land's begins
+      if A.songHandle and StopSound then pcall(StopSound, A.songHandle, 800) end
+      A.songHandle = handle
+      A.stats.mine = (A.stats.mine or 0) + 1
+      return name .. ext
+    end
+  end
+  return false
+end
+O.commands.mymusic = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if arg == "off" or arg == "on" then OwlHUDDB.myMusic = arg == "on" O.Print("your own zone songs" .. (OwlHUDDB.myMusic and ": |cff40ff40on|r" or ": |cffff4040off|r")) return end
+  if arg == "stop" then if A.songHandle and StopSound then pcall(StopSound, A.songHandle, 500) end return end
+  local zone = Str(Plain(Q("GetRealZoneText"))) or "?"
+  O.Print("for a song of your own here, save it as |cffffd870" .. SongName(zone) .. ".mp3|r in the folder AddOns\\OwlHUD\\Media\\MyMusic, then restart the game.")
+  O.Print("or name one friendly, contested, hostile, sanctuary or plain to cover every land of that kind.")
+  local got = A.MySong(zone)
+  O.Print(got and ("playing " .. got .. " now.  /owl mymusic stop  ends it.") or "no song of yours found for this land yet.")
+end
+-- a song for the gryphon: starts a moment after take-off, loops while you fly, fades as you land. Yours if there is a
+-- flying.mp3 in Media\\MyMusic, his own otherwise. With the game's music on it takes the music's place (and loops by
+-- itself); with the game's music off it plays as a sound, and his own piece is started again each time it ends.
+local FLIGHT_LEN = 19.2
+local fl = { on = false, polled = 0, taxi = false }
+A.flight = fl
+local function FlightStop(fade)
+  if fl.music and type(StopMusic) == "function" then pcall(StopMusic) end
+  if fl.handle and type(StopSound) == "function" then pcall(StopSound, fl.handle, fade or 1500) end
+  fl.music, fl.handle, fl.on, fl.nextAt, fl.file, fl.testUntil = nil, nil, false, nil, nil, nil
+end
+local function FlightStart()
+  if not OwlHUDDB.sound or type(PlaySoundFile) ~= "function" then return false end
+  local musicOn = type(PlayMusic) == "function" and tostring(Plain(Q("GetCVar", "Sound_EnableMusic"))) == "1"
+  local path, name, handle
+  if OwlHUDDB.myMusic ~= false then
+    for _, try in ipairs({ "flying.mp3", "flying.ogg", "flight.mp3", "flight.ogg" }) do
+      local ok, played, h = pcall(PlaySoundFile, MEDIA .. "MyMusic\\" .. try, "SFX")
+      if ok and played then path, name, handle = MEDIA .. "MyMusic\\" .. try, try, h break end
+    end
+  end
+  if path and musicOn then
+    if handle and type(StopSound) == "function" then pcall(StopSound, handle, 0) end      -- that was only to learn the file is there
+    handle = nil
+  end
+  if not path then path, name = MEDIA .. "flight_song.ogg", "flight_song.ogg" end
+  if musicOn then
+    local ok = pcall(PlayMusic, path)
+    if not ok then return false end
+    fl.music = true
+  elseif not handle then
+    local ok, played, h = pcall(PlaySoundFile, path, "SFX")
+    if not (ok and played) then return false end
+    handle = h
+    fl.nextAt = Now() + FLIGHT_LEN
+  end
+  fl.handle, fl.on, fl.file = handle, true, name
+  A.stats.flights = (A.stats.flights or 0) + 1
+  return name
+end
+local function FlightStep()
+  local now = Now()
+  if now - fl.polled > 0.5 then fl.polled = now fl.taxi = Q("UnitOnTaxi", "player") and true or false end
+  if fl.testUntil then
+    if now >= fl.testUntil then FlightStop(1200) end
+  elseif fl.taxi and OwlHUDDB.flightMusic ~= false then
+    if not fl.on and not fl.failed then
+      if not fl.since then fl.since = now
+      elseif now - fl.since > 1.2 then if not FlightStart() then fl.failed = true end end
+    end
+  else
+    fl.since, fl.failed = nil, nil
+    if fl.on then FlightStop(1800) end
+  end
+  -- his own piece, played as a sound, has to be set going again at the end of each pass
+  if fl.on and fl.nextAt and now >= fl.nextAt then
+    local ok, played, h = pcall(PlaySoundFile, MEDIA .. "flight_song.ogg", "SFX")
+    fl.nextAt = now + FLIGHT_LEN
+    if ok and played then fl.handle = h end
+  end
+end
+O.commands.flightmusic = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if arg == "stop" then FlightStop(600) return end
+  if arg == "test" then
+    FlightStop(0)
+    local got = FlightStart()
+    if got then fl.testUntil = Now() + 20 O.Print("the flying song (" .. got .. ") for twenty seconds.  /owl flightmusic stop  ends it.")
+    else O.Print("could not start the flying song. Is the game's sound on?") end
+    return
+  end
+  OwlHUDDB.flightMusic = OwlHUDDB.flightMusic == false
+  if not OwlHUDDB.flightMusic then FlightStop(600) end
+  O.Print("a song on gryphon flights" .. (OwlHUDDB.flightMusic and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
+O.commands.flightsong = function() O.commands.flightmusic("test") end
+-- the last value names the piece of music that goes with it
+local function Territory(as)
+  local ok, kind, _, faction = pcall(function() return GetZonePVPInfo() end)
+  if not ok then kind, faction = nil, nil end
+  kind, faction = Plain(kind), Str(Plain(faction))
+  if as then kind, faction = as, nil end
+  if kind == "sanctuary" then return "Sanctuary", 0.45, 0.80, 1.00, "sanctuary" end
+  if kind == "friendly" then return (faction or "Friendly") .. " territory", 0.40, 0.95, 0.45, "friendly" end
+  if kind == "hostile" then return (faction or "Hostile") .. " territory", 1.00, 0.30, 0.25, "hostile" end
+  if kind == "contested" then return "Contested territory", 1.00, 0.72, 0.25, "contested" end
+  if kind == "combat" then return "Combat zone", 1.00, 0.30, 0.25, "hostile" end
+  if kind == "arena" then return "Free for all", 1.00, 0.30, 0.25, "hostile" end
+  return nil, nil, nil, nil, "plain"
+end
+local function Card(zone, sub, as, asNew)
+  if type(zone) ~= "string" or zone == "" then return end
+  if not A.card then local ok, err = pcall(BuildCard) if not ok then Owl.Oops("title card", err) return end end
+  local f = A.card
+  if type(OwlHUDDB.landsSeen) ~= "table" then OwlHUDDB.landsSeen = {} end
+  local fresh = asNew or (not as and not OwlHUDDB.landsSeen[zone])
+  if not as and not asNew then OwlHUDDB.landsSeen[zone] = true end
+  local tag, r, g, b, tune = Territory(as)
+  r, g, b = r or 1, g or 0.85, b or 0.5
+  f.col = { r, g, b }
+  f.fresh = fresh
+  f.name:SetText(zone)
+  f.sub:SetText(sub or "")
+  f.tag:SetText((tag or "") .. (fresh and ((tag and "   \194\183   " or "") .. "newly charted") or ""))
+  f.tag:SetTextColor(r, g, b)
+  f.sub:ClearAllPoints() f.tag:ClearAllPoints()
+  if sub and sub ~= "" then f.sub:SetPoint("TOP", f.name, "BOTTOM", 0, -8) f.tag:SetPoint("TOP", f.sub, "BOTTOM", 0, -6)
+  else f.tag:SetPoint("TOP", f.name, "BOTTOM", 0, -8) end
+  f.glow:SetVertexColor(r, g, b, 1)
+  for i, st in ipairs(f.stars) do
+    st.ang = (i / #f.stars) * math.pi * 2 + math.random() * 0.5
+    st.far = 70 + math.random() * 150
+    st.size = 8 + math.random() * 12
+    st:Hide()
+  end
+  A.cardT = 0
+  f:SetAlpha(0)
+  f:Show()
+  -- the game's own zone line would say the same thing on top of ours
+  if OwlHUDDB.zoneQuiet ~= false then
+    for _, n in ipairs({ "ZoneTextFrame", "SubZoneTextFrame" }) do
+      local z = _G[n]
+      if z and z.Hide then pcall(z.Hide, z) end
+    end
+  end
+  -- a short piece of music for the kind of land it is, and a run of notes over it for a land never seen before
+  if OwlHUDDB.cardMusic == false then Snd("title_card")
+  else
+    A.cardTune = tune
+    -- your own song for this land comes first (Media\MyMusic), then your own for this kind of land, then his
+    local mine = not as and not asNew and A.MySong(zone) or A.MySong(tune or "plain")
+    A.cardMine = mine
+    if not mine then
+      if not Snd("card_" .. tostring(tune or "plain")) then Snd("title_card") end
+      if fresh and C_Timer and C_Timer.After then C_Timer.After(0.55, function() if A.cardT and OwlHUDDB.cardMusic ~= false then Snd("card_new") end end) end
+    end
+  end
+  A.stats.cards = A.stats.cards + 1
+end
+-- the opening: a crest strikes, gold lines run out from it with a spark at each tip, the name settles in, then the rest
+local function Ease(x) x = math.max(0, math.min(1, x)) return 1 - (1 - x) * (1 - x) * (1 - x) end
+local function CardStep(e)
+  A.cardT = A.cardT + e
+  local p, f = A.cardT, A.card
+  if p >= CARD_LEN then A.cardT = nil f:Hide() return end
+  local out = p > CARD_LEN - 0.9 and (CARD_LEN - p) / 0.9 or 1
+  f:SetAlpha(out)
+  f.band:SetAlpha(Ease(p / 0.5))
+  -- crest: pops a touch too large, then sits
+  local c = Ease((p - 0.05) / 0.35)
+  local pop = 1 + math.max(0, 0.35 - math.abs(p - 0.35)) * 1.1
+  f.crest:SetSize(38 * c * pop + 0.01, 38 * c * pop + 0.01) f.crest:SetAlpha(c)
+  local gs = 120 + 26 * math.sin(p * 2.2)
+  f.glow:SetSize(gs, gs) f.glow:SetAlpha(c * (0.42 + 0.12 * math.sin(p * 3)))
+  -- lines run out, and draw back in at the end
+  local run = Ease((p - 0.3) / 0.9) * (p > CARD_LEN - 0.9 and out or 1)
+  local w = 250 * run
+  f.lineR:SetSize(w + 0.01, 30) f.lineR:SetTexCoord(0, run, 0, 1) f.lineR:SetAlpha(run > 0 and 1 or 0)
+  f.lineL:SetSize(w + 0.01, 30) f.lineL:SetTexCoord(run, 0, 0, 1) f.lineL:SetAlpha(run > 0 and 1 or 0)
+  local spark = (p > 0.3 and p < 1.5) and (1 - math.max(0, (p - 1.1) / 0.4)) or 0
+  for _, pair in ipairs({ { f.tipR, f.lineR, "RIGHT" }, { f.tipL, f.lineL, "LEFT" } }) do
+    local t = pair[1]
+    t:ClearAllPoints() t:SetPoint("CENTER", pair[2], pair[3], 0, 0)
+    t:SetSize(26, 26) t:SetAlpha(spark)
+    t:SetVertexColor(1, 0.95, 0.8, 1)
+  end
+  -- the name: a little large and faint, settling to its size
+  local n = Ease((p - 0.45) / 0.7)
+  f.name:SetAlpha(n)
+  if f.host.SetScale then f.host:SetScale(1.16 - 0.16 * n) end
+  local s2 = Ease((p - 0.95) / 0.5)
+  f.sub:SetAlpha(s2)
+  f.tag:SetAlpha(Ease((p - 1.2) / 0.5))
+  -- a land never seen before throws a few stars
+  for _, st in ipairs(f.stars) do
+    local q = f.fresh and (p - 0.5) / 1.4 or -1
+    if q > 0 and q < 1 then
+      local d = Ease(q) * st.far
+      st:ClearAllPoints() st:SetPoint("CENTER", f.crest, "CENTER", math.cos(st.ang) * d * 1.6, math.sin(st.ang) * d * 0.45 - 30 * q * q)
+      st:SetSize(st.size, st.size) st:SetAlpha(math.sin(q * math.pi)) st:Show()
+    else st:Hide() end
+  end
+end
+-- one name, not three: while his card is on, the game's zone line stays down, and the smaller place line stays down
+-- for as long as his card is up. Walking from one corner of a land to the next still names the corner.
+local function Quiet(name, always)
+  local z = _G[name]
+  if not z or not z.HookScript then return end
+  pcall(z.HookScript, z, "OnShow", function(self)
+    if Want("titleCards") and OwlHUDDB.zoneQuiet ~= false and (always or A.cardT) then pcall(self.Hide, self) end
+  end)
+end
+Quiet("ZoneTextFrame", true)
+Quiet("SubZoneTextFrame", false)
+O.commands.zonequiet = function()
+  OwlHUDDB.zoneQuiet = OwlHUDDB.zoneQuiet == false
+  O.Print("only the owl's zone name shows" .. (OwlHUDDB.zoneQuiet and ": |cff40ff40on|r" or ": |cffff4040off|r (the game's own lines show too)"))
+end
+local lastZone
+local function NewLand()
+  if not Want("titleCards") then return end
+  local zone = Str(Plain(Q("GetRealZoneText")))
+  if not zone or zone == lastZone then return end
+  lastZone = zone
+  local sub = Str(Plain(Q("GetSubZoneText")))
+  Card(zone, sub ~= zone and sub or nil)
+end
+O.On("ZONE_CHANGED_NEW_AREA", function() if C_Timer and C_Timer.After then C_Timer.After(0.2, function() O.Try("title card", NewLand) end) else O.Try("title card", NewLand) end end)
+O.On("PLAYER_ENTERING_WORLD", function() lastZone = Str(Plain(Q("GetRealZoneText"))) end)
+-- /owl titletest plays it for where you stand; add friendly, hostile, contested, sanctuary, plain or new to hear each one
+local KINDS = { friendly = true, hostile = true, contested = true, sanctuary = true, plain = true }
+local tour = 0
+O.commands.titletest = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  local zone, sub = Str(Plain(Q("GetRealZoneText"))) or "The Quiet Wood", Str(Plain(Q("GetSubZoneText")))
+  if arg == "new" then Card(zone, sub, nil, true)
+  elseif KINDS[arg] then Card(zone, sub, arg)
+  else Card(zone, sub, nil, nil) end
+end
+O.commands.titlenext = function()
+  local order = { "friendly", "contested", "hostile", "sanctuary", "plain", "new" }
+  tour = tour % #order + 1
+  O.Print("zone opening: " .. order[tour])
+  O.commands.titletest(order[tour])
+end
+O.commands.cardmusic = function()
+  OwlHUDDB.cardMusic = OwlHUDDB.cardMusic == false
+  O.Print("music with a zone's name" .. (OwlHUDDB.cardMusic and ": |cff40ff40on|r" or ": |cffff4040off|r (the old single chime plays)"))
+end
+
+-- ---------- one clock for all of it ----------
+local ticker = CreateFrame("Frame")
+local slow, lastLen, lastBlip, ended = 1, 0, 0, true
+ticker:SetScript("OnUpdate", function(_, e)
+  A.t = A.t + e
+  -- the letters, as they come
+  if pal and pal:IsShown() and pal.bubble and pal.bubble:IsShown() then
+    local n = #(A.plain or "")
+    if n > lastLen and n > 0 then
+      ended = false
+      A.stillT = 0
+    elseif n > 0 and not ended then
+      A.stillT = (A.stillT or 0) + e
+      if A.stillT > 0.5 then ended = true Snd("talk_end") end
+    end
+    lastLen = n
+  else lastLen, ended = 0, true end
+  -- the thing held up
+  if A.getT then
+    A.getT = A.getT + e
+    local f, p = A.get, A.getT
+    local total = 3.4
+    if p >= total then A.getT = nil f:Hide()
+    else
+      local rise = p < 0.35 and (1 - (1 - p / 0.35) ^ 3) * 1.08 or (p < 0.5 and 1.08 - (p - 0.35) / 0.15 * 0.08 or 1)
+      local a = p < 0.2 and p / 0.2 or (p > total - 0.6 and (total - p) / 0.6 or 1)
+      local box = _G.OwlHUDBox
+      local host = (box and box.IsShown and box:IsShown()) and box or perchFrame
+      f:ClearAllPoints()
+      f:SetPoint("BOTTOM", host, "TOP", 0, -22 + 18 * rise)
+      f:SetAlpha(a)
+      f.icon:SetSize(34, 34) f.rim:SetSize(38, 38)
+      local rs = 120 * (0.85 + 0.15 * math.sin(p * 3))
+      f.rays:SetSize(rs, rs) f.rays2:SetSize(rs * 0.7, rs * 0.7)
+      if f.rays.SetRotation then f.rays:SetRotation(p * 0.7) f.rays2:SetRotation(-p * 1.1) end
+    end
+  end
+  -- the title card
+  local okF, errF = pcall(FlightStep) if not okF then Owl.Oops("flying song", errF) end
+  if A.cardT then local okC, errC = pcall(CardStep, e) if not okC then A.cardT = nil if A.card then A.card:Hide() end Owl.Oops("title card", errC) end end
+  local ok, err = pcall(Rain, e) if not ok then Owl.Oops("weather in the box", err) end
+  ok, err = pcall(Dim, e) if not ok then Owl.Oops("dim behind the roost", err) end
+  slow = slow + e
+  if slow >= 1 then slow = 0 ok, err = pcall(Status) if not ok then Owl.Oops("status feathers", err) end end
+end)
+
+-- ---------- switches, and their place in the menu ----------
+local function Toggle(key, label)
+  return function()
+    OwlHUDDB[key] = OwlHUDDB[key] == false
+    O.Print(label .. (OwlHUDDB[key] and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  end
+end
+O.commands.talksound = Toggle("talkSound", "the low notes as he starts and ends a line")
+O.commands.talkcolour = Toggle("talkColour", "key words in colour")
+O.commands.itemgettoggle = Toggle("itemGet", "rare finds held up")
+O.commands.boxweather = Toggle("boxWeather", "weather inside the roost box")
+O.commands.status = Toggle("statusRow", "bag room, the hour, coin and rested under him")
+O.commands.pausedim = Toggle("pauseDim", "the world dimmed behind the Roost")
+O.commands.titles = Toggle("titleCards", "the name of a new land across the sky")
+O.commands.boxauto = function()
+  if OwlHUDDB.boxBack == "auto" then OwlHUDDB.boxBack = "fullmoon" else OwlHUDDB.boxBack = "auto" OwlHUDDB.box = true end
+  O.Print("roost box backdrop follows the hour" .. (OwlHUDDB.boxBack == "auto" and ": |cff40ff40on|r (dawn, day, dusk, night)" or ": |cffff4040off|r"))
+end
+Owl.moreSets = Owl.moreSets or {}
+Owl.moreSets[#Owl.moreSets + 1] = { "Old adventure", {
+  { "Speech box", "bubble", function() return OwlHUDDB.bubble == "ocarina" and "old adventure" or OwlHUDDB.bubble or "parchment" end },
+  { "Low notes when he speaks", "talksound", function() return OwlHUDDB.talkSound ~= false end },
+  { "Key words in colour", "talkcolour", function() return OwlHUDDB.talkColour ~= false end },
+  { "Rare finds held up in light", "itemgettoggle", function() return OwlHUDDB.itemGet ~= false end },
+  { "Box backdrop follows the hour", "boxauto", function() return OwlHUDDB.boxBack == "auto" end },
+  { "Weather inside the box", "boxweather", function() return OwlHUDDB.boxWeather ~= false end },
+  { "Bag room, clock and coin", "status", function() return OwlHUDDB.statusRow ~= false end },
+  { "Dim the world behind the Roost", "pausedim", function() return OwlHUDDB.pauseDim ~= false end },
+  { "Zone names across the sky", "titles", function() return OwlHUDDB.titleCards ~= false end },
+  { "Hide the game's own zone names", "zonequiet", function() return OwlHUDDB.zoneQuiet ~= false end },
+  { "Show a find held up", "itemget", function() return "play" end },
+  { "Show a zone name", "titletest", function() return "play" end },
+  { "Music with a zone's name", "cardmusic", function() return OwlHUDDB.cardMusic ~= false end },
+  { "Hear the next kind of land", "titlenext", function() return "play" end },
+  { "Your own song for this land", "mymusic", function() return "how" end },
+  { "A song on gryphon flights", "flightmusic", function() return OwlHUDDB.flightMusic ~= false end },
+  { "Hear the flying song", "flightsong", function() return "play" end },
+} }
+Owl.probe = Owl.probe or {}
+Owl.probe.adv = function()
+  return "blips=" .. A.stats.blips .. " coloured=" .. A.stats.coloured .. " gets=" .. A.stats.gets .. " cards=" .. A.stats.cards .. " sky=" .. tostring(Owl.sky) .. " rain=" .. tostring(A.rain ~= nil)
+    .. " status=" .. tostring(A.status and A.status:IsShown() or false) .. " bags=" .. tostring(A.free) .. "/" .. tostring(A.slots) .. " rested=" .. tostring(A.rested) .. " dim=" .. string.format("%.2f", A.dimA or 0)
+end
+end
+
+-- =====================================================================================
+-- A small way in to the market: a tile in the top left corner of the roost box. Click it and the Market opens.
+-- =====================================================================================
+do
+local perchFrame = _G.OwlHUDPerch
+local btn
+local function Build()
+  btn = CreateFrame("Button", "OwlHUDMarketButton", UIParent)
+  if btn.SetFrameStrata then btn:SetFrameStrata("MEDIUM") end
+  if btn.SetFrameLevel then pcall(btn.SetFrameLevel, btn, 40) end
+  btn.icon = btn:CreateTexture(nil, "ARTWORK") btn.icon:SetAllPoints() btn.icon:SetTexture(MEDIA .. "market_icon.tga")
+  btn.glow = btn:CreateTexture(nil, "OVERLAY") btn.glow:SetAllPoints() btn.glow:SetTexture(MEDIA .. "market_icon_glow.tga")
+  if btn.glow.SetBlendMode then pcall(btn.glow.SetBlendMode, btn.glow, "ADD") end
+  if btn.RegisterForClicks then pcall(btn.RegisterForClicks, btn, "LeftButtonUp", "RightButtonUp") end
+  -- a close look: hold the mouse on the tile and the whole emblem opens above the box
+  local big = CreateFrame("Frame", "OwlHUDMarketBig", UIParent)
+  if big.SetFrameStrata then big:SetFrameStrata("TOOLTIP") end
+  if big.SetClampedToScreen then big:SetClampedToScreen(true) end
+  big.icon = big:CreateTexture(nil, "ARTWORK") big.icon:SetAllPoints()
+  big.glow = big:CreateTexture(nil, "OVERLAY") big.glow:SetAllPoints() big.glow:SetTexture(MEDIA .. "market_icon_glow.tga")
+  if big.glow.SetBlendMode then pcall(big.glow.SetBlendMode, big.glow, "ADD") end
+  big:Hide()
+  btn.big = big
+  btn:SetScript("OnEnter", function(self)
+    if OwlHUDDB.coinZoom == true and not self.dragging then self.hoverT = 0 big:Show() end
+    if GameTooltip and GameTooltip.SetOwner then
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+      GameTooltip:SetText("Owl Market")
+      GameTooltip:AddLine("Left-click: what every good on the auction house is fetching.", 0.8, 0.8, 0.8)
+      GameTooltip:AddLine("Right-click: flip the coin.", 0.8, 0.8, 0.8)
+      GameTooltip:AddLine("Drag: put the coin anywhere on the screen.", 0.8, 0.8, 0.8)
+      if Owl.fortune and Owl.fortune.CoinName then GameTooltip:AddLine("He holds the " .. Owl.fortune.CoinName() .. ".", 1, 0.85, 0.4) end
+      GameTooltip:Show()
+    end
+  end)
+  btn:SetScript("OnLeave", function(self) self.hoverT = nil big:Hide() if GameTooltip then GameTooltip:Hide() end end)
+  if btn.SetMovable then pcall(btn.SetMovable, btn, true) end
+  if btn.SetClampedToScreen then pcall(btn.SetClampedToScreen, btn, true) end
+  if btn.RegisterForDrag then pcall(btn.RegisterForDrag, btn, "LeftButton") end
+  btn:SetScript("OnDragStart", function(self)
+    self.dragging = true self.hoverT = nil big:Hide()
+    if GameTooltip then GameTooltip:Hide() end
+    if self.StartMoving then pcall(self.StartMoving, self) end
+  end)
+  btn:SetScript("OnDragStop", function(self)
+    if self.StopMovingOrSizing then pcall(self.StopMovingOrSizing, self) end
+    self.dragging = nil
+    local ok, x, y = pcall(self.GetCenter, self)
+    x, y = ok and Num(x), ok and Num(y)
+    local es = Num(self.GetEffectiveScale and self:GetEffectiveScale()) or 1
+    local us = Num(UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+    if x and y and us > 0 then OwlHUDDB.coinPos = { x * es / us, y * es / us } end
+    if btn.Place then btn.Place() end
+  end)
+  -- where the coin sits: wherever it was dropped, or its old corner of the roost box
+  btn.Place = function()
+    if btn.dragging then return end
+    local pos = OwlHUDDB.coinPos
+    btn:ClearAllPoints()
+    if type(pos) == "table" and Num(pos[1]) and Num(pos[2]) then
+      local sc = Num(btn.GetScale and btn:GetScale()) or 1
+      if sc <= 0 then sc = 1 end
+      btn:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1] / sc, pos[2] / sc)
+      return
+    end
+    local box = _G.OwlHUDBox
+    if box and box.IsShown and box:IsShown() then btn:SetPoint("TOPLEFT", box, "TOPLEFT", 7, -7)
+    else btn:SetPoint("BOTTOMRIGHT", perchFrame, "TOPLEFT", 4, -4) end
+  end
+  btn:SetScript("OnClick", function(_, button)
+    if button == "RightButton" then if O.commands.flip then O.Try("coin flip", O.commands.flip, "") end
+    elseif O.commands.roost then O.Try("market button", O.commands.roost, "market") end
+  end)
+  -- the coin's eyes breathe, and flare when a price you asked about comes in
+  btn:SetScript("OnUpdate", function(self, e)
+    local now, fo = Now(), Owl.fortune
+    local r, g, b = 1, 0.16, 0.14
+    if fo and fo.CoinColour then r, g, b = fo.CoinColour() end
+    local flare = fo and now < (fo.flareUntil or 0)
+    local a = OwlHUDDB.tileGlow == false and 0 or (flare and (0.6 + 0.4 * math.abs(math.sin(now * 7))) or (0.3 + 0.3 * (0.5 + 0.5 * math.sin(now * 1.6))))
+    self.glow:SetVertexColor(r, g, b, 1) self.glow:SetAlpha(a)
+    if self.SetScale and not self.dragging then
+      local sc = flare and (1 + 0.18 * math.abs(math.sin(now * 7))) or 1
+      if self.lastSc ~= sc then self.lastSc = sc self:SetScale(sc) if OwlHUDDB.coinPos then self.Place() end end
+    end
+    if self.hoverT then
+      self.hoverT = self.hoverT + e
+      local p = math.min(1, self.hoverT / 0.14)
+      local size = 40 + 80 * (1 - (1 - p) * (1 - p))
+      big:ClearAllPoints()
+      local box = _G.OwlHUDBox
+      if box and box.IsShown and box:IsShown() then big:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 0, 4) else big:SetPoint("BOTTOMLEFT", self, "TOPRIGHT", 2, 2) end
+      big:SetSize(size, size)
+      big.icon:SetTexture(MEDIA .. ((fo and fo.TileTexture and fo.TileTexture()) or "market_icon.tga"))
+      big.glow:SetVertexColor(r, g, b, 1) big.glow:SetAlpha(math.min(1, a + 0.2))
+    end
+  end)
+  btn:Hide()
+end
+local slow = 1
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  slow = slow + e
+  if slow < 0.3 then return end
+  slow = 0
+  local up = perchFrame and (perchFrame:IsShown() or (pal and pal:IsShown())) and OwlHUDDB.tips and OwlHUDDB.perch
+  local on = OwlHUDDB.marketButton ~= false and OwlHUDDB.fancy and up and type(_G.Auctionator) == "table"
+  if not on then if btn then btn:Hide() if btn.big then btn.big:Hide() end btn.hoverT = nil end return end
+  if not btn then local ok, err = pcall(Build) if not ok then Owl.Oops("market button", err) return end end
+  local box = _G.OwlHUDBox
+  local grow = ({ 1, 1.35, 1.7 })[Num(OwlHUDDB.marketTile) or 1] or 1
+  local size = math.max(20, math.min(30, (Num(perchFrame:GetWidth()) or 86) * 0.27)) * grow
+  local want = (Owl.fortune and Owl.fortune.TileTexture and Owl.fortune.TileTexture()) or "market_icon.tga"
+  if btn.shown ~= want then btn.shown = want btn.icon:SetTexture(MEDIA .. want) end
+  if not btn.dragging then btn.Place() btn:SetSize(size, size) end
+  btn:Show()
+end)
+O.commands.marketbutton = function()
+  OwlHUDDB.marketButton = OwlHUDDB.marketButton == false
+  O.Print("the market tile on the roost box" .. (OwlHUDDB.marketButton and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
+O.commands.coinzoom = function()
+  OwlHUDDB.coinZoom = not (OwlHUDDB.coinZoom == true)
+  O.Print("the coin opening up large when you point at it" .. (OwlHUDDB.coinZoom and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
+O.commands.coinhome = function()
+  OwlHUDDB.coinPos = nil
+  if btn and btn.Place then btn.Place() end
+  O.Print("the coin is back in its corner of the roost box. Drag it to move it again.")
+end
+O.commands.marketsplash = function()
+  OwlHUDDB.marketSplash = OwlHUDDB.marketSplash == false
+  O.Print("the market's opening card" .. (OwlHUDDB.marketSplash and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
+if Owl.moreSets and Owl.moreSets[1] and Owl.moreSets[1][2] then
+  local rows = Owl.moreSets[1][2]
+  rows[#rows + 1] = { "Market tile on the box", "marketbutton", function() return OwlHUDDB.marketButton ~= false end }
+  rows[#rows + 1] = { "Market opening card and tune", "marketsplash", function() return OwlHUDDB.marketSplash ~= false end }
+  rows[#rows + 1] = { "Coin opens up large when pointed at", "coinzoom", function() return OwlHUDDB.coinZoom == true end }
+  rows[#rows + 1] = { "Put the coin back on the box", "coinhome", function() return "play" end }
+end
+end
+
+-- =====================================================================================
+-- /owl herbs: one switch for herbs on the minimap. It hides or shows the herb spots GatherMate2 remembers, and
+-- turns the game's own Find Herbs tracking off or on if you have it.
+-- =====================================================================================
+do
+local HERB = "Herb Gathering"
+local function GM()
+  local stub = _G.LibStub
+  if not stub then return nil end
+  local ok, ace = pcall(stub, "AceAddon-3.0", true)
+  if not ok or type(ace) ~= "table" or not ace.GetAddon then return nil end
+  local ok2, gm = pcall(ace.GetAddon, ace, "GatherMate2", true)
+  if not ok2 or type(gm) ~= "table" then return nil end
+  local prof = type(gm.db) == "table" and gm.db.profile
+  if type(prof) ~= "table" or type(prof.show) ~= "table" then return nil end
+  return gm, prof
+end
+-- the game's tracking list: the index of Find Herbs and whether it is on
+local function Track()
+  local M = _G.C_Minimap
+  if type(M) ~= "table" or not M.GetNumTrackingTypes or not M.GetTrackingInfo then return nil end
+  local okN, n = pcall(M.GetNumTrackingTypes)
+  n = okN and Num(n) or 0
+  for i = 1, n do
+    local ok, name, _, active = pcall(M.GetTrackingInfo, i)
+    if ok and type(name) == "table" then name, active = name.name, name.active end
+    if ok and type(name) == "string" and name:lower():find("herb", 1, true) then return i, active and true or false end
+  end
+  return nil
+end
+local function SetTrack(i, on)
+  local M = _G.C_Minimap
+  if not i or type(M) ~= "table" or not M.SetTracking then return end
+  if _G.InCombatLockdown and InCombatLockdown() then return end
+  pcall(M.SetTracking, i, on)
+end
+O.commands.herbs = function()
+  local gm, prof = GM()
+  local i, active = Track()
+  if not gm and not i then
+    O.Print("I cannot find GatherMate2 or Find Herbs to switch, so there is nothing for me to turn off.")
+    return
+  end
+  local showing
+  if gm then showing = prof.show[HERB] ~= "never" else showing = active end
+  local on = not showing
+  if gm then
+    if on then
+      local back = OwlHUDDB.herbShow
+      if back ~= "always" and back ~= "with_profession" and back ~= "active" then back = "always" end
+      prof.show[HERB] = back
+    else
+      if prof.show[HERB] ~= "never" then OwlHUDDB.herbShow = prof.show[HERB] end
+      prof.show[HERB] = "never"
+    end
+    if gm.SendMessage then pcall(gm.SendMessage, gm, "GatherMate2ConfigChanged") end
+  end
+  if i then SetTrack(i, on) end
+  OwlHUDDB.herbsOff = not on
+  O.Print("herbs on your minimap" .. (on and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
+O.commands.herb = O.commands.herbs
+if Owl.moreSets and Owl.moreSets[1] and Owl.moreSets[1][2] then
+  local rows = Owl.moreSets[1][2]
+  rows[#rows + 1] = { "Herbs on the minimap", "herbs", function() local _, prof = GM() if prof then return prof.show[HERB] ~= "never" end return not OwlHUDDB.herbsOff end }
+end
+end
+
+-- =====================================================================================
+-- Fortune: a coin collection and a coin to flip, the market's mood in his eyes, a morning report, price alerts,
+-- what your bags would fetch, shooting stars, his constellation, tonight's real moon, and a friend's ledger.
+-- =====================================================================================
+do
+local F = { stats = { scans = 0, flips = 0, stars = 0, alerts = 0, reports = 0, earned = 0 }, rivals = {}, scanAt = -1000, alertAt = 0, coinAt = 0, flareUntil = 0 }
+Owl.fortune = F
+local perchFrame = _G.OwlHUDPerch
+local function DB()
+  if type(OwlHUDDB.fortune) ~= "table" then OwlHUDDB.fortune = {} end
+  local d = OwlHUDDB.fortune
+  if type(d.coins) ~= "table" then d.coins = {} end
+  d.coins.owl = true
+  if type(d.alerts) ~= "table" then d.alerts = {} end
+  return d
+end
+local function Want(key) return OwlHUDDB[key] ~= false end
+local function Gold(c)
+  c = math.floor(math.abs(Num(c) or 0))
+  local g, s, k = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+  if g >= 100 then return g .. "g" end
+  if g > 0 then return g .. "g " .. s .. "s" end
+  if s > 0 then return s .. "s " .. k .. "c" end
+  return k .. "c"
+end
+local function Purse() return Num(Owl.Money and Owl.Money()) or Num(Plain(Q("GetMoney"))) or 0 end
+
+-- ---------- what the auction house thinks: read from Auctionator's own notes ----------
+local function AHdb() local A = _G.Auctionator return type(A) == "table" and type(A.Database) == "table" and type(A.Database.db) == "table" and A.Database.db or nil end
+local function Today()
+  local A = _G.Auctionator
+  local zero = type(A) == "table" and A.Constants and Num(A.Constants.SCAN_DAY_0)
+  return zero and math.floor((time() - zero) / 86400) or nil
+end
+local function Latest(data)
+  if type(data) ~= "table" or type(data.h) ~= "table" then return nil end
+  local d1, d2
+  for day in pairs(data.h) do
+    local d = tonumber(day)
+    if d then if not d1 or d > d1 then d2, d1 = d1, d elseif not d2 or d > d2 then d2 = d end end
+  end
+  if not d1 then return nil end
+  local k1 = tostring(d1)
+  local last = Num(data.l and data.l[k1]) or Num(data.h[k1])
+  local prev
+  if d2 then local k2 = tostring(d2) prev = Num(data.l and data.l[k2]) or Num(data.h[k2]) end
+  return last, prev, d1
+end
+local function PriceOf(key)
+  local db = AHdb()
+  if not db or key == nil then return nil end
+  local ok, last, prev, day = pcall(Latest, db[tostring(key)])
+  if ok and last and last > 0 then return last, prev, day end
+  return nil
+end
+F.PriceOf = PriceOf
+-- the whole record, a slice a frame: how many goods rose and fell, and which crafts' goods moved most
+local function ScanStep(budget)
+  local db = AHdb()
+  if not db then F.scan = nil return end
+  local s = F.scan
+  local today = Today()
+  for _ = 1, budget do
+    local ok, key, data = pcall(next, db, s.cursor)
+    if not ok then F.scan = nil F.scanAt = Now() - 540 return end        -- the record changed under us: try again in a minute
+    if key == nil then
+      local out = { up = s.up, down = s.down, n = s.n, avg = s.n > 0 and s.sum / s.n or 0, newest = s.newest, age = (today and s.newest) and (today - s.newest) or nil, sectors = {} }
+      for name, v in pairs(s.sectors) do if v.n >= 4 then out.sectors[#out.sectors + 1] = { name = name, pct = v.sum / v.n, n = v.n } end end
+      table.sort(out.sectors, function(a, b) return a.pct > b.pct end)
+      F.market, F.scan, F.scanAt = out, nil, Now()
+      F.stats.scans = F.stats.scans + 1
+      return
+    end
+    s.cursor = key
+    local okL, last, prev, day = pcall(Latest, data)
+    if okL and last and last > 0 and day then
+      if not s.newest or day > s.newest then s.newest = day end
+      if prev and prev > 0 and (not today or today - day <= 2) then
+        local pct = (last - prev) / prev * 100
+        if pct > -90 and pct < 300 then
+          s.n, s.sum = s.n + 1, s.sum + pct
+          if pct > 1 then s.up = s.up + 1 elseif pct < -1 then s.down = s.down + 1 end
+          local id = tonumber(key)
+          local inst = id and ((C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant)
+          if inst then
+            local okI, _, _, sub, _, _, cls = pcall(inst, id)
+            if okI and Num(cls) == 7 and Str(sub) then
+              local v = s.sectors[sub] or { sum = 0, n = 0 }
+              v.sum, v.n = v.sum + pct, v.n + 1
+              s.sectors[sub] = v
+            end
+          end
+        end
+      end
+    end
+  end
+end
+-- calm, a good day for what you watch, or a bad day for everyone
+local function Mood()
+  local m = F.market
+  if not m or m.n < 10 or (m.age and m.age > 3) then return nil end
+  local sum, n = 0, 0
+  if type(OwlHUDDB.marketWatch) == "table" then
+    for key in pairs(OwlHUDDB.marketWatch) do
+      local last, prev = PriceOf(key)
+      if last and prev and prev > 0 then sum, n = sum + (last - prev) / prev * 100, n + 1 end
+    end
+  end
+  if n > 0 and sum / n >= 5 then return "gold" end
+  if m.n >= 30 and m.down > m.up * 1.6 and m.avg <= -4 then return "crash" end
+  if m.n >= 30 and m.up > m.down * 1.6 and m.avg >= 4 then return "gold" end
+  return "calm"
+end
+F.Mood = Mood
+
+-- ---------- what your bags would fetch ----------
+local function BagWorth()
+  if F.worthAt and Now() - F.worthAt < 20 then return F.worth, F.worthKinds end
+  local total, kinds = 0, 0
+  local C = _G.C_Container
+  for bag = 0, 4 do
+    local okS, slots = pcall(function() return (C and C.GetContainerNumSlots and C.GetContainerNumSlots(bag)) or (GetContainerNumSlots and GetContainerNumSlots(bag)) end)
+    slots = okS and Num(Plain(slots)) or 0
+    for slot = 1, slots do
+      local id, count, bound
+      if C and C.GetContainerItemInfo then
+        local ok, info = pcall(C.GetContainerItemInfo, bag, slot)
+        if ok and type(info) == "table" then id, count, bound = Num(Plain(info.itemID)), Num(Plain(info.stackCount)), info.isBound end
+      elseif GetContainerItemInfo then
+        local ok, _, n, _, _, _, _, _, _, _, itemID, isBound = pcall(GetContainerItemInfo, bag, slot)
+        if ok then id, count, bound = Num(Plain(itemID)), Num(Plain(n)), isBound end
+      end
+      if id and not bound then
+        local price = PriceOf(id)
+        if price then total, kinds = total + price * (count or 1), kinds + 1 end
+      end
+    end
+  end
+  F.worth, F.worthKinds, F.worthAt = total, kinds, Now()
+  return total, kinds
+end
+F.BagWorth = function() if not AHdb() then return nil end local ok, a, b = pcall(BagWorth) if ok then return a, b end end
+O.commands.bagworth = function()
+  local w, kinds = F.BagWorth()
+  if not w then O.Print("no auction notes to price your bags with. Auctionator keeps them.") return end
+  O.Print("your bags would fetch about |cffffd870" .. Gold(w) .. "|r at auction (" .. kinds .. " kinds of thing priced; bound things left out).")
+end
+
+-- ---------- tonight's real moon ----------
+local PHASES = { "New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent" }
+F.MoonPhase = function()
+  local age = ((time() - 947182440) / 86400) % 29.530588
+  local i = math.floor(age / 29.530588 * 8 + 0.5) % 8
+  return i, PHASES[i + 1]
+end
+
+-- ---------- the coin collection ----------
+local COINS = {
+  { id = "owl",    name = "Owl's Mark",       how = "yours from the start",              col = { 1.00, 0.16, 0.14 } },
+  { id = "moon",   name = "Moonsilver",       how = "reach level 20",                    col = { 0.35, 0.62, 1.00 } },
+  { id = "delver", name = "Delver's Token",   how = "set foot in a dungeon",             col = { 0.30, 1.00, 0.55 } },
+  { id = "crown",  name = "Merchant's Crown", how = "carry 100 gold",                    col = { 1.00, 0.80, 0.30 } },
+  { id = "blood",  name = "Blood Tithe",      how = "100 honourable kills",              col = { 1.00, 0.12, 0.12 } },
+  { id = "wish",   name = "Wishing Coin",     how = "see 5 shooting stars with him",     col = { 0.82, 0.74, 1.00 } },
+  { id = "trick",  name = "Trickster's Coin", how = "flip the coin 25 times",            col = { 0.30, 0.95, 0.90 } },
+  { id = "elder",  name = "Elder's Coin",     how = "reach the level cap",               col = { 0.72, 0.42, 1.00 } },
+}
+local COIN = {}
+for _, c in ipairs(COINS) do COIN[c.id] = c end
+local function Held() local d = DB() return (COIN[d.coin] and d.coins[d.coin]) and d.coin or "owl" end
+F.Held = Held
+F.TileTexture = function() local id = Held() return id == "owl" and "market_icon.tga" or ("market_icon_" .. id .. ".tga") end
+F.CoinColour = function() local c = COIN[Held()].col return c[1], c[2], c[3] end
+F.CoinName = function() return COIN[Held()].name end
+local function MaxLevel() return Num(Plain(Q("GetMaxPlayerLevel"))) or 60 end
+local function Earn(id, quiet)
+  local d, c = DB(), COIN[id]
+  if not c or d.coins[id] then return false end
+  d.coins[id] = true
+  F.stats.earned = F.stats.earned + 1
+  if quiet then return true end
+  if Owl.ItemGet then O.Try("coin earned", Owl.ItemGet, c.name, MEDIA .. "coin_" .. id .. ".tga", { c.col[1], c.col[2], c.col[3] }) end
+  Say("coin" .. id, "A new coin for the collection: the " .. c.name .. ". Type /owl coins and I will hold it for you.", 0)
+  return true
+end
+local function CheckCoins()
+  local d = DB()
+  local level = Num(Level()) or 1
+  if level >= 20 then Earn("moon") end
+  if level >= MaxLevel() then Earn("elder") end
+  if Purse() >= 1000000 then Earn("crown") end
+  if (Num(d.wishes) or 0) >= 5 then Earn("wish") end
+  if (Num(d.flips) or 0) >= 25 then Earn("trick") end
+  local hk = Num(Plain(Q("GetPVPLifetimeStats")))
+  if (hk or 0) >= 100 or (Num(d.pvp) or 0) >= 100 then Earn("blood") end
+  local okI, inside, kind = pcall(function() return IsInInstance() end)
+  if okI and Plain(inside) and Plain(kind) == "party" then Earn("delver") end
+end
+local pvpBefore = Owl.onPvpKill
+Owl.onPvpKill = function(...)
+  local d = DB() d.pvp = (Num(d.pvp) or 0) + 1
+  if pvpBefore then return pvpBefore(...) end
+end
+O.commands.coins = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  local d = DB()
+  if arg ~= "" then
+    for _, c in ipairs(COINS) do
+      if c.id == arg or c.name:lower():find(arg, 1, true) then
+        if d.coins[c.id] then d.coin = c.id O.Print("he holds the |cffffd870" .. c.name .. "|r now.")
+        else O.Print("the " .. c.name .. " is not yours yet: " .. c.how .. ".") end
+        return
+      end
+    end
+  end
+  if Owl.Choose then
+    local items = {}
+    for _, c in ipairs(COINS) do items[#items + 1] = { name = c.id, kind = "coin", label = c.name, locked = not d.coins[c.id] } end
+    Owl.Choose("Coin collection: which one he holds", items, Held, function(id)
+      local c = COIN[id]
+      if DB().coins[id] then DB().coin = id O.Print("he holds the |cffffd870" .. c.name .. "|r now.")
+      else O.Print("the " .. c.name .. " is not yours yet: " .. c.how .. ".") end
+    end)
+  end
+  local have = 0
+  for _, c in ipairs(COINS) do if d.coins[c.id] then have = have + 1 end end
+  O.Print(have .. " of " .. #COINS .. " coins. Still to earn:")
+  for _, c in ipairs(COINS) do if not d.coins[c.id] then O.Print("  " .. c.name .. ": " .. c.how) end end
+end
+O.commands.coin = O.commands.coins
+
+-- ---------- flip it ----------
+local function BuildFlip()
+  local f = CreateFrame("Frame", "OwlHUDCoinFlip", UIParent)
+  if f.SetFrameStrata then f:SetFrameStrata("HIGH") end
+  f:SetSize(56, 56)
+  f.glow = f:CreateTexture(nil, "BACKGROUND") f.glow:SetTexture(MEDIA .. "con_star.tga")
+  if f.glow.SetBlendMode then pcall(f.glow.SetBlendMode, f.glow, "ADD") end
+  f.coin = f:CreateTexture(nil, "ARTWORK")
+  f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  f.text:SetPoint("TOP", f, "BOTTOM", 0, -2)
+  if f.text.SetShadowColor then f.text:SetShadowColor(0, 0, 0, 1) f.text:SetShadowOffset(1, -1) end
+  f:Hide()
+  f:SetScript("OnUpdate", function(self, e)
+    local fl = F.flip
+    if not fl then self:Hide() return end
+    fl.t = fl.t + e
+    local size = 52
+    if fl.t < 1.5 then
+      local p = fl.t / 1.5
+      local spin = math.cos(p * math.pi * fl.turns)
+      local owlSide = spin >= 0
+      self.coin:SetTexture(MEDIA .. (owlSide and ("coin_" .. fl.coin .. ".tga") or "coin_back.tga"))
+      self.coin:ClearAllPoints() self.coin:SetPoint("CENTER", self, "CENTER", 0, math.sin(p * math.pi) * 70)
+      self.coin:SetSize(math.max(3, math.abs(spin) * size), size)
+      self.glow:SetAlpha(0) self.text:SetText("")
+    else
+      local q = fl.t - 1.5
+      if not fl.landed then
+        fl.landed = true
+        local c = COIN[fl.coin]
+        O.Print("the coin lands |cffffd870" .. (fl.heads and "owl side" or "star side") .. "|r up.")
+        if fl.tell then
+          local channel = (Q("IsInRaid") and "RAID") or ((Num(Plain(Q("GetNumGroupMembers"))) or 0) > 0 and "PARTY") or nil
+          if channel and SendChatMessage then pcall(SendChatMessage, Name() .. " flips a coin for us: " .. (fl.heads and "OWL" or "STAR") .. " side up.", channel) end
+        end
+        if Owl.React then pcall(Owl.React, fl.heads and "sparkle" or "note", true) end
+        self.text:SetTextColor(c.col[1], c.col[2], c.col[3])
+      end
+      self.coin:SetTexture(MEDIA .. (fl.heads and ("coin_" .. fl.coin .. ".tga") or "coin_back.tga"))
+      local pop = 1 + math.max(0, 0.25 - q) * 1.2
+      self.coin:ClearAllPoints() self.coin:SetPoint("CENTER", self, "CENTER", 0, 0)
+      self.coin:SetSize(size * pop, size * pop)
+      self.glow:ClearAllPoints() self.glow:SetPoint("CENTER", self, "CENTER", 0, 0) self.glow:SetSize(size * 2.4, size * 2.4)
+      local c = COIN[fl.coin].col
+      self.glow:SetVertexColor(c[1], c[2], c[3], 1)
+      local a = q < 1.6 and 1 or math.max(0, 1 - (q - 1.6) / 0.5)
+      self.glow:SetAlpha(0.5 * a * math.max(0, 1 - q * 0.8)) self.coin:SetAlpha(a) self.text:SetAlpha(a)
+      self.text:SetText(fl.heads and "Owl" or "Star")
+      if q > 2.1 then F.flip = nil self:Hide() self.coin:SetAlpha(1) end
+    end
+  end)
+  F.flipFrame = f
+end
+O.commands.flip = function(arg)
+  if F.flip then return end
+  if not F.flipFrame then local ok, err = pcall(BuildFlip) if not ok then Owl.Oops("coin flip", err) return end end
+  local d = DB()
+  local heads = math.random(1, 2) == 1
+  -- an even count of half turns comes down owl side, an odd count star side
+  F.flip = { t = 0, heads = heads, coin = Held(), turns = heads and 10 or 9, tell = type(arg) == "string" and arg:lower():find("say") ~= nil }
+  d.flips = (Num(d.flips) or 0) + 1
+  F.stats.flips = F.stats.flips + 1
+  local f = F.flipFrame
+  f:ClearAllPoints()
+  local box = _G.OwlHUDBox
+  if box and box.IsShown and box:IsShown() then f:SetPoint("BOTTOM", box, "TOP", 0, 6)
+  elseif perchFrame and perchFrame:IsShown() then f:SetPoint("BOTTOM", perchFrame, "TOP", 0, 10)
+  else f:SetPoint("CENTER", UIParent, "CENTER", 0, 120) end
+  f.coin:SetAlpha(1) f.text:SetText("")
+  f:Show()
+end
+
+-- ---------- price alerts ----------
+local function ParseCoin(text)
+  text = tostring(text or ""):lower()
+  local g, s, c = tonumber(text:match("([%d%.]+)%s*g")), tonumber(text:match("(%d+)%s*s")), tonumber(text:match("(%d+)%s*c"))
+  if g or s or c then return math.floor((g or 0) * 10000 + (s or 0) * 100 + (c or 0) + 0.5) end
+  local n = tonumber(text:match("([%d%.]+)%s*$"))
+  return n and math.floor(n * 10000 + 0.5) or nil
+end
+O.commands.alert = function(arg)
+  arg = type(arg) == "string" and arg or ""
+  local d = DB()
+  if arg:lower():match("^%s*clear") then d.alerts = {} O.Print("price alerts cleared.") return end
+  local id = arg:match("item:(%d+)")
+  if not id then
+    local n = 0
+    for key, a in pairs(d.alerts) do
+      n = n + 1
+      local now = PriceOf(key)
+      O.Print("  " .. tostring(a.name or key) .. ": tell me at " .. Gold(a.t) .. (a.dir > 0 and " or more" or " or less") .. (now and (" (now " .. Gold(now) .. ")") or ""))
+    end
+    if n == 0 then O.Print("no price alerts set.") end
+    O.Print("to set one: /owl alert, then shift-click the thing, then a price. Like: /owl alert [Thick Leather] 2g 50s")
+    return
+  end
+  local name
+  local okN, real = pcall(function() return (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(tonumber(id))) or (GetItemInfo and GetItemInfo(tonumber(id))) end)
+  name = (okN and Str(Plain(real))) or arg:match("%[(.-)%]") or ("item " .. id)
+  local target = ParseCoin((arg:gsub("|c.-|r", "")))
+  if not target or target <= 0 then O.Print("add a price after the thing, like 2g 50s.") return end
+  local now = PriceOf(id)
+  local dir = (now and target < now) and -1 or 1
+  d.alerts[id] = { t = target, dir = dir, name = name }
+  O.Print("I will tell you when |cffffd870" .. name .. "|r is " .. Gold(target) .. (dir > 0 and " or more" or " or less") .. (now and (". It is " .. Gold(now) .. " now.") or ". I have no price for it yet."))
+end
+local function CheckAlerts()
+  local d = DB()
+  for key, a in pairs(d.alerts) do
+    local now = PriceOf(key)
+    if now and type(a) == "table" and Num(a.t) and ((a.dir > 0 and now >= a.t) or (a.dir <= 0 and now <= a.t)) then
+      d.alerts[key] = nil
+      F.stats.alerts = F.stats.alerts + 1
+      F.flareUntil = Now() + 8
+      if Owl.React then pcall(Owl.React, "coin", true) end
+      Say("alert" .. key, tostring(a.name or "Something you watch") .. " is at " .. Gold(now) .. " now. You asked me to say so at " .. Gold(a.t) .. (a.dir > 0 and " or more." or " or less."), 0)
+      return
+    end
+  end
+end
+
+-- ---------- the morning report ----------
+local function Report(force)
+  local d = DB()
+  local stamp = date("%Y%m%d")
+  if not force and (d.reportDay == stamp or not Want("fortuneReport")) then return end
+  local m = F.market
+  if not m or m.n < 5 then if force then O.Print("no market notes yet. Scan the auction house with Auctionator first.") end return end
+  d.reportDay = stamp
+  F.stats.reports = F.stats.reports + 1
+  local text
+  if m.age and m.age > 2 then
+    text = "My market notes are " .. m.age .. " days old. Scan at an auctioneer and I will have fresh numbers."
+  else
+    local parts = {}
+    local top, low = m.sectors[1], m.sectors[#m.sectors]
+    if top and top.pct >= 1 then parts[#parts + 1] = top.name .. " up " .. math.floor(top.pct + 0.5) .. "%" end
+    if low and low ~= top and low.pct <= -1 then parts[#parts + 1] = low.name .. " down " .. math.floor(-low.pct + 0.5) .. "%" end
+    text = "The market: " .. (#parts > 0 and (table.concat(parts, ", ") .. ". ") or "") .. m.up .. " goods rose, " .. m.down .. " fell."
+    local worth = F.BagWorth()
+    if worth and worth >= 10000 then text = text .. " Your bags would fetch about " .. Gold(worth) .. "." end
+  end
+  F.lastReport = text
+  if force then O.Print(text) else Say("marketreport", text, 0) end
+end
+O.commands.report = function() Report(true) end
+
+-- ---------- a friend's ledger: what each of you made this week ----------
+local function Week()
+  local d = DB()
+  local id = math.floor(time() / 604800)
+  if type(d.week) ~= "table" or d.week.id ~= id then d.week = { id = id, start = Purse() } end
+  return math.floor((Purse() - (Num(d.week.start) or Purse())) / 10000)
+end
+local function SendLedger()
+  if not (Owl.net and Owl.net.Send) or Now() - (F.sentAt or -100) < 5 then return false end
+  F.sentAt = Now()
+  local watching = 0
+  if type(OwlHUDDB.marketWatch) == "table" then for _ in pairs(OwlHUDDB.marketWatch) do watching = watching + 1 end end
+  return Owl.net.Send("MKT", Week() .. ";" .. watching .. ";" .. Held())
+end
+local netBefore = Owl.onNet
+Owl.onNet = function(kind, sender, owl, long)
+  if kind == "MKT" and type(long) == "string" then
+    local gold, watching, coin = long:match("^(-?%d+);(%d+);?(%a*)")
+    if gold then
+      F.rivals[sender] = { owl = owl, gold = tonumber(gold), watching = tonumber(watching), coin = COIN[coin] and coin or nil, at = Now() }
+      if F.askedAt and Now() - F.askedAt < 20 then
+        local mine = Week()
+        local theirs = tonumber(gold)
+        Say("ledger" .. sender, owl .. " says " .. sender .. " is " .. (theirs >= 0 and "up " or "down ") .. math.abs(theirs) .. "g this week. You are " .. (mine >= 0 and "up " or "down ") .. math.abs(mine) .. "g. " ..
+          (mine > theirs and "You are ahead." or mine < theirs and "They are ahead." or "Dead even."), 0)
+      end
+    end
+  elseif kind == "MKTQ" then
+    O.Try("ledger", SendLedger)
+  end
+  if netBefore then return netBefore(kind, sender, owl, long) end
+end
+O.commands.ledger = function()
+  local mine = Week()
+  O.Print("this week you are " .. (mine >= 0 and "|cff40ff40up " or "|cffff4040down ") .. math.abs(mine) .. "g|r.")
+  local n = 0
+  for who, r in pairs(F.rivals) do
+    n = n + 1
+    O.Print("  " .. tostring(r.owl) .. " (" .. who .. "): " .. (r.gold >= 0 and "up " or "down ") .. math.abs(r.gold) .. "g, watching " .. (r.watching or 0) .. " goods" .. (r.coin and (", holding the " .. COIN[r.coin].name) or ""))
+  end
+  F.askedAt = Now()
+  local sent = Owl.net and Owl.net.Send and Owl.net.Send("MKTQ") and SendLedger()
+  if n == 0 then O.Print(sent and "asking the other owls for theirs..." or "nobody in your group to compare with. Their owl needs this version too.") end
+end
+
+-- ---------- the market's mood, in his eyes ----------
+local OPEN = { owl = true, owl_left = true, owl_right = true, owl_worried = true, owl_excited = true, owl_happy = true, owl_nervous = true }
+local MOODS = { calm = { 0.42, 0.36, 1.00, 0.16 }, gold = { 1.00, 0.78, 0.25, 0.50 }, crash = { 1.00, 0.10, 0.06, 0.55 } }
+local eyes = {}
+local function EyeFor(host, icon)
+  if eyes[icon] ~= nil then return eyes[icon] end
+  eyes[icon] = false
+  local ok, tex = pcall(function()
+    local t = host:CreateTexture(nil, "OVERLAY", nil, 6)
+    t:SetTexture(MEDIA .. "eye_mood.tga")
+    t:SetAllPoints(icon)
+    if t.SetBlendMode then t:SetBlendMode("ADD") end
+    t:Hide()
+    return t
+  end)
+  if ok and tex then
+    eyes[icon] = { tex = tex }
+    pcall(hooksecurefunc, icon, "SetTexture", function(_, path) eyes[icon].face = type(path) == "string" and path:match("([%w_]+)%.tga$") or nil end)
+  end
+  return eyes[icon]
+end
+local function Eyes(now)
+  local mood = Want("fortuneEyes") and OwlHUDDB.fancy and F.mood or nil
+  local m = mood and MOODS[mood]
+  local flying = O.OwlFlying and O.OwlFlying()
+  for _, pair in ipairs({ { perchFrame, perchFrame and perchFrame.icon }, { pal, pal and pal.icon } }) do
+    local host, icon = pair[1], pair[2]
+    if host and icon then
+      local e = (m or eyes[icon]) and EyeFor(host, icon)
+      if e then
+        local on = m and not flying and host:IsShown() and (e.face == nil or OPEN[e.face])
+        if on then
+          local pulse = 0.82 + 0.18 * math.sin(now * (mood == "calm" and 1.1 or 2.6))
+          e.tex:SetVertexColor(m[1], m[2], m[3], 1)
+          e.tex:SetAlpha(m[4] * pulse)
+          if e.tex.SetRotation and icon.GetRotation then local okR, r = pcall(icon.GetRotation, icon) if okR and Num(r) then pcall(e.tex.SetRotation, e.tex, r) end end
+          e.tex:Show()
+        else e.tex:Hide() end
+      end
+    end
+  end
+end
+
+-- ---------- the night sky in his box: a shooting star now and then, and his constellation filling in as you level ----------
+local DAYLIT = { none = true, dawn = true, overcast = true, vellum = true, marble = true, planks = true, bricks = true }
+local function SkyOk()
+  local box = _G.OwlHUDBox
+  if not (box and box.IsShown and box:IsShown()) then return nil end
+  local back = OwlHUDDB.boxBack
+  if Owl.boxLook then local ok, _, b = pcall(Owl.boxLook) if ok and Str(b) then back = b end end
+  if DAYLIT[tostring(back)] then return nil end
+  return box
+end
+local WISHES = { "a mouse that does not run", "one quiet night on the perch", "a full purse for you", "a hat that fits properly", "that the next chest is not empty",
+  "to see the far side of the moon", "no murlocs, ever again", "a longer summer", "that you never run out of arrows, or whatever it is you use", "a second perch, for guests" }
+local function BuildSky(box)
+  local f = CreateFrame("Frame", "OwlHUDSky", box)
+  f:SetAllPoints(box)
+  if f.SetFrameLevel and box.GetFrameLevel then pcall(f.SetFrameLevel, f, (Num(box:GetFrameLevel()) or 1) + 1) end
+  f.shoot = f:CreateTexture(nil, "ARTWORK", nil, 3) f.shoot:SetTexture(MEDIA .. "fx_shoot.tga")
+  if f.shoot.SetBlendMode then pcall(f.shoot.SetBlendMode, f.shoot, "ADD") end
+  f.shoot:Hide()
+  f.stars, f.lines = {}, {}
+  for i = 1, 12 do
+    local s = f:CreateTexture(nil, "ARTWORK", nil, 2) s:SetTexture(MEDIA .. "con_star.tga")
+    if s.SetBlendMode then pcall(s.SetBlendMode, s, "ADD") end
+    f.stars[i] = s
+  end
+  if f.CreateLine then
+    for i = 1, 10 do
+      local ok, line = pcall(f.CreateLine, f, nil, "ARTWORK", nil, 1)
+      if ok and line and line.SetStartPoint then f.lines[i] = line end
+    end
+  end
+  f.tip = CreateFrame("Frame", nil, f)
+  if f.tip.EnableMouse then f.tip:EnableMouse(true) end
+  f.tip:SetScript("OnEnter", function(self)
+    if not (GameTooltip and GameTooltip.SetOwner) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("The Owl")
+    GameTooltip:AddLine((F.lit or 0) .. " of 12 stars lit. They come with your levels; the last at the level cap.", 0.8, 0.8, 0.8, true)
+    local d = DB()
+    if (Num(d.wishes) or 0) > 0 then GameTooltip:AddLine("Shooting stars seen together: " .. d.wishes, 0.8, 0.8, 1) end
+    GameTooltip:Show()
+  end)
+  f.tip:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  F.sky = f
+end
+-- the owl among the stars: eyes first, then brow and beak, ears, shoulders, heart, wings, tail
+local CON = { { 0.30, 0.30 }, { 0.70, 0.30 }, { 0.50, 0.20 }, { 0.50, 0.46 }, { 0.16, 0.04 }, { 0.84, 0.04 }, { 0.10, 0.52 }, { 0.90, 0.52 }, { 0.50, 0.70 }, { 0.20, 0.84 }, { 0.80, 0.84 }, { 0.50, 1.00 } }
+local JOIN = { { 1, 4 }, { 2, 4 }, { 5, 1 }, { 6, 2 }, { 5, 7 }, { 6, 8 }, { 7, 10 }, { 8, 11 }, { 10, 12 }, { 11, 12 } }
+local function LitCount()
+  local level = Num(Level()) or 1
+  return math.max(1, math.min(12, math.floor(level / MaxLevel() * 12)))
+end
+local function Sky(e, now)
+  local box = SkyOk()
+  if not box then if F.sky then F.sky:Hide() end return end
+  if not F.sky then local ok, err = pcall(BuildSky, box) if not ok then Owl.Oops("night sky", err) F.sky = F.sky or false end end
+  local f = F.sky
+  if not f then return end
+  f:Show()
+  local w, h = Num(box:GetWidth()) or 120, Num(box:GetHeight()) or 120
+  -- his constellation, small in the top right corner
+  local lit = LitCount()
+  if F.lit and lit > F.lit and Want("fortuneSky") then
+    if Owl.React then pcall(Owl.React, "sparkle") end
+    Say("constar" .. lit, lit >= 12 and "The last star. My constellation is whole. Look up." or ("A new star in my constellation: " .. lit .. " of 12."), 0)
+  end
+  F.lit = lit
+  local showCon = Want("fortuneSky") and not (O.OwlFlying and O.OwlFlying())
+  local span = math.max(22, math.min(46, w * 0.24))
+  local ox, oy = w - span - math.max(7, w * 0.05), -math.max(7, w * 0.05)
+  for i, p in ipairs(CON) do
+    local s = f.stars[i]
+    if showCon then
+      local on = i <= lit
+      local size = on and span * 0.26 or span * 0.12
+      s:ClearAllPoints() s:SetPoint("CENTER", f, "TOPLEFT", ox + p[1] * span, oy - p[2] * span)
+      s:SetSize(size, size)
+      if on then s:SetVertexColor(1, 0.96, 0.82, 1) s:SetAlpha(0.72 + 0.28 * math.sin(now * 1.3 + i * 1.7))
+      else s:SetVertexColor(0.6, 0.7, 1, 1) s:SetAlpha(0.22) end
+      s:Show()
+    else s:Hide() end
+  end
+  for i, j in ipairs(JOIN) do
+    local line = f.lines[i]
+    if line then
+      if showCon and j[1] <= lit and j[2] <= lit then
+        local a, b = CON[j[1]], CON[j[2]]
+        pcall(function()
+          line:SetThickness(1)
+          line:SetColorTexture(0.75, 0.82, 1, 0.3)
+          line:SetStartPoint("TOPLEFT", f, ox + a[1] * span, oy - a[2] * span)
+          line:SetEndPoint("TOPLEFT", f, ox + b[1] * span, oy - b[2] * span)
+          line:Show()
+        end)
+      else line:Hide() end
+    end
+  end
+  f.tip:ClearAllPoints() f.tip:SetPoint("TOPLEFT", f, "TOPLEFT", ox, oy) f.tip:SetSize(span, span)
+  if showCon then f.tip:Show() else f.tip:Hide() end
+  -- a shooting star, rarely
+  if not F.nextStar then F.nextStar = now + math.random(240, 600) end
+  if not F.shooting and Want("fortuneStars") and now >= F.nextStar then
+    F.nextStar = now + math.random(300, 780)
+    F.shooting = { t = 0, x0 = w * (0.06 + math.random() * 0.2), y0 = -h * (0.07 + math.random() * 0.1), dx = w * 0.62, dy = -h * 0.2 }
+  end
+  local sh = F.shooting
+  if sh then
+    sh.t = sh.t + e
+    local p = sh.t / 0.75
+    if p >= 1 then
+      f.shoot:Hide()
+      F.shooting = nil
+      F.stats.stars = F.stats.stars + 1
+      local inFight = Plain(UnitAffectingCombat("player"))
+      if not inFight then
+        local d = DB()
+        d.wishes = (Num(d.wishes) or 0) + 1
+        d.lastWish = WISHES[math.random(1, #WISHES)]
+        if Owl.React then pcall(Owl.React, "sparkle") end
+        Say("shootingstar", { "A shooting star! I wished for " .. d.lastWish .. ".", "Did you see it? A falling star. I made a wish: " .. d.lastWish .. "." }, 0)
+      end
+    else
+      local len = w * 0.34
+      f.shoot:ClearAllPoints()
+      f.shoot:SetPoint("CENTER", f, "TOPLEFT", sh.x0 + sh.dx * p, sh.y0 + sh.dy * p)
+      f.shoot:SetSize(len, len * 0.25)
+      if f.shoot.SetRotation then pcall(f.shoot.SetRotation, f.shoot, math.atan2(sh.dy, sh.dx)) end
+      f.shoot:SetAlpha(math.sin(p * math.pi) ^ 0.6)
+      f.shoot:Show()
+    end
+  end
+end
+O.commands.star = function() F.nextStar = 0 if not SkyOk() then O.Print("shooting stars cross the roost box when it has a night backdrop.") end end
+O.commands.wishes = function()
+  local d = DB()
+  O.Print("shooting stars seen together: " .. (Num(d.wishes) or 0) .. (d.lastWish and (". His last wish: " .. d.lastWish .. ".") or "."))
+end
+
+-- ---------- the heartbeat ----------
+local slow, started = 0, Now()
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  local now = Now()
+  if F.scan then O.Try("fortune scan", ScanStep, 250) end
+  O.Try("fortune eyes", Eyes, now)
+  if OwlHUDDB.fancy then O.Try("fortune sky", Sky, e, now) elseif F.sky then F.sky:Hide() end
+  slow = slow + e
+  if slow < 1 then return end
+  slow = 0
+  if now - started < 8 then return end
+  -- read the market at the start and every ten minutes after
+  if not F.scan and AHdb() and now - F.scanAt > 600 then F.scan = { up = 0, down = 0, n = 0, sum = 0, sectors = {} } end
+  F.mood = AHdb() and Mood() or nil
+  if F.market and not F.reported then F.reported = true O.Try("market report", Report) end
+  if now - F.alertAt > 15 then F.alertAt = now O.Try("price alerts", CheckAlerts) end
+  if now - F.coinAt > 5 then F.coinAt = now O.Try("coin collection", CheckCoins) O.Try("ledger", Week) end
+end)
+O.On("GROUP_ROSTER_UPDATE", function() if Now() - (F.groupAt or -100) > 60 then F.groupAt = Now() O.Try("ledger", SendLedger) end end)
+
+-- ---------- switches ----------
+local function Toggle(command, key, words)
+  O.commands[command] = function()
+    OwlHUDDB[key] = OwlHUDDB[key] == false
+    O.Print(words .. (OwlHUDDB[key] and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  end
+end
+Toggle("fortuneeyes", "fortuneEyes", "the market's mood in his eyes")
+Toggle("fortunereport", "fortuneReport", "the morning market report")
+Toggle("fortunestars", "fortuneStars", "shooting stars")
+Toggle("fortunesky", "fortuneSky", "his constellation")
+Toggle("moonphase", "moonPhase", "the real moon on the clock")
+Toggle("tileglow", "tileGlow", "the coin's glowing eyes on the market tile")
+local SIZES = { "small", "medium", "large" }
+O.commands.marketsize = function()
+  local i = (Num(OwlHUDDB.marketTile) or 1) % #SIZES + 1
+  OwlHUDDB.marketTile = i
+  O.Print("market tile: " .. SIZES[i] .. ". Hold the mouse over it for a close look.")
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Fortune", {
+    { "Coin he holds", "coins", function() return F.CoinName() end },
+    { "Flip the coin", "flip", function() return "go" end },
+    { "Market tile size", "marketsize", function() return SIZES[Num(OwlHUDDB.marketTile) or 1] end },
+    { "Coin's eyes glow on the tile", "tileglow", function() return Want("tileGlow") end },
+    { "Market mood in his eyes", "fortuneeyes", function() return Want("fortuneEyes") end },
+    { "Morning market report", "fortunereport", function() return Want("fortuneReport") end },
+    { "Shooting stars", "fortunestars", function() return Want("fortuneStars") end },
+    { "Send a shooting star now", "star", function() return "go" end },
+    { "His constellation", "fortunesky", function() return Want("fortuneSky") end },
+    { "Real moon on the clock", "moonphase", function() return Want("moonPhase") end },
+    { "This week's ledger", "ledger", function() return "show" end },
+  } }
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.fortune = function()
+  local m = F.market
+  return "scans=" .. F.stats.scans .. " mood=" .. tostring(F.mood) .. " market=" .. (m and (m.up .. "/" .. m.down .. "/" .. m.n) or "nil") .. " flips=" .. F.stats.flips .. " stars=" .. F.stats.stars ..
+    " alerts=" .. F.stats.alerts .. " reports=" .. F.stats.reports .. " earned=" .. F.stats.earned .. " lit=" .. tostring(F.lit) .. " coin=" .. Held()
+end
+end
+
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
-  "Click your owl: everything he does is in one menu now.",
-  "Friends with owls show on your world map, grouped or not.",
-  "He hoots, and says where they are, when an enemy player is near.",
-  "Whispers get reply buttons that fit what was said.",
+  "A new opening when you cross into a land: crest, gold lines, whose territory it is, and its own music.",
+  "Your own songs for zones: drop them in Media\\MyMusic. /owl mymusic tells you the file name to use.",
+  "A song plays while you ride a gryphon, and fades when you land.",
+  "Coins to collect and flip, shooting stars, his constellation, tonight's real moon, price alerts.",
+  "The wheel scrolls the market list now and never turns the page. Hover the market tile for a close look.",
+  "Owl Market: a tile on the roost box, floors for each craft, and a search box.",
+  "Coloured key words, finds held up, zone names across the sky, a clock under him.",
+  "He speaks from an old adventure-style text box now, set beside the roost box.",
+  "All the new looks are in the Roost: Settings, then Roost box, Windows or Alive.",
+  "The windows are framed in iron or stone, a night sky behind. /owl menu list",
 }
 local shown = false
 O.On("PLAYER_ENTERING_WORLD", function()

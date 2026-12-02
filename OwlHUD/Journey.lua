@@ -428,9 +428,9 @@ local function Step(e)
     pal:SetAlpha(0)
     pal:Show()
     if item.urgent then
-      if OwlHUDDB.sound then pcall(PlaySound, 3081, "Master") end
+      if OwlHUDDB.sound and not (O.TalkUrgent and O.TalkUrgent()) then pcall(PlaySound, 3081, "Master") end
     else
-      Sound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+      if not (O.TalkOpen and O.TalkOpen()) then Sound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856) end
     end
     return
   end

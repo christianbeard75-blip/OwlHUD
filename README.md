@@ -2,7 +2,7 @@
 
 A talking owl companion for **World of Warcraft: Forever**. He sits on your screen, watches what you do, remembers it, and helps. He has a wardrobe, goals of his own, and he knows your friends' owls.
 
-**Current version: 4.1**
+**Current version: 6.5**
 
 ## Get it
 
@@ -32,7 +32,24 @@ Whenever there is a new version:
 
 That is all. It fetches the newest version from this page and puts it in the right place.
 
-## What is new in 4.1
+## What is new in 6.5
+
+This is a big one: everything since 4.1. It adds a lot of pictures and sounds, so the download is larger than before, and you must **close the game completely and start it again** after updating (a `/reload` is not enough this time).
+
+- **The roost box.** Your owl and your friends' owls now sit in a framed box, with a choice of borders and backdrops: night skies, moons, clouds, stone, plain colours. Friends are listed under him.
+- **Menus in the same style.** The Roost and the other windows have borders and night backdrops you can pick. Nearly everything new has a switch in the Roost under Settings.
+- **An old-adventure text box**, coloured key words, an item-get moment for good loot, and a status row under him with a clock, the moon, your gold and your bag space.
+- **He flies.** On a gryphon or a mount he turns side-on and glides, with wind streaming past.
+- **Little reactions** over his head, and a dozen small living details: he glances at things, moults, reacts to weather and night.
+- **Zone openings.** Crossing into a new zone shows its name with a crest and gold lines, says whose territory it is, and plays a short piece of music to match. The game's own zone text is hidden while his is up.
+- **Your own music.** Drop .mp3 files into `Media\MyMusic` named after a zone (or `friendly`, `hostile`, `contested`, `sanctuary`, `plain`) and they play instead. `flying.mp3` plays on gryphon flights. `/owl mymusic` tells you the name to use.
+- **The Market.** If you use Auctionator, a new Market page in the Roost shows what is hot, rising, falling and priciest, with charts, a search box and filters by trade. A small coin on the roost box opens it; you can drag the coin anywhere.
+- **Coins and fortune.** Eight coins to earn and choose between, a coin to flip (right-click the market coin), price alerts (`/owl alert`), a morning market report, what your bags would fetch, and a weekly gold ledger against your friends (`/owl ledger`).
+- **The night sky.** Shooting stars cross the box now and then, his constellation fills in as you level, and the clock's moon shows tonight's real phase.
+- **Herbs on the minimap** can be switched off and on with `/owl herbs` (uses GatherMate2 if you have it).
+- The mouse wheel no longer turns pages in the Roost; it scrolls the Market list.
+
+## Earlier, in 4.1
 
 - **Friends on the map.** Friends who run OwlHUD show up on your world map as small owls, grouped or not. Point at one for their name, level and zone. `/owl map` lists where everyone is, `/owl map off` stops your owl sharing where you are.
 - **He says where an enemy is**, when the game lets him tell: left, right or ahead, and a rough number of yards.
