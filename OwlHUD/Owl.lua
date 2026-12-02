@@ -19002,7 +19002,8 @@ local function Card(zone, sub, as, asNew)
     end
   end
   -- a short piece of music for the kind of land it is, and a run of notes over it for a land never seen before
-  if OwlHUDDB.cardMusic == false then Snd("title_card")
+  if OwlHUDDB.zoneSound ~= true and not as and not asNew then          -- silent unless switched on (/owl zonesound); the previews always play
+  elseif OwlHUDDB.cardMusic == false then Snd("title_card")
   else
     A.cardTune = tune
     -- your own song for this land comes first (Media\MyMusic), then your own for this kind of land, then his
@@ -19101,6 +19102,10 @@ O.commands.titlenext = function()
   O.Print("zone opening: " .. order[tour])
   O.commands.titletest(order[tour])
 end
+O.commands.zonesound = function()
+  OwlHUDDB.zoneSound = OwlHUDDB.zoneSound ~= true
+  O.Print("sound when you enter a zone" .. (OwlHUDDB.zoneSound and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
 O.commands.cardmusic = function()
   OwlHUDDB.cardMusic = OwlHUDDB.cardMusic == false
   O.Print("music with a zone's name" .. (OwlHUDDB.cardMusic and ": |cff40ff40on|r" or ": |cffff4040off|r (the old single chime plays)"))
@@ -19184,6 +19189,7 @@ Owl.moreSets[#Owl.moreSets + 1] = { "Old adventure", {
   { "Hide the game's own zone names", "zonequiet", function() return OwlHUDDB.zoneQuiet ~= false end },
   { "Show a find held up", "itemget", function() return "play" end },
   { "Show a zone name", "titletest", function() return "play" end },
+  { "Sound when you enter a zone", "zonesound", function() return OwlHUDDB.zoneSound == true end },
   { "Music with a zone's name", "cardmusic", function() return OwlHUDDB.cardMusic ~= false end },
   { "Hear the next kind of land", "titlenext", function() return "play" end },
   { "Your own song for this land", "mymusic", function() return "how" end },
