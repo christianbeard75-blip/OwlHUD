@@ -18866,89 +18866,134 @@ A.MySong = function(name)
   end
   return false
 end
-O.commands.mymusic = function(arg)
-  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
-  if arg == "off" or arg == "on" then OwlHUDDB.myMusic = arg == "on" O.Print("your own zone songs" .. (OwlHUDDB.myMusic and ": |cff40ff40on|r" or ": |cffff4040off|r")) return end
-  if arg == "stop" then if A.songHandle and StopSound then pcall(StopSound, A.songHandle, 500) end return end
-  local zone = Str(Plain(Q("GetRealZoneText"))) or "?"
-  O.Print("for a song of your own here, save it as |cffffd870" .. SongName(zone) .. ".mp3|r in the folder AddOns\\OwlHUD\\Media\\MyMusic, then restart the game.")
-  O.Print("or name one friendly, contested, hostile, sanctuary or plain to cover every land of that kind.")
-  local got = A.MySong(zone)
-  O.Print(got and ("playing " .. got .. " now.  /owl mymusic stop  ends it.") or "no song of yours found for this land yet.")
-end
--- a song for the gryphon: starts a moment after take-off, loops while you fly, fades as you land. Yours if there is a
--- flying.mp3 in Media\\MyMusic, his own otherwise. With the game's music on it takes the music's place (and loops by
--- itself); with the game's music off it plays as a sound, and his own piece is started again each time it ends.
+-- Longer music: a song of yours that IS a land's music (Media\\MyMusic\\Stormwind City.mp3 plays for as long as you are
+-- in Stormwind, in place of the game's own), and a song for the gryphon. One plays at a time; the gryphon's wins.
+-- With the game's music on, the song takes the music's place and loops by itself. With the game's music off it plays
+-- as a sound, and is started again at its end when its length is known.
 local FLIGHT_LEN = 19.2
-local fl = { on = false, polled = 0, taxi = false }
+local SONG_LEN = { ["flying.mp3"] = 162.84, ["stormwind city.mp3"] = 158.42 }
+local fl = { on = false, polled = 0, taxi = false, has = {} }
 A.flight = fl
-local function FlightStop(fade)
+local function MusicOn() return type(PlayMusic) == "function" and tostring(Plain(Q("GetCVar", "Sound_EnableMusic"))) == "1" end
+-- the game cannot list a folder: the only way to learn a file is there is to start it, so start it and stop it at once
+local function Has(file)
+  if fl.has[file] then return true end
+  if type(PlaySoundFile) ~= "function" then return false end
+  local ok, played, h = pcall(PlaySoundFile, MEDIA .. "MyMusic\\" .. file, "SFX")
+  if not (ok and played) then return false end
+  if h and type(StopSound) == "function" then pcall(StopSound, h, 0) end
+  fl.has[file] = true
+  return true
+end
+local function SongStop(fade)
   if fl.music and type(StopMusic) == "function" then pcall(StopMusic) end
   if fl.handle and type(StopSound) == "function" then pcall(StopSound, fl.handle, fade or 1500) end
-  fl.music, fl.handle, fl.on, fl.nextAt, fl.file, fl.testUntil = nil, nil, false, nil, nil, nil
+  fl.music, fl.handle, fl.on, fl.nextAt, fl.file, fl.cur, fl.loop = nil, nil, false, nil, nil, nil, nil
 end
-local function FlightStart()
+local function SongStart(path, name, len)
   if not OwlHUDDB.sound or type(PlaySoundFile) ~= "function" then return false end
-  local musicOn = type(PlayMusic) == "function" and tostring(Plain(Q("GetCVar", "Sound_EnableMusic"))) == "1"
-  local path, name, handle
-  if OwlHUDDB.myMusic ~= false then
-    for _, try in ipairs({ "flying.mp3", "flying.ogg", "flight.mp3", "flight.ogg" }) do
-      local ok, played, h = pcall(PlaySoundFile, MEDIA .. "MyMusic\\" .. try, "SFX")
-      if ok and played then path, name, handle = MEDIA .. "MyMusic\\" .. try, try, h break end
-    end
-  end
-  if path and musicOn then
-    if handle and type(StopSound) == "function" then pcall(StopSound, handle, 0) end      -- that was only to learn the file is there
-    handle = nil
-  end
-  if not path then path, name = MEDIA .. "flight_song.ogg", "flight_song.ogg" end
-  if musicOn then
-    local ok = pcall(PlayMusic, path)
-    if not ok then return false end
+  if MusicOn() then
+    if not pcall(PlayMusic, path) then return false end
     fl.music = true
-  elseif not handle then
+  else
     local ok, played, h = pcall(PlaySoundFile, path, "SFX")
     if not (ok and played) then return false end
-    handle = h
-    fl.nextAt = Now() + FLIGHT_LEN
+    fl.handle = h
+    if len then fl.nextAt, fl.loop = Now() + len, len end
   end
-  fl.handle, fl.on, fl.file = handle, true, name
-  A.stats.flights = (A.stats.flights or 0) + 1
+  fl.cur, fl.on, fl.file = path, true, name
   return name
+end
+local function FlightPick()
+  if OwlHUDDB.myMusic ~= false then
+    for _, try in ipairs({ "flying.mp3", "flying.ogg", "flight.mp3", "flight.ogg" }) do
+      if Has(try) then return MEDIA .. "MyMusic\\" .. try, try, SONG_LEN[try] end
+    end
+  end
+  return MEDIA .. "flight_song.ogg", "flight_song.ogg", FLIGHT_LEN
+end
+-- "Stormwind City" is tried as it stands, then with and without the word City
+local function ZonePick(zone)
+  zone = SongName(zone)
+  if zone == "" or OwlHUDDB.myMusic == false or OwlHUDDB.zoneSongs == false then return nil end
+  local names = { zone }
+  if zone:find(" City$") then names[#names + 1] = (zone:gsub(" City$", "")) else names[#names + 1] = zone .. " City" end
+  for _, n in ipairs(names) do
+    for _, ext in ipairs({ ".mp3", ".ogg" }) do
+      if Has(n .. ext) then return MEDIA .. "MyMusic\\" .. n .. ext, n .. ext, SONG_LEN[(n .. ext):lower()] end
+    end
+  end
+  return nil
 end
 local function FlightStep()
   local now = Now()
-  if now - fl.polled > 0.5 then fl.polled = now fl.taxi = Q("UnitOnTaxi", "player") and true or false end
-  if fl.testUntil then
-    if now >= fl.testUntil then FlightStop(1200) end
-  elseif fl.taxi and OwlHUDDB.flightMusic ~= false then
-    if not fl.on and not fl.failed then
-      if not fl.since then fl.since = now
-      elseif now - fl.since > 1.2 then if not FlightStart() then fl.failed = true end end
+  if now - fl.polled > 0.5 then
+    fl.polled = now
+    fl.taxi = Q("UnitOnTaxi", "player") and true or false
+    local zone = Str(Plain(Q("GetRealZoneText"))) or ""
+    if zone ~= fl.zone or fl.zoneKey ~= tostring(OwlHUDDB.myMusic) .. tostring(OwlHUDDB.zoneSongs) then
+      fl.zone, fl.zoneKey = zone, tostring(OwlHUDDB.myMusic) .. tostring(OwlHUDDB.zoneSongs)
+      fl.zonePath, fl.zoneName, fl.zoneLen = ZonePick(zone)
     end
-  else
-    fl.since, fl.failed = nil, nil
-    if fl.on then FlightStop(1800) end
   end
-  -- his own piece, played as a sound, has to be set going again at the end of each pass
-  if fl.on and fl.nextAt and now >= fl.nextAt then
-    local ok, played, h = pcall(PlaySoundFile, MEDIA .. "flight_song.ogg", "SFX")
-    fl.nextAt = now + FLIGHT_LEN
+  if fl.testUntil then
+    if now >= fl.testUntil then SongStop(1200) fl.testUntil = nil end
+  else
+    local path, name, len = fl.zonePath, fl.zoneName, fl.zoneLen
+    if fl.taxi and OwlHUDDB.flightMusic ~= false then
+      if not fl.since then fl.since = now end
+      if now - fl.since > 1.2 then
+        if not fl.flightPath then fl.flightPath, fl.flightName, fl.flightLen = FlightPick() end
+        path, name, len = fl.flightPath, fl.flightName, fl.flightLen
+      else path, name, len = fl.cur, fl.file, fl.loop end          -- a breath after take-off before the change
+    else fl.since, fl.flightPath = nil, nil end
+    if path ~= fl.cur then
+      if fl.on then SongStop(1800) end
+      if path and fl.failed ~= path then
+        if SongStart(path, name, len) then
+          fl.failed = nil
+          A.stats.flights = (A.stats.flights or 0) + 1
+        else fl.failed = path end
+      end
+    end
+    if not path then fl.failed = nil end
+  end
+  -- played as a sound, a song has to be set going again at the end of each pass
+  if fl.on and fl.nextAt and now >= fl.nextAt and fl.cur then
+    local ok, played, h = pcall(PlaySoundFile, fl.cur, "SFX")
+    fl.nextAt = now + (fl.loop or FLIGHT_LEN)
     if ok and played then fl.handle = h end
   end
 end
+O.commands.mymusic = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if arg == "off" or arg == "on" then OwlHUDDB.myMusic = arg == "on" O.Print("your own songs" .. (OwlHUDDB.myMusic and ": |cff40ff40on|r" or ": |cffff4040off|r")) return end
+  if arg == "stop" then SongStop(500) fl.failed = fl.zonePath return end
+  local zone = Str(Plain(Q("GetRealZoneText"))) or "?"
+  local _, got = ZonePick(zone)
+  if got then
+    O.Print("this land has a song of yours: |cffffd870" .. got .. "|r. It plays in place of the game's music while you are here.")
+    if not MusicOn() then O.Print("the game's music is off, so it plays as a sound: it follows the sound-effects volume.") end
+  else
+    O.Print("for a song of your own here, save it as |cffffd870" .. SongName(zone) .. ".mp3|r in the folder AddOns\\OwlHUD\\Media\\MyMusic, then restart the game.")
+    O.Print("it will play in place of the game's music for as long as you are in this land.")
+  end
+end
+O.commands.zonesongs = function()
+  OwlHUDDB.zoneSongs = OwlHUDDB.zoneSongs == false
+  O.Print("your own songs as a land's music" .. (OwlHUDDB.zoneSongs and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
 O.commands.flightmusic = function(arg)
   arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
-  if arg == "stop" then FlightStop(600) return end
+  if arg == "stop" then SongStop(600) fl.testUntil = nil return end
   if arg == "test" then
-    FlightStop(0)
-    local got = FlightStart()
+    SongStop(0)
+    local got = SongStart(FlightPick())
     if got then fl.testUntil = Now() + 20 O.Print("the flying song (" .. got .. ") for twenty seconds.  /owl flightmusic stop  ends it.")
     else O.Print("could not start the flying song. Is the game's sound on?") end
     return
   end
   OwlHUDDB.flightMusic = OwlHUDDB.flightMusic == false
-  if not OwlHUDDB.flightMusic then FlightStop(600) end
   O.Print("a song on gryphon flights" .. (OwlHUDDB.flightMusic and ": |cff40ff40on|r" or ": |cffff4040off|r"))
 end
 O.commands.flightsong = function() O.commands.flightmusic("test") end
@@ -19002,12 +19047,12 @@ local function Card(zone, sub, as, asNew)
     end
   end
   -- a short piece of music for the kind of land it is, and a run of notes over it for a land never seen before
-  if OwlHUDDB.zoneSound ~= true and not as and not asNew then          -- silent unless switched on (/owl zonesound); the previews always play
+  if (OwlHUDDB.zoneSound ~= true or ZonePick(zone)) and not as and not asNew then          -- silent unless switched on (/owl zonesound); the previews always play
   elseif OwlHUDDB.cardMusic == false then Snd("title_card")
   else
     A.cardTune = tune
     -- your own song for this land comes first (Media\MyMusic), then your own for this kind of land, then his
-    local mine = not as and not asNew and A.MySong(zone) or A.MySong(tune or "plain")
+    local mine = A.MySong(tune or "plain")
     A.cardMine = mine
     if not mine then
       if not Snd("card_" .. tostring(tune or "plain")) then Snd("title_card") end
@@ -19193,6 +19238,7 @@ Owl.moreSets[#Owl.moreSets + 1] = { "Old adventure", {
   { "Music with a zone's name", "cardmusic", function() return OwlHUDDB.cardMusic ~= false end },
   { "Hear the next kind of land", "titlenext", function() return "play" end },
   { "Your own song for this land", "mymusic", function() return "how" end },
+  { "Your songs as a land's music", "zonesongs", function() return OwlHUDDB.zoneSongs ~= false end },
   { "A song on gryphon flights", "flightmusic", function() return OwlHUDDB.flightMusic ~= false end },
   { "Hear the flying song", "flightsong", function() return "play" end },
 } }

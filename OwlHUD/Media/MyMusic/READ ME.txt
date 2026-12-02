@@ -3,11 +3,13 @@ YOUR OWN ZONE MUSIC
 Drop .mp3 or .ogg files in this folder and the owl plays them when the zone's name comes up.
 
 1. A song for one zone: name the file exactly as the zone is named in game.
+   It plays in place of the game's own music for as long as you are in that zone.
       Stranglethorn Vale.mp3
       Feralas.mp3
    In game, /owl mymusic tells you the exact name to use for where you are standing.
 
-2. A song for every zone of one kind: name it one of these.
+2. A short piece for every zone of one kind, played as the zone's name comes up
+   (only when "Sound when you enter a zone" is switched on): name it one of these.
       friendly.mp3     your faction's land
       contested.mp3    contested land
       hostile.mp3      the enemy's land
