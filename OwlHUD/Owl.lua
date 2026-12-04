@@ -18966,20 +18966,27 @@ end
 local function SongStop(fade)
   if fl.music and type(StopMusic) == "function" then pcall(StopMusic) end
   if fl.handle and type(StopSound) == "function" then pcall(StopSound, fl.handle, fade or 1500) end
-  fl.music, fl.handle, fl.on, fl.nextAt, fl.file, fl.cur, fl.loop = nil, nil, false, nil, nil, nil, nil
+  fl.music, fl.handle, fl.on, fl.nextAt, fl.file, fl.cur, fl.loop, fl.endAt, fl.gap = nil, nil, false, nil, nil, nil, nil, nil, nil
   OwlHUDDB.songHandle, OwlHUDDB.songMusic = nil, nil
 end
-local function SongStart(path, name, len)
+-- gap: seconds of rest between one playing and the next. A land's song is given five minutes, so a city does not
+-- hammer the same tune; in the rest the game's own music comes back. Only a song whose length is known can rest,
+-- since the game will not say when a song has ended.
+local ZONE_GAP = 300
+local function SongStart(path, name, len, gap)
   if type(PlaySoundFile) ~= "function" then return false end          -- his Sounds switch is for his noises, not for the music
+  if not len then gap = nil end
   if MusicOn() then
     if not pcall(PlayMusic, path) then return false end
     fl.music = true
+    if gap then fl.endAt = Now() + len end
   else
     local ok, played, h = pcall(PlaySoundFile, path, "SFX")
     if not (ok and played) then return false end
     fl.handle = h
-    if len then fl.nextAt, fl.loop = Now() + len, len end
+    if len then fl.nextAt = Now() + len + (gap or 0) end
   end
+  fl.loop, fl.gap = len, gap
   fl.cur, fl.on, fl.file = path, true, name
   -- a song outlives a /reload, and the owl that started it does not: what was started is written down so the next
   -- owl can stop it before starting his own, or the two play on top of each other
@@ -19038,7 +19045,7 @@ local function FlightStep()
     if path ~= fl.cur then
       if fl.on then SongStop(1800) end
       if path and fl.failed ~= path then
-        if SongStart(path, name, len) then
+        if SongStart(path, name, len, path == fl.zonePath and ZONE_GAP or nil) then
           fl.failed = nil
           A.stats.flights = (A.stats.flights or 0) + 1
         else fl.failed = path end
@@ -19047,10 +19054,24 @@ local function FlightStep()
     if not path then fl.failed = nil end
   end
   -- played as a sound, a song has to be set going again at the end of each pass
+  -- as the game's music, a song with a rest due is stopped at its end, and the game's own music returns
+  if fl.on and fl.endAt and now >= fl.endAt then
+    if fl.music and type(StopMusic) == "function" then pcall(StopMusic) end
+    fl.music, fl.endAt, OwlHUDDB.songMusic = nil, nil, nil
+    fl.nextAt = now + (fl.gap or 0)
+  end
   if fl.on and fl.nextAt and now >= fl.nextAt and fl.cur then
-    local ok, played, h = pcall(PlaySoundFile, fl.cur, "SFX")
-    fl.nextAt = now + (fl.loop or FLIGHT_LEN)
-    if ok and played then fl.handle = h OwlHUDDB.songHandle = h end
+    if MusicOn() then
+      fl.nextAt = nil
+      if pcall(PlayMusic, fl.cur) then
+        fl.music, OwlHUDDB.songMusic = true, true
+        if fl.gap and fl.loop then fl.endAt = now + fl.loop end
+      end
+    else
+      local ok, played, h = pcall(PlaySoundFile, fl.cur, "SFX")
+      fl.nextAt = now + (fl.loop or FLIGHT_LEN) + (fl.gap or 0)
+      if ok and played then fl.handle = h OwlHUDDB.songHandle = h end
+    end
   end
 end
 O.On("PLAYER_LOGOUT", function() pcall(SongStop, 0) end)
@@ -20248,6 +20269,7 @@ local NEWS = {
   "A Map icons group in Settings: every kind of mark on the map and minimap has its own switch.",
   "A new sound when you enter a zone: a trumpet and choir. Not on a gryphon.",
   "No more noise as he starts to speak. Only the soft low tone when he finishes.",
+  "A city's own song rests five minutes between plays; the game's music fills the gap.",
   "The red patches are gone from the map. His Sounds switch no longer turns off zone and flight music.",
   "A new opening when you cross into a land: crest, gold lines, whose territory it is, and its own music.",
   "Your own songs for zones: drop them in Media\\MyMusic. /owl mymusic tells you the file name to use.",
