@@ -36,6 +36,7 @@ That is all. It fetches the newest version from this page and puts it in the rig
 
 - **Settings you can find your way around.** The Settings page is sorted under plain names now: Audio, Talking, His look, Text and boxes, Roost box, Menus, Your screen, Living details, Friends, Market and coins, Done for you. The Paladin-only lines show only if you play a Paladin.
 - **The red patches are gone from the world map.** They sat on top of quest marks.
+- **Map icons, one by one.** A new Map icons group in Settings has a switch for each kind of mark the owl puts on your map and minimap: where a kill counted, where a quest item dropped, marks from friends, and the rest.
 - **Music is separate from his sounds.** Turning off the owl's Sounds no longer turns off the zone and gryphon music; those have their own switches under Audio.
 
 A `/reload` is enough for this one if you already have 6.5.

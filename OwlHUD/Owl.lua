@@ -13656,9 +13656,10 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "spotstoggle", "herbs", "titles", "zonequiet", "titletest" } },
+    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest" } },
+    { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "hotpatches", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifepellet", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "pellet", "molt" } },
-    { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "maptoggle", "pricetoggle", "ledger" } },
+    { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
     { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
     { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle" } },
     { "Paladin", { "cues", "ding" }, class = "PALADIN" },
@@ -16070,6 +16071,13 @@ local stats = { objectives = "untested", world = "untested", related = "untested
 local ICON = { k = MEDIA .. "pin_slay.tga", s = MEDIA .. "pin_slay.tga", i = MEDIA .. "pin_loot.tga", o = MEDIA .. "pin_obj.tga", a = MEDIA .. "pin_area.tga" }
 local KIND = { monster = "k", item = "i", object = "o" }
 local function On() return OwlHUDDB.questMarks ~= false end
+-- each kind of mark has a switch of its own, and so do the marks that came from a friend's owl
+local function Shows(m)
+  local sp = m and m.sp
+  if type(sp) ~= "table" then return true end
+  if sp.by and OwlHUDDB.questMarksFriends == false then return false end
+  return OwlHUDDB["questMark_" .. tostring(sp.k)] ~= false
+end
 local function Book()
   if type(OwlHUDDB.questSpots) ~= "table" then OwlHUDDB.questSpots = {} end
   return OwlHUDDB.questSpots
@@ -16363,7 +16371,7 @@ local function DrawMap()
   if shown and w > 0 and h > 0 and On() and OwlHUDDB.questMarksMap ~= false then
     for _, m in ipairs(Live()) do
       local x, y = api.OnShown({ map = m.sp.m, x = m.sp.x, y = m.sp.y }, shown)
-      if x and n < 240 then
+      if x and n < 240 and Shows(m) then
         n = n + 1
         local p = mapPool[n]
         if not p then
@@ -16420,6 +16428,7 @@ local function DrawMini()
       local half = (Num(mm:GetWidth()) or 140) / 2
       local turn = Str(Q("GetCVar", "rotateMinimap")) == "1" and (Num(Q("GetPlayerFacing")) or 0) or nil
       local function Place(m)
+        if not Shows(m) then return end
         local wx, wy = WorldSpot(m.sp)
         if not wx then return end
         stats.world = "ok"
@@ -16518,6 +16527,21 @@ O.commands.spots = function(arg)
   print("  He learns the spots as you play, and friends' owls hand theirs over. /owl spots off hides them.")
 end
 O.commands.spotstoggle = function() O.commands.spots(OwlHUDDB.questMarks == false and "on" or "off") end
+O.commands.spotsmap = function() O.commands.spots("map") end
+O.commands.spotsmini = function() O.commands.spots("minimap") end
+local function MarkSwitch(command, key, words)
+  O.commands[command] = function()
+    OwlHUDDB[key] = OwlHUDDB[key] == false
+    O.Print(words .. (OwlHUDDB[key] and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  end
+end
+MarkSwitch("spotkills", "questMark_k", "red dots where a kill counted")
+MarkSwitch("spotseen", "questMark_s", "faint dots where he saw the creature")
+MarkSwitch("spotloot", "questMark_i", "bags where a quest item was picked up")
+MarkSwitch("spotobj", "questMark_o", "marks where an objective moved on")
+MarkSwitch("spotarea", "questMark_a", "the game's own quest areas")
+MarkSwitch("spotfriends", "questMarksFriends", "quest marks learned from friends' owls")
+MarkSwitch("flockpins", "friendPins", "friends and their calls on your world map")
 Owl.probe = Owl.probe or {}
 Owl.probe.marks = function()
   local quests, spots = 0, 0
@@ -20168,6 +20192,21 @@ O.commands.marketsize = function()
   O.Print("market tile: " .. SIZES[i] .. ". Hold the mouse over it for a close look.")
 end
 if Owl.moreSets then
+  local function IsOn(key) return function() return OwlHUDDB[key] ~= false end end
+  Owl.moreSets[#Owl.moreSets + 1] = { "Map icons", {
+    { "On the world map", "spotsmap", IsOn("questMarksMap") },
+    { "On the minimap", "spotsmini", IsOn("questMarksMini") },
+    { "Red dots: a kill counted here", "spotkills", IsOn("questMark_k") },
+    { "Faint dots: creature seen here", "spotseen", IsOn("questMark_s") },
+    { "Bags: quest item picked up here", "spotloot", IsOn("questMark_i") },
+    { "Where an objective moved on", "spotobj", IsOn("questMark_o") },
+    { "The game's own quest areas", "spotarea", IsOn("questMark_a") },
+    { "Marks from friends' owls", "spotfriends", IsOn("questMarksFriends") },
+    { "Friends and their calls on the map", "flockpins", IsOn("friendPins") },
+    { "Red patches: enemies seen here", "hotpatches", function() return OwlHUDDB.hotPatches == true end },
+  } }
+end
+if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Fortune", {
     { "Coin he holds", "coins", function() return F.CoinName() end },
     { "Flip the coin", "flip", function() return "go" end },
@@ -20194,6 +20233,7 @@ end
 do
 local NEWS = {
   "Settings are sorted under plain names now: Audio, Talking, His look, Roost box and so on.",
+  "A Map icons group in Settings: every kind of mark on the map and minimap has its own switch.",
   "The red patches are gone from the map. His Sounds switch no longer turns off zone and flight music.",
   "A new opening when you cross into a land: crest, gold lines, whose territory it is, and its own music.",
   "Your own songs for zones: drop them in Media\\MyMusic. /owl mymusic tells you the file name to use.",
