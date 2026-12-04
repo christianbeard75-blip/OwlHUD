@@ -2,7 +2,7 @@
 
 A talking owl companion for **World of Warcraft: Forever**. He sits on your screen, watches what you do, remembers it, and helps. He has a wardrobe, goals of his own, and he knows your friends' owls.
 
-**Current version: 6.5**
+**Current version: 6.6**
 
 ## Get it
 
@@ -32,7 +32,15 @@ Whenever there is a new version:
 
 That is all. It fetches the newest version from this page and puts it in the right place.
 
-## What is new in 6.5
+## What is new in 6.6
+
+- **Settings you can find your way around.** The Settings page is sorted under plain names now: Audio, Talking, His look, Text and boxes, Roost box, Menus, Your screen, Living details, Friends, Market and coins, Done for you. The Paladin-only lines show only if you play a Paladin.
+- **The red patches are gone from the world map.** They sat on top of quest marks.
+- **Music is separate from his sounds.** Turning off the owl's Sounds no longer turns off the zone and gryphon music; those have their own switches under Audio.
+
+A `/reload` is enough for this one if you already have 6.5.
+
+## Earlier, in 6.5
 
 This is a big one: everything since 4.1. It adds a lot of pictures and sounds, so the download is larger than before, and you must **close the game completely and start it again** after updating (a `/reload` is not enough this time).
 

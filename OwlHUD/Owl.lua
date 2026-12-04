@@ -13647,6 +13647,52 @@ local function BuildSettings(page)
   end
   page.sets[#page.sets + 1] = { "Stage and friends", STAGE_OPTIONS }
   for _, set in ipairs(Owl.moreSets or {}) do page.sets[#page.sets + 1] = set end
+  -- The lines above arrive grouped by when each was built. Here they are sorted again by what they are about, under
+  -- plain names, so that sound is under Audio and so on. A line this plan has not heard of lands under More.
+  local PLAN = {
+    { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "cardmusic", "titlenext", "marketsplash" } },
+    { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online" } },
+    { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
+    { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
+    { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
+    { "Menus", { "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
+    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "spotstoggle", "herbs", "titles", "zonequiet", "titletest" } },
+    { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifepellet", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "pellet", "molt" } },
+    { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "maptoggle", "pricetoggle", "ledger" } },
+    { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
+    { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle" } },
+    { "Paladin", { "cues", "ding" }, class = "PALADIN" },
+  }
+  local function KeyOf(opt)
+    local st = opt.step or opt.textStep
+    return tostring(opt[2]) .. (st and (st > 0 and "+" or "-") or "")
+  end
+  local byKey, used, sorted = {}, {}, {}
+  for _, set in ipairs(page.sets) do
+    for _, opt in ipairs(set[2]) do local k = KeyOf(opt) if not byKey[k] then byKey[k] = opt end end
+  end
+  local okC, _, class = pcall(function() return UnitClass("player") end)
+  class = okC and class or nil
+  for _, plan in ipairs(PLAN) do
+    local rows = {}
+    for _, k in ipairs(plan[2]) do
+      if byKey[k] and not used[k] then
+        used[k] = true
+        if not plan.class or plan.class == class then rows[#rows + 1] = byKey[k] end        -- another class never sees these
+      end
+    end
+    if #rows > 0 then sorted[#sorted + 1] = { plan[1], rows } end
+  end
+  local rest = {}
+  for _, set in ipairs(page.sets) do
+    for _, opt in ipairs(set[2]) do local k = KeyOf(opt) if not used[k] then used[k] = true rest[#rest + 1] = opt end end
+  end
+  while #rest > 0 do
+    local part = {}
+    for _ = 1, math.min(22, #rest) do part[#part + 1] = table.remove(rest, 1) end
+    sorted[#sorted + 1] = { #sorted >= 12 and "More still" or "More", part }
+  end
+  page.sets = sorted
   local names = {}
   for i, set in ipairs(page.sets) do names[i] = set[1] end
   page.group = 1
@@ -15173,9 +15219,13 @@ O.On("ZONE_CHANGED_NEW_AREA", function()
   local n = HotIn(zone, 1800)
   if n >= 3 then
     if Owl.Hoot then pcall(Owl.Hoot, "hoot_soft") end
-    Say("hotzone" .. zone, "Hot zone. The flock has seen trouble here " .. n .. " times in the last half hour. It is on your map.", 900)
+    Say("hotzone" .. zone, "Hot zone. The flock has seen trouble here " .. n .. " times in the last half hour." .. (OwlHUDDB.hotPatches == true and " It is on your map." or ""), 900)
   end
 end)
+O.commands.hotpatches = function()
+  OwlHUDDB.hotPatches = OwlHUDDB.hotPatches ~= true
+  O.Print("red patches on the map where the flock has seen trouble" .. (OwlHUDDB.hotPatches and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
 O.commands.hot = function()
   O.Print("|cffffd100Where the flock has seen trouble|r (last hour)")
   local zones, order = {}, {}
@@ -15194,7 +15244,7 @@ O.commands.hot = function()
     local z = zones[zone]
     print("  " .. zone .. ": " .. z.n .. (z.n == 1 and " sighting" or " sightings") .. (z.deaths > 0 and (", " .. z.deaths .. (z.deaths == 1 and " death" or " deaths")) or "") .. ", last " .. Ago(Now() - z.last))
   end
-  print("  Red patches on your world map show where.")
+  if OwlHUDDB.hotPatches == true then print("  Red patches on your world map show where.") end
 end
 
 -- ---------- hearing all three ----------
@@ -15299,7 +15349,9 @@ local function Draw()
   if shown and w > 0 and h > 0 and OwlHUDDB.friendPins ~= false then
     for _, m in ipairs(marks) do
       local x, y = nil, nil
-      if m.map and m.map > 0 then x, y = api.OnShown(m, shown) end
+      -- the red patches for trouble seen are no longer drawn: they sat on top of quest marks. /owl hotpatches brings them back
+      local patch = m.kind == "hot" or m.kind == "death"
+      if m.map and m.map > 0 and (not patch or OwlHUDDB.hotPatches == true) then x, y = api.OnShown(m, shown) end
       if x then
         n = n + 1
         local p = Pin(n, canvas)
@@ -18891,7 +18943,7 @@ local function SongStop(fade)
   fl.music, fl.handle, fl.on, fl.nextAt, fl.file, fl.cur, fl.loop = nil, nil, false, nil, nil, nil, nil
 end
 local function SongStart(path, name, len)
-  if not OwlHUDDB.sound or type(PlaySoundFile) ~= "function" then return false end
+  if type(PlaySoundFile) ~= "function" then return false end          -- his Sounds switch is for his noises, not for the music
   if MusicOn() then
     if not pcall(PlayMusic, path) then return false end
     fl.music = true
@@ -20130,6 +20182,8 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Settings are sorted under plain names now: Audio, Talking, His look, Roost box and so on.",
+  "The red patches are gone from the map. His Sounds switch no longer turns off zone and flight music.",
   "A new opening when you cross into a land: crest, gold lines, whose territory it is, and its own music.",
   "Your own songs for zones: drop them in Media\\MyMusic. /owl mymusic tells you the file name to use.",
   "A song plays while you ride a gryphon, and fades when you land.",
