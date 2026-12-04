@@ -19156,7 +19156,7 @@ local function Card(zone, sub, as, asNew)
     end
   else
     A.cardTune = "zone_enter"
-    if not Sting("zone_enter") then Sting("title_card") end
+    Sting("zone_enter")          -- and nothing in its place if the file is not there yet: the old chime is retired
   end
   A.stats.cards = A.stats.cards + 1
 end
