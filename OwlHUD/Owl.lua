@@ -19133,18 +19133,28 @@ local function Card(zone, sub, as, asNew)
       if z and z.Hide then pcall(z.Hide, z) end
     end
   end
-  -- a short piece of music for the kind of land it is, and a run of notes over it for a land never seen before
-  if (OwlHUDDB.zoneSound ~= true or ZonePick(zone)) and not as and not asNew then          -- silent unless switched on (/owl zonesound); the previews always play
-  elseif OwlHUDDB.cardMusic == false then Snd("title_card")
-  else
+  -- The sound of arriving. One sting for every land (zone_enter), unless you ask for a different piece for each kind
+  -- of land. None on a gryphon, where lands go by one after another, and none where the land has a song of its own.
+  local function Sting(file)
+    if type(PlaySoundFile) ~= "function" then return false end
+    local ok, played = pcall(PlaySoundFile, MEDIA .. file .. ".ogg", "SFX")
+    return ok and played and true or false
+  end
+  local preview = as or asNew
+  local riding = Q("UnitOnTaxi", "player") and true or false
+  if not preview and (OwlHUDDB.zoneSound == false or riding or ZonePick(zone)) then
+    A.cardTune = nil
+  elseif preview or OwlHUDDB.cardMusic == true then
     A.cardTune = tune
-    -- your own song for this land comes first (Media\MyMusic), then your own for this kind of land, then his
     local mine = A.MySong(tune or "plain")
     A.cardMine = mine
     if not mine then
-      if not Snd("card_" .. tostring(tune or "plain")) then Snd("title_card") end
-      if fresh and C_Timer and C_Timer.After then C_Timer.After(0.55, function() if A.cardT and OwlHUDDB.cardMusic ~= false then Snd("card_new") end end) end
+      if not Sting("card_" .. tostring(tune or "plain")) then Sting("title_card") end
+      if fresh and C_Timer and C_Timer.After then C_Timer.After(0.55, function() if A.cardT then Sting("card_new") end end) end
     end
+  else
+    A.cardTune = "zone_enter"
+    if not Sting("zone_enter") then Sting("title_card") end
   end
   A.stats.cards = A.stats.cards + 1
 end
@@ -19235,12 +19245,12 @@ O.commands.titlenext = function()
   O.commands.titletest(order[tour])
 end
 O.commands.zonesound = function()
-  OwlHUDDB.zoneSound = OwlHUDDB.zoneSound ~= true
+  OwlHUDDB.zoneSound = OwlHUDDB.zoneSound == false
   O.Print("sound when you enter a zone" .. (OwlHUDDB.zoneSound and ": |cff40ff40on|r" or ": |cffff4040off|r"))
 end
 O.commands.cardmusic = function()
-  OwlHUDDB.cardMusic = OwlHUDDB.cardMusic == false
-  O.Print("music with a zone's name" .. (OwlHUDDB.cardMusic and ": |cff40ff40on|r" or ": |cffff4040off|r (the old single chime plays)"))
+  OwlHUDDB.cardMusic = OwlHUDDB.cardMusic ~= true
+  O.Print("a different piece for each kind of land" .. (OwlHUDDB.cardMusic and ": |cff40ff40on|r" or ": |cffff4040off|r (the one arriving sound plays everywhere)"))
 end
 
 -- ---------- one clock for all of it ----------
@@ -19321,8 +19331,8 @@ Owl.moreSets[#Owl.moreSets + 1] = { "Old adventure", {
   { "Hide the game's own zone names", "zonequiet", function() return OwlHUDDB.zoneQuiet ~= false end },
   { "Show a find held up", "itemget", function() return "play" end },
   { "Show a zone name", "titletest", function() return "play" end },
-  { "Sound when you enter a zone", "zonesound", function() return OwlHUDDB.zoneSound == true end },
-  { "Music with a zone's name", "cardmusic", function() return OwlHUDDB.cardMusic ~= false end },
+  { "Sound when you enter a zone", "zonesound", function() return OwlHUDDB.zoneSound ~= false end },
+  { "A piece for each kind of land instead", "cardmusic", function() return OwlHUDDB.cardMusic == true end },
   { "Hear the next kind of land", "titlenext", function() return "play" end },
   { "Your own song for this land", "mymusic", function() return "how" end },
   { "Your songs as a land's music", "zonesongs", function() return OwlHUDDB.zoneSongs ~= false end },
@@ -20234,6 +20244,7 @@ do
 local NEWS = {
   "Settings are sorted under plain names now: Audio, Talking, His look, Roost box and so on.",
   "A Map icons group in Settings: every kind of mark on the map and minimap has its own switch.",
+  "A new sound when you enter a zone: a trumpet and choir. Not on a gryphon.",
   "The red patches are gone from the map. His Sounds switch no longer turns off zone and flight music.",
   "A new opening when you cross into a land: crest, gold lines, whose territory it is, and its own music.",
   "Your own songs for zones: drop them in Media\\MyMusic. /owl mymusic tells you the file name to use.",

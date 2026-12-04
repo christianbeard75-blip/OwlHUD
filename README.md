@@ -39,7 +39,9 @@ That is all. It fetches the newest version from this page and puts it in the rig
 - **Map icons, one by one.** A new Map icons group in Settings has a switch for each kind of mark the owl puts on your map and minimap: where a kill counted, where a quest item dropped, marks from friends, and the rest.
 - **Music is separate from his sounds.** Turning off the owl's Sounds no longer turns off the zone and gryphon music; those have their own switches under Audio.
 
-A `/reload` is enough for this one if you already have 6.5.
+- **A sound when you enter a zone.** A soft trumpet and choir as the name comes up. Not on a gryphon, and not in a zone that has its own song. The switch is under Audio.
+
+This one adds a sound file, so close the game completely and start it again after updating.
 
 ## Earlier, in 6.5
 
