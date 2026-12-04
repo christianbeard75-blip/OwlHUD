@@ -18949,7 +18949,7 @@ end
 -- With the game's music on, the song takes the music's place and loops by itself. With the game's music off it plays
 -- as a sound, and is started again at its end when its length is known.
 local FLIGHT_LEN = 19.2
-local SONG_LEN = { ["flying.mp3"] = 162.84, ["stormwind city.mp3"] = 158.42 }
+local SONG_LEN = { ["flying.mp3"] = 162.84, ["stormwind city.mp3"] = 158.42, ["booty bay.mp3"] = 122.40 }
 local fl = { on = false, polled = 0, taxi = false, has = {} }
 A.flight = fl
 local function MusicOn() return type(PlayMusic) == "function" and tostring(Plain(Q("GetCVar", "Sound_EnableMusic"))) == "1" end
@@ -19014,6 +19014,19 @@ local function ZonePick(zone)
   end
   return nil
 end
+-- A song can also belong to a place inside a land: Booty Bay.mp3 plays in Booty Bay, which is a corner of Stranglethorn.
+-- The game gives rooms inside such a place their own names, so the ones known are counted as the place itself, and
+-- for any other the song is given half a minute's grace before it is taken to mean you have walked out.
+local AREA_PARENT = { ["The Salty Sailor Tavern"] = "Booty Bay", ["The Old Port Authority"] = "Booty Bay", ["Booty Bay Bank"] = "Booty Bay" }
+local AREA_GRACE = 30
+local function AreaPick(sub)
+  sub = SongName(AREA_PARENT[tostring(sub or "")] or sub)
+  if sub == "" or OwlHUDDB.myMusic == false or OwlHUDDB.zoneSongs == false then return nil end
+  for _, ext in ipairs({ ".mp3", ".ogg" }) do
+    if Has(sub .. ext) then return MEDIA .. "MyMusic\\" .. sub .. ext, sub .. ext, SONG_LEN[(sub .. ext):lower()] end
+  end
+  return nil
+end
 local function FlightStep()
   local now = Now()
   if not fl.swept then
@@ -19029,12 +19042,23 @@ local function FlightStep()
     if zone ~= fl.zone or fl.zoneKey ~= tostring(OwlHUDDB.myMusic) .. tostring(OwlHUDDB.zoneSongs) then
       fl.zone, fl.zoneKey = zone, tostring(OwlHUDDB.myMusic) .. tostring(OwlHUDDB.zoneSongs)
       fl.zonePath, fl.zoneName, fl.zoneLen = ZonePick(zone)
+      fl.sub = nil
+      if fl.areaZone ~= zone then fl.areaPath, fl.areaName, fl.areaLen, fl.areaLeft = nil, nil, nil, nil end
     end
+    local sub = Str(Plain(Q("GetSubZoneText"))) or ""
+    if sub ~= fl.sub then
+      fl.sub = sub
+      local aPath, aName, aLen = AreaPick(sub)
+      if aPath then fl.areaPath, fl.areaName, fl.areaLen, fl.areaZone, fl.areaLeft = aPath, aName, aLen, zone, nil
+      elseif fl.areaPath and not fl.areaLeft then fl.areaLeft = now end
+    end
+    if fl.areaPath and fl.areaLeft and now - fl.areaLeft > AREA_GRACE then fl.areaPath, fl.areaName, fl.areaLen, fl.areaLeft = nil, nil, nil, nil end
   end
   if fl.testUntil then
     if now >= fl.testUntil then SongStop(1200) fl.testUntil = nil end
   else
     local path, name, len = fl.zonePath, fl.zoneName, fl.zoneLen
+    if fl.areaPath then path, name, len = fl.areaPath, fl.areaName, fl.areaLen end        -- the place within the land comes first
     if fl.taxi and OwlHUDDB.flightMusic ~= false then
       if not fl.since then fl.since = now end
       if now - fl.since > 1.2 then
@@ -19045,7 +19069,7 @@ local function FlightStep()
     if path ~= fl.cur then
       if fl.on then SongStop(1800) end
       if path and fl.failed ~= path then
-        if SongStart(path, name, len, path == fl.zonePath and ZONE_GAP or nil) then
+        if SongStart(path, name, len, (path == fl.zonePath or path == fl.areaPath) and ZONE_GAP or nil) then
           fl.failed = nil
           A.stats.flights = (A.stats.flights or 0) + 1
         else fl.failed = path end
@@ -19080,7 +19104,9 @@ O.commands.mymusic = function(arg)
   if arg == "off" or arg == "on" then OwlHUDDB.myMusic = arg == "on" O.Print("your own songs" .. (OwlHUDDB.myMusic and ": |cff40ff40on|r" or ": |cffff4040off|r")) return end
   if arg == "stop" then SongStop(500) fl.failed = fl.zonePath return end
   local zone = Str(Plain(Q("GetRealZoneText"))) or "?"
-  local _, got = ZonePick(zone)
+  local sub = Str(Plain(Q("GetSubZoneText"))) or ""
+  local _, got = AreaPick(sub)
+  if not got then _, got = ZonePick(zone) end
   if got then
     O.Print("this land has a song of yours: |cffffd870" .. got .. "|r. It plays in place of the game's music while you are here.")
     if not MusicOn() then O.Print("the game's music is off, so it plays as a sound: it follows the sound-effects volume.") end
@@ -19165,7 +19191,7 @@ local function Card(zone, sub, as, asNew)
   end
   local preview = as or asNew
   local riding = Q("UnitOnTaxi", "player") and true or false
-  if not preview and (OwlHUDDB.zoneSound == false or riding or ZonePick(zone)) then
+  if not preview and (OwlHUDDB.zoneSound == false or riding or ZonePick(zone) or AreaPick(Str(Plain(Q("GetSubZoneText"))))) then
     A.cardTune = nil
   elseif preview or OwlHUDDB.cardMusic == true then
     A.cardTune = tune
@@ -20270,6 +20296,7 @@ local NEWS = {
   "A new sound when you enter a zone: a trumpet and choir. Not on a gryphon.",
   "No more noise as he starts to speak. Only the soft low tone when he finishes.",
   "A city's own song rests five minutes between plays; the game's music fills the gap.",
+  "Booty Bay has a song of its own. Songs can now belong to a place inside a zone.",
   "The red patches are gone from the map. His Sounds switch no longer turns off zone and flight music.",
   "A new opening when you cross into a land: crest, gold lines, whose territory it is, and its own music.",
   "Your own songs for zones: drop them in Media\\MyMusic. /owl mymusic tells you the file name to use.",

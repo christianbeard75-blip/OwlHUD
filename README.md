@@ -39,6 +39,8 @@ That is all. It fetches the newest version from this page and puts it in the rig
 - **Map icons, one by one.** A new Map icons group in Settings has a switch for each kind of mark the owl puts on your map and minimap: where a kill counted, where a quest item dropped, marks from friends, and the rest.
 - **Music is separate from his sounds.** Turning off the owl's Sounds no longer turns off the zone and gryphon music; those have their own switches under Audio.
 
+- **Booty Bay has its own song,** and songs can now belong to a place inside a zone, not only a whole zone. A zone's or place's song plays once, rests five minutes while the game's music returns, then plays again.
+- **No more noise as he starts to speak.** Only the soft tone when he finishes.
 - **A sound when you enter a zone.** A soft trumpet and choir as the name comes up. Not on a gryphon, and not in a zone that has its own song. The switch is under Audio.
 
 This one adds a sound file, so close the game completely and start it again after updating.

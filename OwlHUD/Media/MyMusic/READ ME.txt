@@ -16,6 +16,11 @@ Drop .mp3 or .ogg files in this folder and the owl plays them when the zone's na
       sanctuary.mp3    sanctuaries
       plain.mp3        anywhere else (dungeons and such)
 
+   A place inside a zone can have its own song too: name the file after the place,
+   as the game writes it under the minimap.
+      Booty Bay.mp3
+   A zone's or place's song plays once, rests five minutes, then plays again.
+
 3. A song for gryphon flights: name it
       flying.mp3
    It starts a moment after take-off and fades when you land.
