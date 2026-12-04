@@ -18941,6 +18941,7 @@ local function SongStop(fade)
   if fl.music and type(StopMusic) == "function" then pcall(StopMusic) end
   if fl.handle and type(StopSound) == "function" then pcall(StopSound, fl.handle, fade or 1500) end
   fl.music, fl.handle, fl.on, fl.nextAt, fl.file, fl.cur, fl.loop = nil, nil, false, nil, nil, nil, nil
+  OwlHUDDB.songHandle, OwlHUDDB.songMusic = nil, nil
 end
 local function SongStart(path, name, len)
   if type(PlaySoundFile) ~= "function" then return false end          -- his Sounds switch is for his noises, not for the music
@@ -18954,6 +18955,9 @@ local function SongStart(path, name, len)
     if len then fl.nextAt, fl.loop = Now() + len, len end
   end
   fl.cur, fl.on, fl.file = path, true, name
+  -- a song outlives a /reload, and the owl that started it does not: what was started is written down so the next
+  -- owl can stop it before starting his own, or the two play on top of each other
+  OwlHUDDB.songHandle, OwlHUDDB.songMusic = fl.handle, fl.music
   return name
 end
 local function FlightPick()
@@ -18979,6 +18983,12 @@ local function ZonePick(zone)
 end
 local function FlightStep()
   local now = Now()
+  if not fl.swept then
+    fl.swept = true
+    if OwlHUDDB.songHandle and type(StopSound) == "function" then pcall(StopSound, OwlHUDDB.songHandle, 0) end
+    if OwlHUDDB.songMusic and type(StopMusic) == "function" then pcall(StopMusic) end
+    OwlHUDDB.songHandle, OwlHUDDB.songMusic = nil, nil
+  end
   if now - fl.polled > 0.5 then
     fl.polled = now
     fl.taxi = Q("UnitOnTaxi", "player") and true or false
@@ -19014,9 +19024,10 @@ local function FlightStep()
   if fl.on and fl.nextAt and now >= fl.nextAt and fl.cur then
     local ok, played, h = pcall(PlaySoundFile, fl.cur, "SFX")
     fl.nextAt = now + (fl.loop or FLIGHT_LEN)
-    if ok and played then fl.handle = h end
+    if ok and played then fl.handle = h OwlHUDDB.songHandle = h end
   end
 end
+O.On("PLAYER_LOGOUT", function() pcall(SongStop, 0) end)
 O.commands.mymusic = function(arg)
   arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
   if arg == "off" or arg == "on" then OwlHUDDB.myMusic = arg == "on" O.Print("your own songs" .. (OwlHUDDB.myMusic and ": |cff40ff40on|r" or ": |cffff4040off|r")) return end
