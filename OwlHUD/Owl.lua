@@ -18594,14 +18594,16 @@ local perchFrame = _G.OwlHUDPerch
 local A = { t = 0, stats = { blips = 0, gets = 0, cards = 0, coloured = 0 } }
 local function Want(key) return OwlHUDDB[key] ~= false and OwlHUDDB.fancy end
 local function Snd(file)
-  if not OwlHUDDB.sound or OwlHUDDB.talkSound == false or type(PlaySoundFile) ~= "function" then return false end
+  if not OwlHUDDB.sound or type(PlaySoundFile) ~= "function" then return false end
   local ok, played = pcall(PlaySoundFile, MEDIA .. file .. ".ogg", "SFX")
   return ok and played and true or false
 end
 -- a line opening: two low notes in place of the game's high click. True means it was dealt with (played, or he has
 -- been told to keep quiet), so the old click stays silent
-O.TalkOpen = function() if OwlHUDDB.talkSound == false then return true end return Snd("talk_open") end
-O.TalkUrgent = function() if OwlHUDDB.talkSound == false then return true end return Snd("talk_urgent") end
+-- No sound as he starts to speak any more: nobody kept it on. True tells the caller it is dealt with, so the game's
+-- own click stays silent too. The soft tone as he finishes is the only one left, with its own switch (talkEnd).
+O.TalkOpen = function() return true end
+O.TalkUrgent = function() return true end
 
 -- ---------- key words in colour ----------
 local PLACES = { "Stormwind", "Ironforge", "Darnassus", "Orgrimmar", "Thunder Bluff", "Undercity", "Goldshire", "Booty Bay", "Ratchet", "Gadgetzan", "Everlook", "Shattrath", "Dalaran" }
@@ -18927,7 +18929,7 @@ end
 -- land (friendly, contested, hostile, sanctuary, plain). The game cannot list a folder, so each name is simply tried.
 local function SongName(zone) return (tostring(zone or ""):gsub('[\\/:%*%?"<>|]', ""):gsub("%s+$", "")) end
 A.MySong = function(name)
-  if OwlHUDDB.myMusic == false or not OwlHUDDB.sound or OwlHUDDB.talkSound == false or type(PlaySoundFile) ~= "function" then return false end
+  if OwlHUDDB.myMusic == false or type(PlaySoundFile) ~= "function" then return false end
   name = SongName(name)
   if name == "" then return false end
   for _, ext in ipairs({ ".mp3", ".ogg" }) do
@@ -19266,7 +19268,7 @@ ticker:SetScript("OnUpdate", function(_, e)
       A.stillT = 0
     elseif n > 0 and not ended then
       A.stillT = (A.stillT or 0) + e
-      if A.stillT > 0.5 then ended = true Snd("talk_end") end
+      if A.stillT > 0.5 then ended = true if OwlHUDDB.talkEnd ~= false then Snd("talk_end") end end
     end
     lastLen = n
   else lastLen, ended = 0, true end
@@ -19306,7 +19308,7 @@ local function Toggle(key, label)
     O.Print(label .. (OwlHUDDB[key] and ": |cff40ff40on|r" or ": |cffff4040off|r"))
   end
 end
-O.commands.talksound = Toggle("talkSound", "the low notes as he starts and ends a line")
+O.commands.talksound = Toggle("talkEnd", "the soft low tone as he finishes a line")
 O.commands.talkcolour = Toggle("talkColour", "key words in colour")
 O.commands.itemgettoggle = Toggle("itemGet", "rare finds held up")
 O.commands.boxweather = Toggle("boxWeather", "weather inside the roost box")
@@ -19320,7 +19322,7 @@ end
 Owl.moreSets = Owl.moreSets or {}
 Owl.moreSets[#Owl.moreSets + 1] = { "Old adventure", {
   { "Speech box", "bubble", function() return OwlHUDDB.bubble == "ocarina" and "old adventure" or OwlHUDDB.bubble or "parchment" end },
-  { "Low notes when he speaks", "talksound", function() return OwlHUDDB.talkSound ~= false end },
+  { "Soft tone when he finishes speaking", "talksound", function() return OwlHUDDB.talkEnd ~= false end },
   { "Key words in colour", "talkcolour", function() return OwlHUDDB.talkColour ~= false end },
   { "Rare finds held up in light", "itemgettoggle", function() return OwlHUDDB.itemGet ~= false end },
   { "Box backdrop follows the hour", "boxauto", function() return OwlHUDDB.boxBack == "auto" end },
@@ -20245,6 +20247,7 @@ local NEWS = {
   "Settings are sorted under plain names now: Audio, Talking, His look, Roost box and so on.",
   "A Map icons group in Settings: every kind of mark on the map and minimap has its own switch.",
   "A new sound when you enter a zone: a trumpet and choir. Not on a gryphon.",
+  "No more noise as he starts to speak. Only the soft low tone when he finishes.",
   "The red patches are gone from the map. His Sounds switch no longer turns off zone and flight music.",
   "A new opening when you cross into a land: crest, gold lines, whose territory it is, and its own music.",
   "Your own songs for zones: drop them in Media\\MyMusic. /owl mymusic tells you the file name to use.",
