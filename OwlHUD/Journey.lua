@@ -633,7 +633,7 @@ local IDLE_LINES = {}
 for _, line in ipairs(IDLE_COMMON) do IDLE_LINES[#IDLE_LINES + 1] = line end
 for _, line in ipairs(CLASS_TIPS[CLASS] or {}) do IDLE_LINES[#IDLE_LINES + 1] = line end
 
-local CHATTY = { quiet = nil, normal = { 540, 840 }, chatty = { 240, 420 } }
+local CHATTY = { quiet = nil, normal = { 1200, 1800 }, chatty = { 300, 540 } }
 local CHATTY_NEXT = { quiet = "normal", normal = "chatty", chatty = "quiet" }
 local GOLD_STEPS = { 1, 5, 10, 25, 50, 75, 100, 150, 200, 300, 500, 1000 }
 local KILL_STEPS = { [25] = true, [50] = true, [100] = true, [150] = true, [200] = true, [300] = true, [500] = true }
@@ -1026,7 +1026,7 @@ end)
 O.commands.chatty = function()
   OwlHUDDB.chatty = CHATTY_NEXT[OwlHUDDB.chatty or "normal"] or "normal"
   ScheduleIdle()
-  local words = { quiet = "quiet: only when something happens", normal = "normal: a remark every 10 minutes or so", chatty = "chatty: a remark every 5 minutes or so" }
+  local words = { quiet = "quiet: only when something happens", normal = "normal: what matters, and a remark now and then", chatty = "chatty: everything he has to say" }
   O.Print("owl is " .. words[OwlHUDDB.chatty] .. ".")
 end
 
@@ -1079,9 +1079,35 @@ end
 
 local hushUntil = 0
 local baseSay = Say
+-- How much he says. Every line has a family, the letters its key begins with.
+--   KEEP: warnings and things you would want to know. Never held back.
+--   LOUD: frequent and of little use ("New quest:", "Back on your feet."). Only heard when he is set to chatty.
+--   everything else with a cooldown is a small remark, and small remarks are spaced out: at most one every 90
+--   seconds on normal, every 4 minutes on quiet, every 20 seconds on chatty. One that comes too soon is dropped.
+-- A line asked for (no cooldown) or flagged for a fight or as urgent is never held back.
+local KEEP = {}
+for w in ("foe foezone knowfoe hotzone enemy sense dur bags hearth noblessing noaura blessinglow nobuff debuff deadcd stance talent train trainer " ..
+  "mail auctionmailwait outbid quests questlog queststuck questzone restedout struggle vendrepair vendfood needvendor supply bis bisbags sell gearbroken gearnone gearpole " ..
+  "alert marketreport friend shared rarehere rareback deathspot lowmana closecall flightmiss hoot ask ready notready almost grad"):gmatch("%a+") do KEEP[w] = true end
+local LOUD = {}
+for w in ("questnew goodloot newgear letter alive back afk wake moodback praise grey questgrey stock pullrest solo resting zone sawfall sawoops sawcritter sawinspect " ..
+  "sawskim sawlook sawswim sawstill knowcritter knowmap guesszone skyclear dream vocab mate with care dry notes runmem starts"):gmatch("%a+") do LOUD[w] = true end
+local SMALL_GAP = { quiet = 240, normal = 90, chatty = 20 }
+local lastSmall = -1000
+O.OwlPace = { kept = 0, dropped = 0, loud = 0 }
 Say = function(key, lines, cooldown, flags)
   local urgent = flags and flags:find("u", 1, true) and true or false
   if GetTime() < hushUntil and not urgent and key ~= "hoot" and key:sub(1, 3) ~= "ask" then return false end
+  local family = tostring(key):match("^%a+") or ""
+  local level = OwlHUDDB.chatty or "normal"
+  local small = false
+  if not (flags and flags ~= "") and not KEEP[family] then
+    if LOUD[family] then
+      if level ~= "chatty" then O.OwlPace.loud = O.OwlPace.loud + 1 return false end
+      small = true
+    elseif (cooldown or 120) > 0 then small = true end
+  end
+  if small and GetTime() - lastSmall < (SMALL_GAP[level] or 90) then O.OwlPace.dropped = O.OwlPace.dropped + 1 return false end
   -- on a flight path he keeps quiet about what is on the ground (Owl.lua decides)
   if O.OwlGate then
     local okG, pass = pcall(O.OwlGate, key)
@@ -1103,6 +1129,8 @@ Say = function(key, lines, cooldown, flags)
     if ok and flavoured then lines = flavoured end
   end
   local said = baseSay(key, lines, cooldown, flags)
+  if said and small then lastSmall = GetTime() end
+  if said then O.OwlPace.kept = O.OwlPace.kept + 1 end
   if said then
     local item = urgent and queue[1] or queue[#queue]
     if item then

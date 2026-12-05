@@ -13658,7 +13658,7 @@ local function BuildSettings(page)
     { "Menus", { "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
     { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
-    { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifepellet", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "pellet", "molt" } },
+    { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
     { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
     { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle" } },
@@ -17191,7 +17191,7 @@ end
 do
 local perchFrame = _G.OwlHUDPerch
 local L = { parts = {}, live = {}, t = 0, slow = 0, stats = { strikes = 0, runes = 0, molts = 0, glances = 0 }, test = {} }
-local FEATURES = { "strike", "glance", "night", "weather", "mood", "spirit", "rune", "pellet", "molt", "friends", "camp" }
+local FEATURES = { "strike", "glance", "night", "weather", "mood", "spirit", "rune", "molt", "friends", "camp" }
 local LABEL = { strike = "strikes when you land a kill", glance = "glances at what you target", night = "fireflies at night, drowsy at noon", weather = "rain, snow and sand on his feathers",
   mood = "smoulders on a kill streak, sulks after deaths", spirit = "turns spirit and looks to your body when you are a ghost", rune = "a rune circle on your big cooldowns",
   pellet = "coughs up a pellet now and then", molt = "sheds feathers every fifth level", trophies = "trophies hung under his perch", friends = "greets and bows with friends' owls", camp = "a campfire when you sit, eat or drink" }
@@ -17489,14 +17489,6 @@ local function Slow(now, size)
     local sn = math.sin(L.way)
     if sn > 0.35 then Glance("owl_left.tga", 1.3) elseif sn < -0.35 then Glance("owl_right.tga", 1.3) end
   end
-  -- a pellet when one is due
-  if On("pellet") then
-    if not L.nextPellet then L.nextPellet = now + R(1200, 2400) end
-    if L.pelletUntil and now > L.pelletUntil then L.pellet:Hide() L.pelletUntil = nil L.nextPellet = now + R(1500, 2700) end
-    if not L.pelletUntil and now >= L.nextPellet and not Plain(UnitAffectingCombat("player")) and not Q("UnitIsAFK", "player") and not Q("UnitIsDeadOrGhost", "player") then
-      if not DropPellet() then L.nextPellet = now + 60 end
-    end
-  end
   -- friends' owls: a nod when one turns up
   if On("friends") then
     L.known = L.known or {}
@@ -17764,23 +17756,14 @@ O.commands.life = function(arg)
     After(7, function() L.test.sky, L.test.hour = nil, 23 end)
     After(7, function() L.test.hour, L.test.camp = 12, true end)
     After(6, function() L.test.camp = false L.heatN, L.heatAt = 12, Now() end)
-    After(1, function() L.test = {} DropPellet() end)
-    O.Print("a tour of his living details, about fifty seconds: strike, rune, molt, rain, snow, sand, night, camp, a streak, a pellet.")
+    After(1, function() L.test = {} end)
+    O.Print("a tour of his living details, about fifty seconds: strike, rune, molt, rain, snow, sand, night, camp, a streak.")
   else
     O.Print("Living details" .. (OwlHUDDB.lifeAll == false and " (all |cffff4040off|r)" or "") .. ". /owl life <name> on|off, /owl life test for a tour.")
     for _, n in ipairs(FEATURES) do O.Print("  |cffffd100" .. n .. "|r " .. (OwlHUDDB.life[n] == false and "|cffff4040off|r" or "|cff40ff40on|r") .. "  " .. LABEL[n]) end
   end
 end
 O.commands.lifetoggle = function() O.commands.life("toggle") end
-O.commands.pellet = function()
-  if L.pellet then L.nextPellet = 0 if not DropPellet() then O.Print("he has to be on his perch for that.") end else O.Print("give him a moment after logging in.") end
-end
-O.commands.pellets = function()
-  local db = PelletDB()
-  local have = {}
-  for _, f in ipairs(FINDS) do if db.finds[f] then have[#have + 1] = f end end
-  O.Print("Pellets picked apart: " .. db.opened .. ". Oddities kept: " .. #have .. " of " .. #FINDS .. (#have > 0 and (": " .. table.concat(have, ", ") .. ".") or "."))
-end
 O.commands.molt = function() Molt(true) end
 O.commands.mood = function()
   O.Print("Kill streak: " .. L.heatN .. " (he smoulders from 5, burns from 10; it cools by one every 40 seconds). Deaths since the last kill: " .. L.sullen .. " (he sulks from 2).")
@@ -18370,7 +18353,7 @@ end
 O.commands.lifetour = function() O.commands.life("test") end
 O.commands.reactall = function() O.commands.react("") end
 local FEATURES = { { "strike", "Strikes when you land a kill" }, { "glance", "Glances at your target" }, { "night", "Fireflies at night, drowsy at noon" }, { "weather", "Rain, snow and sand on him" },
-  { "mood", "Kill streaks and sulks" }, { "spirit", "Spirit form when you are a ghost" }, { "rune", "Rune circle on big cooldowns" }, { "pellet", "Owl pellets to pick apart" },
+  { "mood", "Kill streaks and sulks" }, { "spirit", "Spirit form when you are a ghost" }, { "rune", "Rune circle on big cooldowns" },
   { "molt", "Sheds feathers every fifth level" }, { "friends", "Greets friends' owls" }, { "camp", "Campfire when you rest" } }
 local function LifeOn(n) return not (type(OwlHUDDB.life) == "table" and OwlHUDDB.life[n] == false) end
 local alive = {
@@ -18390,7 +18373,6 @@ alive[#alive + 1] = { "Soul fire eyes in a fight", "eyesbattle", function() retu
 alive[#alive + 1] = { "Tour the living details", "lifetour", function() return "play" end }
 alive[#alive + 1] = { "Show every reaction", "reactall", function() return "play" end }
 alive[#alive + 1] = { "See him fly", "flytest", function() return "play" end }
-alive[#alive + 1] = { "Cough up a pellet", "pellet", function() return "now" end }
 alive[#alive + 1] = { "Shed feathers", "molt", function() return "now" end }
 Owl.moreSets = {
   { "Roost box", {
@@ -20238,6 +20220,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He talks less: small remarks are spaced out and the least useful ones are gone. No more pellets.",
   "A tidy-up: unused sounds and switches removed. Nothing you use has changed.",
   "Settings are sorted under plain names now: Audio, Talking, His look, Roost box and so on.",
   "A Map icons group in Settings: every kind of mark on the map and minimap has its own switch.",
