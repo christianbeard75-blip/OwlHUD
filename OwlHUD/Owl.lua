@@ -12977,7 +12977,15 @@ local lastMoney = nil
 O.On("PLAYER_MONEY", function()
   local now = Owl.Money and Owl.Money()
   if type(now) ~= "number" then return end
-  if lastMoney and now > lastMoney then local w = Week() w.gold = (Num(w.gold) or 0) + (now - lastMoney) end
+  if lastMoney and now > lastMoney then
+    local w = Week()
+    w.gold = (Num(w.gold) or 0) + (now - lastMoney)
+    if Owl.atVendor then w.junk = (Num(w.junk) or 0) + (now - lastMoney) end          -- what you sold to a vendor
+  elseif lastMoney and now < lastMoney then
+    local w = Week()
+    w.spent = (Num(w.spent) or 0) + (lastMoney - now)
+    if Owl.repairAt and Now() - Owl.repairAt < 2 then w.repair = (Num(w.repair) or 0) + (lastMoney - now) Owl.repairAt = nil end
+  end
   lastMoney = now
 end)
 O.On("PLAYER_ENTERING_WORLD", function() local now = Owl.Money and Owl.Money() if type(now) == "number" then lastMoney = now end Week() end)
@@ -13025,6 +13033,114 @@ do
     lastX, lastY, lastMap = x, y, map
   end)
 end
+-- And a good many more, some of them of no use at all. All this week, all counted from what the game itself tells him.
+O.On("MERCHANT_SHOW", function() Owl.atVendor = true end)
+O.On("MERCHANT_CLOSED", function() Owl.atVendor = false end)
+if type(hooksecurefunc) == "function" then
+  pcall(hooksecurefunc, "RepairAllItems", function() Owl.repairAt = Now() end)
+  pcall(hooksecurefunc, "JumpOrAscendStart", function() Bump("jumps") end)
+  pcall(hooksecurefunc, "DoEmote", function(token)
+    Bump("emotes")
+    if type(token) == "string" and token:upper() == "DANCE" then Bump("dances") end
+  end)
+end
+O.On("CHAT_MSG_LOOT", function(msg)
+  msg = Plain(msg)
+  if type(msg) ~= "string" then return end
+  if msg:find("^You won") then Bump("rolls") return end
+  if msg:find("^You receive loot") or msg:find("^You receive item") then
+    Bump("looted")
+    local colour = msg:match("|c(%x%x%x%x%x%x%x%x)|Hitem")
+    colour = colour and colour:lower():sub(3)
+    if colour == "0070dd" or colour == "a335ee" or colour == "ff8000" then Bump("rares") end
+  end
+end)
+O.On("CHAT_MSG_SYSTEM", function(msg)
+  msg = Plain(msg)
+  if type(msg) ~= "string" then return end
+  local me = Me()
+  if msg:find("A buyer has been found for your auction", 1, true) then Bump("sales") return end
+  local winner, loser = msg:match("^(.-) has defeated (.-) in a duel")
+  if winner then
+    if winner == me then Bump("duelw") elseif loser == me then Bump("duell") end
+    return
+  end
+  local who, roll, lo, hi = msg:match("^(.-) rolls (%d+) %((%d+)%-(%d+)%)")
+  if who == me and tonumber(lo) == 1 and tonumber(hi) == 100 then
+    local w = Week()
+    if (tonumber(roll) or 0) > (Num(w.highroll) or 0) then w.highroll = tonumber(roll) end
+    return
+  end
+  if msg:find("You feel tipsy", 1, true) or msg:find("You feel drunk", 1, true) or msg:find("completely smashed", 1, true) then Bump("drunk") end
+end)
+O.On("LOOT_OPENED", function() if type(IsFishingLoot) == "function" and Plain(IsFishingLoot()) then Bump("fish") end end)
+O.On("SCREENSHOT_SUCCEEDED", function() Bump("shots") end)
+O.On("CHAT_MSG_WHISPER_INFORM", function() Bump("whispers") end)
+O.On("PLAYER_DEAD", function()
+  local w = Week()
+  w.lifeNow = 0
+  if Plain(Q("IsResting")) then Bump("citydeaths") end
+end)
+do
+  local SPELL = { ["Hearthstone"] = "hearths", ["Food"] = "snacks", ["Drink"] = "snacks" }
+  O.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
+    if Plain(unit) ~= "player" then return end
+    local name = Str(Plain(Q("GetSpellInfo", Plain(spellID))))
+    if name and SPELL[name] then Bump(SPELL[name]) end
+  end)
+  -- the map: how often you opened it
+  local hooked = false
+  local function HookMap()
+    if hooked or not (WorldMapFrame and WorldMapFrame.HookScript) then return end
+    hooked = pcall(WorldMapFrame.HookScript, WorldMapFrame, "OnShow", function() Bump("maps") end)
+  end
+  O.On("PLAYER_ENTERING_WORLD", HookMap)
+  -- things that are a state, looked at every two seconds: in a fight, swimming, a ghost, stood still, on a gryphon, away
+  local tick, minute, wasTaxi, wasAfk, lastX, lastY = 0, 0, false, false, nil, nil
+  local watcher = CreateFrame("Frame")
+  watcher:SetScript("OnUpdate", function(_, e)
+    tick, minute = tick + e, minute + e
+    if minute >= 60 then
+      minute = 0
+      -- the longest you have gone without dying, in minutes played
+      if not Q("UnitIsDeadOrGhost", "player") and not Q("UnitIsAFK", "player") then
+        local w = Week()
+        w.lifeNow = (Num(w.lifeNow) or 0) + 1
+        if w.lifeNow > (Num(w.life) or 0) then w.life = w.lifeNow end
+      end
+    end
+    if tick < 2 then return end
+    tick = 0
+    local part = 2 / 60
+    local afk = Q("UnitIsAFK", "player") and true or false
+    if afk and not wasAfk then Bump("afk") end
+    wasAfk = afk
+    local taxi = Q("UnitOnTaxi", "player") and true or false
+    if taxi and not wasTaxi then Bump("flights") end
+    wasTaxi = taxi
+    if Plain(Q("UnitIsGhost", "player")) then Bump("ghost", part) end
+    if Plain(Q("UnitAffectingCombat", "player")) then Bump("combat", part) end
+    if Plain(Q("IsSwimming")) then Bump("swim", part) end
+    local ok, y, x = pcall(function() return UnitPosition("player") end)
+    x, y = ok and Num(Plain(x)) or nil, ok and Num(Plain(y)) or nil
+    if x and y and lastX and not afk and not taxi and math.abs(x - lastX) < 0.5 and math.abs(y - lastY) < 0.5 then Bump("still", part) end
+    lastX, lastY = x, y
+  end)
+end
+-- The numbers go from owl to owl in three short letters: FLK (the first fifteen), then FLA and FLB with these.
+-- Money travels in silver, to keep the letters short.
+local KEYS_A = { "spent", "repair", "junk", "sales", "looted", "rares", "life", "ghost", "duelw", "duell", "rolls", "highroll", "fish", "flights" }
+local KEYS_B = { "combat", "jumps", "drunk", "maps", "swim", "still", "emotes", "dances", "hearths", "snacks", "shots", "whispers", "afk", "citydeaths" }
+local IN_SILVER = { spent = true, repair = true, junk = true }
+local function MoreLine(keys)
+  local w = Week()
+  local out = { 1, w.id }
+  for _, k in ipairs(keys) do
+    local v = Num(w[k]) or 0
+    out[#out + 1] = math.floor(IN_SILVER[k] and v / 100 or v)
+  end
+  return table.concat(out, ";")
+end
 local function Lands()
   local n = 0
   if type(OwlHUDDB.landsSeen) == "table" then for _ in pairs(OwlHUDDB.landsSeen) do n = n + 1 end end
@@ -13046,6 +13162,8 @@ local function Tell(who, force)
   if not force and toldAt[who] and Now() - toldAt[who] < 120 then return end
   toldAt[who] = Now()
   Whisper(who, "FLK", MyLine())
+  Whisper(who, "FLA", MoreLine(KEYS_A))
+  Whisper(who, "FLB", MoreLine(KEYS_B))
 end
 local function TellAll() for who in pairs(friends) do Tell(who, true) end end
 
@@ -13059,18 +13177,24 @@ local CHALLENGES = {
   { key = "gold", goal = 2000000, text = "Earn 200 gold between you", money = true },
 }
 local function Challenge() return CHALLENGES[WeekId() % #CHALLENGES + 1] end
+-- level, bond and lands are how things stand; every other number is this week's and starts again on Tuesday
+local WEEKLY = { "gold", "kills", "deaths", "runs", "levels", "quests", "pvp", "mins", "gathered", "yards" }
 local function Members()
   -- you, and every friend whose owl has reported in this week
   local w = Week()
-  local out = { { name = Me(), me = true, level = Level(), gold = Num(w.gold) or 0, kills = Num(w.kills) or 0, deaths = Num(w.deaths) or 0, runs = Num(w.runs) or 0, levels = Num(w.levels) or 0, bond = Owl.BondLevel and Owl.BondLevel() or 1,
-    quests = Num(w.quests) or 0, pvp = Num(w.pvp) or 0, mins = Num(w.mins) or 0, gathered = Num(w.gathered) or 0, yards = Num(w.yards) or 0, lands = Lands() } }
+  local mine = { name = Me(), me = true, level = Level(), bond = Owl.BondLevel and Owl.BondLevel() or 1, lands = Lands() }
+  for _, k in ipairs(WEEKLY) do mine[k] = Num(w[k]) or 0 end
+  for _, k in ipairs(KEYS_A) do mine[k] = Num(w[k]) or 0 end
+  for _, k in ipairs(KEYS_B) do mine[k] = Num(w[k]) or 0 end
+  local out = { mine }
   for name, m in pairs(Flock()) do
     if type(m) == "table" and name ~= Me() then
-      local fresh = m.week == w.id
-      out[#out + 1] = { name = name, level = Num(m.level) or 0, bond = Num(m.bond) or 0, gold = fresh and (Num(m.gold) or 0) or 0, kills = fresh and (Num(m.kills) or 0) or 0,
-        deaths = fresh and (Num(m.deaths) or 0) or 0, runs = fresh and (Num(m.runs) or 0) or 0, levels = fresh and (Num(m.levels) or 0) or 0, at = m.at,
-        quests = fresh and (Num(m.quests) or 0) or 0, pvp = fresh and (Num(m.pvp) or 0) or 0, mins = fresh and (Num(m.mins) or 0) or 0,
-        gathered = fresh and (Num(m.gathered) or 0) or 0, yards = fresh and (Num(m.yards) or 0) or 0, lands = Num(m.lands) or 0 }
+      local fresh, more = m.week == w.id, m.moreWeek == w.id
+      local row = { name = name, level = Num(m.level) or 0, bond = Num(m.bond) or 0, lands = Num(m.lands) or 0, at = m.at }
+      for _, k in ipairs(WEEKLY) do row[k] = fresh and (Num(m[k]) or 0) or 0 end
+      for _, k in ipairs(KEYS_A) do row[k] = more and (Num(m[k]) or 0) or 0 end
+      for _, k in ipairs(KEYS_B) do row[k] = more and (Num(m[k]) or 0) or 0 end
+      out[#out + 1] = row
     end
   end
   return out
@@ -13094,11 +13218,24 @@ local function CheckChallenge()
 end
 
 -- the third value says how a number is written: money, time, or distance
-local COLS = {
-  { "Gold earned", "gold", "money" }, { "Kills", "kills" }, { "Quests done", "quests" }, { "Dungeon runs", "runs" },
-  { "Honour kills", "pvp" }, { "Deaths", "deaths" }, { "Levels gained", "levels" }, { "Level", "level" },
-  { "Time played", "mins", "time" }, { "Ground covered", "yards", "miles" }, { "Gathered", "gathered" }, { "Lands charted", "lands" },
+local TABS = {
+  { "Progress", {
+    { "Level", "level" }, { "Levels gained", "levels" }, { "Kills", "kills" }, { "Quests done", "quests" },
+    { "Dungeon runs", "runs" }, { "Honour kills", "pvp" }, { "Deaths", "deaths" }, { "Longest life", "life", "time" },
+    { "Items looted", "looted" }, { "Rare and epic finds", "rares" }, { "Gathered", "gathered" }, { "Lands charted", "lands" } } },
+  { "Money", {
+    { "Gold earned", "gold", "money" }, { "Gold spent", "spent", "money" }, { "Repair bills", "repair", "money" }, { "Sold to vendors", "junk", "money" },
+    { "Auctions sold", "sales" }, { "Loot rolls won", "rolls" }, { "Highest roll", "highroll" }, { "Fish caught", "fish" },
+    { "Duels won", "duelw" }, { "Duels lost", "duell" } } },
+  { "Travel", {
+    { "Time played", "mins", "time" }, { "Ground covered", "yards", "miles" }, { "Gryphon flights", "flights" }, { "Hearthstones used", "hearths" },
+    { "Time in combat", "combat", "time" }, { "Time swimming", "swim", "time" }, { "Time as a ghost", "ghost", "time" }, { "Time standing still", "still", "time" } } },
+  { "Silly", {
+    { "Jumps", "jumps" }, { "Times drunk", "drunk" }, { "Map checks", "maps" }, { "Emotes", "emotes" },
+    { "Dances", "dances" }, { "Snacks eaten", "snacks" }, { "Screenshots", "shots" }, { "Whispers sent", "whispers" },
+    { "Times AFK", "afk" }, { "Deaths in a city", "citydeaths" } } },
 }
+local COLS = TABS[1][2]
 local PER_ROW = 4
 local function Shown(value, how)
   value = Num(value) or 0
@@ -13122,7 +13259,7 @@ local function ColumnText(members, col)
   end
   return table.concat(lines, "\n")
 end
-Owl.flockApi = { Members = Members, Progress = Progress, Gold = Gold, COLS = COLS, PER_ROW = PER_ROW, ColumnText = ColumnText }
+Owl.flockApi = { Members = Members, Progress = Progress, Gold = Gold, COLS = COLS, TABS = TABS, PER_ROW = PER_ROW, ColumnText = ColumnText }
 -- ---------- the board ----------
 local board
 local function Fill()
@@ -13134,6 +13271,7 @@ local function Fill()
   for i, col in ipairs(COLS) do board.cols[i]:SetText(ColumnText(members, col)) end
   board.foot:SetText(#members < 2 and "Nobody else has reported in yet. Friends with OwlHUD 3.8 show up here once their owl has met yours."
     or "This week only, apart from Level and Lands charted. Updates whenever your owls meet. Click to close.")
+  for i = #COLS + 1, #board.cols do board.cols[i]:SetText("") end
 end
 local function ShowBoard()
   if not board then
@@ -13214,10 +13352,25 @@ Owl.onNet = function(kind, sender, owl, extra)
     for _ in pairs(flock) do n = n + 1 end
     if not flock[sender] and n >= 12 then return end
     local quests, pvp, mins, gathered, yards, lands = extra:match("^%d+;%-?%d+;%d+;%d+;%d+;%d+;%d+;%d+;%d+;(%d+);(%d+);(%d+);(%d+);(%d+);(%d+)")
-    flock[sender] = { week = tonumber(week), level = tonumber(level), gold = tonumber(gold), kills = tonumber(kills), deaths = tonumber(deaths), runs = tonumber(runs), levels = tonumber(levels), bond = tonumber(bond),
-      quests = tonumber(quests), pvp = tonumber(pvp), mins = tonumber(mins), gathered = tonumber(gathered), yards = tonumber(yards), lands = tonumber(lands), at = Clock() }
+    local m = type(flock[sender]) == "table" and flock[sender] or {}
+    m.week, m.level, m.gold, m.kills, m.deaths, m.runs, m.levels, m.bond = tonumber(week), tonumber(level), tonumber(gold), tonumber(kills), tonumber(deaths), tonumber(runs), tonumber(levels), tonumber(bond)
+    m.quests, m.pvp, m.mins, m.gathered, m.yards, m.lands, m.at = tonumber(quests), tonumber(pvp), tonumber(mins), tonumber(gathered), tonumber(yards), tonumber(lands), Clock()
+    flock[sender] = m
     Tell(sender)
     CheckChallenge()
+    if board and board:IsShown() then Fill() end
+  elseif (kind == "FLA" or kind == "FLB") and type(extra) == "string" then
+    local v, week, rest = extra:match("^(%d+);(%-?%d+);(.+)$")
+    local m = Flock()[sender]
+    if not v or type(m) ~= "table" then return end          -- only from an owl already on the board
+    local keys, i = (kind == "FLA") and KEYS_A or KEYS_B, 0
+    for value in rest:gmatch("%d+") do
+      i = i + 1
+      local k = keys[i]
+      if not k then break end
+      m[k] = tonumber(value) * (IN_SILVER[k] and 100 or 1)
+    end
+    m.moreWeek = tonumber(week)
     if board and board:IsShown() then Fill() end
   elseif kind == "POST" and type(extra) == "string" and (friends[sender] or Flock()[sender]) then
     -- the letter itself is kept by the post office above; this opens it in the box
@@ -13403,8 +13556,21 @@ local function BuildOwls(page)
 end
 
 -- ---------- page 2: the flock ----------
-local COLS = (Owl.flockApi and Owl.flockApi.COLS) or {}
+local FLOCK_TABS = (Owl.flockApi and Owl.flockApi.TABS) or {}
 local function BuildFlock(page)
+  page.tab = 1
+  page.tabs = {}
+  for i, tab in ipairs(FLOCK_TABS) do
+    local b = CreateFrame("Button", nil, page)
+    b:SetSize(84, 20)
+    b:SetPoint("TOPRIGHT", page, "TOPRIGHT", -30 - (#FLOCK_TABS - i) * 88, -12)
+    b.panel = stage.Panel(b, "BACKGROUND")
+    b.label = Text(b, "GameFontHighlightSmall")
+    b.label:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b.label:SetText(tab[1])
+    b:SetScript("OnClick", function() page.tab = i page.Fill() end)
+    page.tabs[i] = b
+  end
   page.head = Text(page, "GameFontNormal", BLUE[1], BLUE[2], BLUE[3])
   page.head:SetPoint("TOPLEFT", page, "TOPLEFT", 30, -14)
   page.head:SetText("This week's challenge")
@@ -13419,7 +13585,7 @@ local function BuildFlock(page)
   page.bar:SetPoint("TOPLEFT", page.barBack, "TOPLEFT", 0, 0)
   page.bar:SetSize(1, 10)
   page.cols = {}
-  for i = 1, #COLS do
+  for i = 1, 12 do
     local fs = Text(page, "GameFontHighlight")
     fs:SetPoint("TOPLEFT", page, "TOPLEFT", 30 + ((i - 1) % 4) * 178, -92 - math.floor((i - 1) / 4) * 106)
     page.cols[i] = fs
@@ -13435,7 +13601,13 @@ local function BuildFlock(page)
     local done = total >= c.goal
     page.goal:SetText(stage.Key(c.text) .. "   " .. (done and "|cff60ff60Done!|r" or (c.money and (api.Gold(total) .. " of " .. api.Gold(c.goal)) or (total .. " of " .. c.goal))))
     page.bar:SetWidth(math.max(1, (W - 60) * math.min(1, total / c.goal)))
-    for i, col in ipairs(COLS) do page.cols[i]:SetText(api.ColumnText(members, col)) end
+    local cols = (FLOCK_TABS[page.tab] or FLOCK_TABS[1] or { "", {} })[2]
+    for i = 1, #page.cols do page.cols[i]:SetText(cols[i] and api.ColumnText(members, cols[i]) or "") end
+    for i, b in ipairs(page.tabs) do
+      local on = i == page.tab
+      b.panel.Color(on and 0.30 or 0.10, on and 0.24 or 0.10, on and 0.10 or 0.12, 1)
+      b.label:SetTextColor(on and 1 or 0.75, on and 0.86 or 0.75, on and 0.45 or 0.75)
+    end
     page.foot:SetText(#members < 2 and "Nobody else has reported in yet. Friends show up here once their owl has met yours."
       or "This week only, apart from Level and Lands charted. It starts again every Tuesday.")
   end
@@ -20321,7 +20493,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
-  "The Flock board counts six more things: quests, honour kills, time played, ground covered, gathering, lands.",
+  "The Flock board has four tabs now: Progress, Money, Travel and Silly. Forty things counted, jumps included.",
   "/owl rt makes the right trigger start your attack and never switch it off. /owl rt undo puts it back.",
   "He talks less: small remarks are spaced out and the least useful ones are gone. No more pellets.",
   "A tidy-up: unused sounds and switches removed. Nothing you use has changed.",
