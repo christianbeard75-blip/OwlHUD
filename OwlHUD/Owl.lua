@@ -13876,7 +13876,7 @@ local function BuildSettings(page)
   -- plain names, so that sound is under Audio and so on. A line this plan has not heard of lands under More.
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
-    { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictreset", "dictionary" } },
+    { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "dictionary" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -20552,6 +20552,42 @@ local BOOK = {
     { "aq20", "Ruins of Ahn'Qiraj, a 20-player raid" }, { "aq40", "Temple of Ahn'Qiraj, a 40-player raid" }, { "naxx", "Naxxramas, the hardest 40-player raid" },
     { "attuned", "has done the quest that lets them into that raid" }, { "attune", "the quest that lets you into a raid or dungeon" }, { "lockout", "you can only do that raid once until it resets" },
   } },
+  { "Raid talk", {
+    { "trash", "the ordinary enemies between bosses" }, { "tank and spank", "a simple boss: the tank holds it and everyone else hits it" },
+    { "full clear", "killing every boss in the place" }, { "quest run", "a run that stops to do the dungeon's quests" }, { "boost", "a high level player runs you through, often for gold" },
+    { "carry", "stronger players doing the work for you", "quiet" }, { "saved", "already locked to that raid until it resets", "quiet" }, { "id", "your raid lockout", "caps" },
+    { "reset", "when raid lockouts clear and you can go again", "quiet" }, { "rl", "raid leader", "caps" }, { "ra", "raid assist: can mark targets and invite", "caps" },
+    { "lc", "loot council: the officers decide who gets each item", "caps" }, { "+1", "win an item and you drop behind the others for the next one" }, { "ms+1", "main spec rolls, and one item each before anyone gets a second" },
+    { "rc", "ready check", "caps" }, { "ready check", "a pop-up asking if you are ready: click yes when you are" }, { "prepull", "what you do in the seconds before the tank pulls" },
+    { "stack", "everyone stands on the same spot", "quiet" }, { "spread", "everyone stands apart", "quiet" }, { "decurse", "remove a curse: mages and druids can" },
+    { "cleanse", "your spell that removes poison, disease and magic", "quiet" }, { "taunt", "the tank forces an enemy to attack them", "quiet" }, { "brez", "bringing someone back to life in the middle of a fight" },
+    { "tranq", "a hunter's Tranquilizing Shot, which calms a raging boss" }, { "fr", "fire resistance gear", "caps" }, { "nr", "nature resistance gear", "caps" }, { "frr", "frost resistance gear", "caps" },
+    { "t0", "the dungeon armour set" }, { "t1", "the armour set from Molten Core" }, { "t2", "the armour set from Blackwing Lair and Onyxia" }, { "t3", "the armour set from Naxxramas" },
+    { "wb", "world buffs: strong buffs collected before a raid", "caps" }, { "wbs", "world buffs: strong buffs collected before a raid" }, { "world buffs", "strong buffs collected out in the world before a raid" },
+    { "dmt", "the buffs from the ogre king in Dire Maul North" }, { "ony head", "the buff a city gets when someone hands in Onyxia's head" }, { "ony buff", "the buff a city gets when someone hands in Onyxia's head" },
+    { "songflower", "a buff from a flower in Felwood" }, { "zg buff", "the buff from handing in the heart of Hakkar" }, { "consumes", "the potions, elixirs and food you are expected to bring" },
+    { "flask", "a strong elixir that lasts two hours and through death", "quiet" }, { "pots", "potions", "quiet" }, { "fap", "Free Action Potion: cannot be stunned or slowed" },
+    { "lip", "Limited Invulnerability Potion: immune to physical hits for a moment" }, { "gfpp", "Greater Fire Protection Potion" }, { "mongoose", "Elixir of the Mongoose: agility and crit" },
+    { "sapper", "Goblin Sapper Charge: an engineering bomb" }, { "parse", "your damage or healing score against everyone else's" }, { "logs", "the records of a raid, used to compare players", "quiet" },
+    { "ubrs key", "the Seal of Ascension, needed to open Upper Blackrock Spire" }, { "scholo key", "the Skeleton Key, needed to open Scholomance" }, { "strat key", "the Key to the City, for the back gate of Stratholme" },
+    { "mallet", "the Mallet of Zul'Farrak, needed to call the hydra boss" }, { "scepter", "the Scepter of Celebras, a shortcut into Maraudon" }, { "arena run", "Blackrock Depths, only as far as the arena boss, for its loot" },
+    { "arena runs", "Blackrock Depths, only as far as the arena boss, for its loot" }, { "emp run", "Blackrock Depths all the way to the Emperor, the last boss" }, { "emp", "Emperor Thaurissan, the last boss of Blackrock Depths", "caps" },
+    { "angerforge", "a boss in Blackrock Depths who drops the Hand of Justice trinket" }, { "hoj run", "a Blackrock Depths run for the Hand of Justice trinket" }, { "sgc", "Savage Gladiator Chain, a chest from the Blackrock Depths arena" },
+    { "ironfoe", "a rare mace from the Emperor in Blackrock Depths" }, { "lava run", "a shortcut across the lava to the back half of Blackrock Depths" }, { "jailbreak", "the Blackrock Depths escort quest on the way to Onyxia" },
+    { "tribute", "Dire Maul North with the bosses left alive, for a better chest", "caps" }, { "tribute run", "Dire Maul North with the bosses left alive, for a better chest" }, { "ogre suit", "the disguise that gets you past a guard in a tribute run" },
+    { "jump run", "a quick Dire Maul East run that skips most of it" }, { "jump runs", "quick Dire Maul East runs that skip most of it" }, { "lashers", "the plant enemies in Dire Maul East, farmed for gold" },
+    { "baron run", "the timed 45 minute run of undead Stratholme" }, { "orbs", "Righteous Orbs from Stratholme, often reserved by the leader" }, { "rend run", "Upper Blackrock Spire as far as Warchief Rend" },
+    { "drakk", "General Drakkisath, the last boss of Upper Blackrock Spire" }, { "drakki", "General Drakkisath, the last boss of Upper Blackrock Spire" }, { "jed", "a rare enemy in Upper Blackrock Spire with a caster trinket", "caps" },
+    { "princess run", "Maraudon straight to its last boss, Princess Theradras" }, { "gy farm", "killing the graveyard zombies in Zul'Farrak over and over" }, { "spell cleave", "a group of mages that pulls huge packs and burns them down" },
+    { "melee cleave", "a group of warriors that pulls big packs and cuts them down" }, { "cleave", "a group built to fight many enemies at once", "quiet" }, { "aoe farm", "killing big packs at once, over and over, for experience" },
+    { "5 man", "a five-player dungeon" }, { "10 man", "a ten-player run" }, { "stone", "the meeting stone outside a dungeon, used to summon", "quiet" }, { "kill order", "which marked enemy to kill first, usually skull then cross" },
+    { "skull", "the skull mark: kill this one first", "quiet" }, { "cross", "the red cross mark: kill this one second", "quiet" }, { "moon", "the moon mark: a mage will sheep it, leave it alone", "quiet" },
+    { "square", "the blue square mark: a hunter will trap it", "quiet" }, { "star", "the star mark: a rogue will sap it", "quiet" }, { "diamond", "the diamond mark: it will be banished or shackled", "quiet" },
+    { "ony cloak", "the Onyxia Scale Cloak, needed for the last boss of Blackwing Lair" }, { "douse", "putting out a rune in Molten Core with water from the Hydraxian", "quiet" },
+    { "rag", "Ragnaros, the last boss of Molten Core", "caps" }, { "domo", "Majordomo Executus, a boss in Molten Core" }, { "geddon", "Baron Geddon in Molten Core: run out when you are the bomb" },
+    { "nef", "Nefarian, the last boss of Blackwing Lair", "caps" }, { "vael", "Vaelastrasz, the second boss of Blackwing Lair" }, { "hakkar", "the last boss of Zul'Gurub" },
+    { "cthun", "C'Thun, the last boss of the Temple of Ahn'Qiraj" }, { "kt", "Kel'Thuzad, the last boss of Naxxramas", "caps" },
+  } },
   { "Classes and roles", {
     { "pally", "paladin" }, { "lock", "warlock", "caps" }, { "drood", "druid" }, { "sham", "shaman" }, { "shammy", "shaman" }, { "war", "warrior", "caps" },
     { "prot", "protection: a tank spec" }, { "ret", "retribution: a paladin's damage spec", "caps" }, { "resto", "restoration: a healing spec" }, { "enh", "enhancement: a shaman's melee spec" },
@@ -20571,7 +20607,7 @@ local BOOK = {
     { "premade", "a team that queued together" }, { "gank", "killed by someone you had no chance against" }, { "ganked", "killed by someone you had no chance against" },
     { "ganker", "someone who hunts weaker players" }, { "camp", "killing someone again each time they come back to life", "quiet" }, { "camped", "killed again each time they came back to life" },
     { "corpse", "they are standing on someone's body waiting", "quiet" }, { "zerg", "win by sheer numbers" }, { "efc", "enemy flag carrier" }, { "fc", "flag carrier", "caps" },
-    { "flagged", "marked for PvP: the other side can attack them", "quiet" }, { "skull", "ten or more levels above you: run", "quiet" }, { "kos", "kill on sight" },
+    { "flagged", "marked for PvP: the other side can attack them", "quiet" }, { "kos", "kill on sight" },
   } },
   { "Chat", {
     { "gg", "good game" }, { "wp", "well played", "caps" }, { "gz", "congratulations" }, { "grats", "congratulations" }, { "ding", "they just gained a level" }, { "ty", "thank you" },
@@ -20584,13 +20620,21 @@ local BOOK = {
     { "greys", "grey items: junk, sell it", "quiet" }, { "elite", "a tougher enemy with a gold dragon on its portrait", "quiet" }, { "rare", "a rare enemy with a silver dragon on its portrait", "quiet" },
   } },
 }
-local WORD, COUNT = {}, 0
+-- entries of more than one word (or with a + in them) are looked for as a phrase, the rest word by word
+local WORD, PHRASES, COUNT = {}, {}, 0
 for _, group in ipairs(BOOK) do
   for _, e in ipairs(group[2]) do
-    if not WORD[e[1]] then COUNT = COUNT + 1 end
-    WORD[e[1]] = WORD[e[1]] or { def = e[2], mode = e[3], group = group[1], word = e[1] }
+    if not WORD[e[1]] then
+      COUNT = COUNT + 1
+      WORD[e[1]] = { def = e[2], mode = e[3], group = group[1], word = e[1] }
+      if e[1]:find("[%s%+]") then PHRASES[#PHRASES + 1] = e[1] end
+    end
   end
 end
+-- What he explains unasked. "dungeon" (the usual) is the talk of dungeons and raids: finding a group, loot rules,
+-- the fight, the places and the classes. "all" adds trade, PvP and plain chat shorthand.
+local DUNGEON_TALK = { ["Groups"] = true, ["Loot"] = true, ["Combat"] = true, ["Dungeons and raids"] = true, ["Raid talk"] = true, ["Classes and roles"] = true }
+local function InScope(e) return OwlHUDDB.dictScope == "all" or DUNGEON_TALK[e.group] == true end
 local D = { stats = { told = 0, seen = 0 }, last = -1000 }
 Owl.dictionary = D
 local function Learned()
@@ -20598,7 +20642,9 @@ local function Learned()
   return OwlHUDDB.words
 end
 local function Lookup(token)
-  local key = tostring(token or ""):lower():gsub("^[%p%s]+", ""):gsub("[%p%s]+$", "")
+  local raw = tostring(token or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  local key = raw:gsub("^[%p%s]+", ""):gsub("[%p%s]+$", "")
+  if WORD[raw] then key = raw end          -- "+1" is all punctuation and a digit
   local e = WORD[key]
   if not e then
     local n = key:match("^lf(%d)m$")
@@ -20607,7 +20653,7 @@ local function Lookup(token)
   return e, key
 end
 D.Lookup = Lookup
-local function Shout(word) return (#word <= 6) and word:upper() or (word:sub(1, 1):upper() .. word:sub(2)) end
+local function Shout(word) return (#word <= 6 and not word:find(" ")) and word:upper() or (word:sub(1, 1):upper() .. word:sub(2)) end
 -- one word a time, the first he has not yet explained, and not more often than every 25 seconds
 local function Hear(msg, sender)
   if not OwlHUDDB.tips or OwlHUDDB.dictOn == false then return end
@@ -20617,19 +20663,28 @@ local function Hear(msg, sender)
   if Now() - D.last < 25 then return end
   local text = msg:gsub("|H.-|h.-|h", " "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", " ")
   local learned = Learned()
+  local function Tell(key, e)
+    D.stats.seen = D.stats.seen + 1
+    if Say("dict" .. key, Shout(key) .. " means: " .. e.def .. ".", 0) then
+      learned[key] = true
+      D.last = Now()
+      D.stats.told = D.stats.told + 1
+    end
+  end
+  -- phrases first: "arena run" says more than "arena"
+  local low = " " .. text:lower() .. " "
+  for _, phrase in ipairs(PHRASES) do
+    local e = WORD[phrase]
+    if not learned[phrase] and e.mode ~= "quiet" and InScope(e) then
+      local at, to = low:find(phrase, 1, true)
+      if at and not low:sub(at - 1, at - 1):find("[%w]") and not low:sub(to + 1, to + 1):find("[%w]") then Tell(phrase, e) return end
+    end
+  end
   for token in text:gmatch("[%w>']+") do
     local e, key = Lookup(token)
-    if e and e.mode ~= "quiet" and not learned[key] then
+    if e and e.mode ~= "quiet" and not learned[key] and InScope(e) then
       local caps = token == token:upper() and token:find("%u") ~= nil
-      if e.mode ~= "caps" or caps then
-        D.stats.seen = D.stats.seen + 1
-        if Say("dict" .. key, Shout(key) .. " means: " .. e.def .. ".", 0) then
-          learned[key] = true
-          D.last = Now()
-          D.stats.told = D.stats.told + 1
-        end
-        return
-      end
+      if e.mode ~= "caps" or caps then Tell(key, e) return end
     end
   end
 end
@@ -20662,6 +20717,10 @@ O.commands.dicttoggle = function()
   OwlHUDDB.dictOn = OwlHUDDB.dictOn == false
   O.Print("explaining chat shorthand as it goes by" .. (OwlHUDDB.dictOn and ": |cff40ff40on|r" or ": |cffff4040off|r"))
 end
+O.commands.dictscope = function()
+  OwlHUDDB.dictScope = OwlHUDDB.dictScope == "all" and "dungeon" or "all"
+  O.Print("he explains " .. (OwlHUDDB.dictScope == "all" and "every kind of chat shorthand, trade and PvP included." or "dungeon and raid talk only."))
+end
 O.commands.dictreset = function()
   OwlHUDDB.words = {}
   O.Print("he will explain every word again the next time he sees it.")
@@ -20669,6 +20728,7 @@ end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Dictionary", {
     { "Explain chat shorthand he sees", "dicttoggle", function() return OwlHUDDB.dictOn ~= false end },
+    { "Which words he explains", "dictscope", function() return OwlHUDDB.dictScope == "all" and "everything" or "dungeon talk" end },
     { "Explain every word again", "dictreset", function() local n = 0 for _ in pairs(Learned()) do n = n + 1 end return n .. " told" end },
     { "List the dictionary in chat", "dictionary", function() return COUNT .. " words" end },
   } }
@@ -20680,7 +20740,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
-  "A dictionary of chat shorthand. He explains a word like LF1M or BoE the first time he sees it typed.",
+  "A dictionary of dungeon and raid talk. He explains a word like LF1M, SR or UBRS the first time he sees it.",
   "The Flock board has four tabs now: Progress, Money, Travel and Silly. Forty things counted, jumps included.",
   "/owl rt makes the right trigger start your attack and never switch it off. /owl rt undo puts it back.",
   "He talks less: small remarks are spaced out and the least useful ones are gone. No more pellets.",
