@@ -13650,14 +13650,14 @@ local function BuildSettings(page)
   -- The lines above arrive grouped by when each was built. Here they are sorted again by what they are about, under
   -- plain names, so that sound is under Audio and so on. A line this plan has not heard of lands under More.
   local PLAN = {
-    { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "cardmusic", "titlenext", "marketsplash" } },
+    { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
     { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest" } },
-    { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "hotpatches", "maptoggle", "herbs" } },
+    { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifepellet", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "pellet", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
     { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
@@ -15220,13 +15220,9 @@ O.On("ZONE_CHANGED_NEW_AREA", function()
   local n = HotIn(zone, 1800)
   if n >= 3 then
     if Owl.Hoot then pcall(Owl.Hoot, "hoot_soft") end
-    Say("hotzone" .. zone, "Hot zone. The flock has seen trouble here " .. n .. " times in the last half hour." .. (OwlHUDDB.hotPatches == true and " It is on your map." or ""), 900)
+    Say("hotzone" .. zone, "Hot zone. The flock has seen trouble here " .. n .. " times in the last half hour." , 900)
   end
 end)
-O.commands.hotpatches = function()
-  OwlHUDDB.hotPatches = OwlHUDDB.hotPatches ~= true
-  O.Print("red patches on the map where the flock has seen trouble" .. (OwlHUDDB.hotPatches and ": |cff40ff40on|r" or ": |cffff4040off|r"))
-end
 O.commands.hot = function()
   O.Print("|cffffd100Where the flock has seen trouble|r (last hour)")
   local zones, order = {}, {}
@@ -15245,7 +15241,6 @@ O.commands.hot = function()
     local z = zones[zone]
     print("  " .. zone .. ": " .. z.n .. (z.n == 1 and " sighting" or " sightings") .. (z.deaths > 0 and (", " .. z.deaths .. (z.deaths == 1 and " death" or " deaths")) or "") .. ", last " .. Ago(Now() - z.last))
   end
-  if OwlHUDDB.hotPatches == true then print("  Red patches on your world map show where.") end
 end
 
 -- ---------- hearing all three ----------
@@ -15350,9 +15345,8 @@ local function Draw()
   if shown and w > 0 and h > 0 and OwlHUDDB.friendPins ~= false then
     for _, m in ipairs(marks) do
       local x, y = nil, nil
-      -- the red patches for trouble seen are no longer drawn: they sat on top of quest marks. /owl hotpatches brings them back
-      local patch = m.kind == "hot" or m.kind == "death"
-      if m.map and m.map > 0 and (not patch or OwlHUDDB.hotPatches == true) then x, y = api.OnShown(m, shown) end
+      -- trouble seen (hot, death) is told in words only: red patches on the map sat on top of quest marks
+      if m.map and m.map > 0 and m.kind ~= "hot" and m.kind ~= "death" then x, y = api.OnShown(m, shown) end
       if x then
         n = n + 1
         local p = Pin(n, canvas)
@@ -18925,25 +18919,8 @@ local function BuildCard()
   A.card = f
 end
 -- whose land it is, in a word and a colour
--- songs you made yourself: drop them in Media\MyMusic, named for the land ("Stranglethorn Vale.mp3") or the kind of
--- land (friendly, contested, hostile, sanctuary, plain). The game cannot list a folder, so each name is simply tried.
+-- songs you made yourself: drop them in Media\MyMusic, named for the land ("Stranglethorn Vale.mp3") or a place in it
 local function SongName(zone) return (tostring(zone or ""):gsub('[\\/:%*%?"<>|]', ""):gsub("%s+$", "")) end
-A.MySong = function(name)
-  if OwlHUDDB.myMusic == false or type(PlaySoundFile) ~= "function" then return false end
-  name = SongName(name)
-  if name == "" then return false end
-  for _, ext in ipairs({ ".mp3", ".ogg" }) do
-    local ok, played, handle = pcall(PlaySoundFile, MEDIA .. "MyMusic\\" .. name .. ext, "SFX")
-    if ok and played then
-      -- one song at a time: the last one fades as the next land's begins
-      if A.songHandle and StopSound then pcall(StopSound, A.songHandle, 800) end
-      A.songHandle = handle
-      A.stats.mine = (A.stats.mine or 0) + 1
-      return name .. ext
-    end
-  end
-  return false
-end
 -- Longer music: a song of yours that IS a land's music (Media\\MyMusic\\Stormwind City.mp3 plays for as long as you are
 -- in Stormwind, in place of the game's own), and a song for the gryphon. One plays at a time; the gryphon's wins.
 -- With the game's music on, the song takes the music's place and loops by itself. With the game's music off it plays
@@ -19182,28 +19159,12 @@ local function Card(zone, sub, as, asNew)
       if z and z.Hide then pcall(z.Hide, z) end
     end
   end
-  -- The sound of arriving. One sting for every land (zone_enter), unless you ask for a different piece for each kind
-  -- of land. None on a gryphon, where lands go by one after another, and none where the land has a song of its own.
-  local function Sting(file)
-    if type(PlaySoundFile) ~= "function" then return false end
-    local ok, played = pcall(PlaySoundFile, MEDIA .. file .. ".ogg", "SFX")
-    return ok and played and true or false
-  end
+  -- The sound of arriving: one sting for every land. None on a gryphon, where lands go by one after another, and none
+  -- where the land or the place has a song of its own. The previews in Settings always play it.
   local preview = as or asNew
   local riding = Q("UnitOnTaxi", "player") and true or false
-  if not preview and (OwlHUDDB.zoneSound == false or riding or ZonePick(zone) or AreaPick(Str(Plain(Q("GetSubZoneText"))))) then
-    A.cardTune = nil
-  elseif preview or OwlHUDDB.cardMusic == true then
-    A.cardTune = tune
-    local mine = A.MySong(tune or "plain")
-    A.cardMine = mine
-    if not mine then
-      if not Sting("card_" .. tostring(tune or "plain")) then Sting("title_card") end
-      if fresh and C_Timer and C_Timer.After then C_Timer.After(0.55, function() if A.cardT then Sting("card_new") end end) end
-    end
-  else
-    A.cardTune = "zone_enter"
-    Sting("zone_enter")          -- and nothing in its place if the file is not there yet: the old chime is retired
+  if preview or not (OwlHUDDB.zoneSound == false or riding or ZonePick(zone) or AreaPick(Str(Plain(Q("GetSubZoneText"))))) then
+    if type(PlaySoundFile) == "function" then pcall(PlaySoundFile, MEDIA .. "zone_enter.ogg", "SFX") end
   end
   A.stats.cards = A.stats.cards + 1
 end
@@ -19279,7 +19240,6 @@ O.On("ZONE_CHANGED_NEW_AREA", function() if C_Timer and C_Timer.After then C_Tim
 O.On("PLAYER_ENTERING_WORLD", function() lastZone = Str(Plain(Q("GetRealZoneText"))) end)
 -- /owl titletest plays it for where you stand; add friendly, hostile, contested, sanctuary, plain or new to hear each one
 local KINDS = { friendly = true, hostile = true, contested = true, sanctuary = true, plain = true }
-local tour = 0
 O.commands.titletest = function(arg)
   arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
   local zone, sub = Str(Plain(Q("GetRealZoneText"))) or "The Quiet Wood", Str(Plain(Q("GetSubZoneText")))
@@ -19287,19 +19247,9 @@ O.commands.titletest = function(arg)
   elseif KINDS[arg] then Card(zone, sub, arg)
   else Card(zone, sub, nil, nil) end
 end
-O.commands.titlenext = function()
-  local order = { "friendly", "contested", "hostile", "sanctuary", "plain", "new" }
-  tour = tour % #order + 1
-  O.Print("zone opening: " .. order[tour])
-  O.commands.titletest(order[tour])
-end
 O.commands.zonesound = function()
   OwlHUDDB.zoneSound = OwlHUDDB.zoneSound == false
   O.Print("sound when you enter a zone" .. (OwlHUDDB.zoneSound and ": |cff40ff40on|r" or ": |cffff4040off|r"))
-end
-O.commands.cardmusic = function()
-  OwlHUDDB.cardMusic = OwlHUDDB.cardMusic ~= true
-  O.Print("a different piece for each kind of land" .. (OwlHUDDB.cardMusic and ": |cff40ff40on|r" or ": |cffff4040off|r (the one arriving sound plays everywhere)"))
 end
 
 -- ---------- one clock for all of it ----------
@@ -19381,8 +19331,6 @@ Owl.moreSets[#Owl.moreSets + 1] = { "Old adventure", {
   { "Show a find held up", "itemget", function() return "play" end },
   { "Show a zone name", "titletest", function() return "play" end },
   { "Sound when you enter a zone", "zonesound", function() return OwlHUDDB.zoneSound ~= false end },
-  { "A piece for each kind of land instead", "cardmusic", function() return OwlHUDDB.cardMusic == true end },
-  { "Hear the next kind of land", "titlenext", function() return "play" end },
   { "Your own song for this land", "mymusic", function() return "how" end },
   { "Your songs as a land's music", "zonesongs", function() return OwlHUDDB.zoneSongs ~= false end },
   { "A song on gryphon flights", "flightmusic", function() return OwlHUDDB.flightMusic ~= false end },
@@ -20262,7 +20210,6 @@ if Owl.moreSets then
     { "The game's own quest areas", "spotarea", IsOn("questMark_a") },
     { "Marks from friends' owls", "spotfriends", IsOn("questMarksFriends") },
     { "Friends and their calls on the map", "flockpins", IsOn("friendPins") },
-    { "Red patches: enemies seen here", "hotpatches", function() return OwlHUDDB.hotPatches == true end },
   } }
 end
 if Owl.moreSets then
@@ -20291,6 +20238,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "A tidy-up: unused sounds and switches removed. Nothing you use has changed.",
   "Settings are sorted under plain names now: Audio, Talking, His look, Roost box and so on.",
   "A Map icons group in Settings: every kind of mark on the map and minimap has its own switch.",
   "A new sound when you enter a zone: a trumpet and choir. Not on a gryphon.",

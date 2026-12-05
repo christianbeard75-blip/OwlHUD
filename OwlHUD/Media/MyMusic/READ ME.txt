@@ -8,30 +8,16 @@ Drop .mp3 or .ogg files in this folder and the owl plays them when the zone's na
       Feralas.mp3
    In game, /owl mymusic tells you the exact name to use for where you are standing.
 
-2. A short piece for every zone of one kind, played as the zone's name comes up
-   (only when "Sound when you enter a zone" is switched on): name it one of these.
-      friendly.mp3     your faction's land
-      contested.mp3    contested land
-      hostile.mp3      the enemy's land
-      sanctuary.mp3    sanctuaries
-      plain.mp3        anywhere else (dungeons and such)
-
-   A place inside a zone can have its own song too: name the file after the place,
-   as the game writes it under the minimap.
-      Booty Bay.mp3
-   A zone's or place's song plays once, rests five minutes, then plays again.
-
-3. A song for gryphon flights: name it
+2. A song for gryphon flights: name it
       flying.mp3
    It starts a moment after take-off and fades when you land.
 
-A zone's own song wins over a kind-of-land song. Anything you have not made a song for
-keeps the owl's built-in music.
+Anything you have not made a song for keeps the game's own music.
 
 After adding or swapping a file, close the game completely and start it again.
 
 /owl mymusic        the file name for this zone, and plays your song if there is one
 /owl mymusic stop   stops a song that is playing
-/owl mymusic off    back to the built-in music (on turns yours back on)
+/owl mymusic off    your songs off (on turns them back on)
 /owl flightsong     plays the flying song for twenty seconds, wherever you are
 /owl flightmusic    turns the flying song off or on
