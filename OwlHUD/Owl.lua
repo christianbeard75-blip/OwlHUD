@@ -12989,6 +12989,47 @@ O.On("CHAT_MSG_COMBAT_XP_GAIN", function(msg)
   if type(msg) == "string" and msg:find("dies", 1, true) then local w = Week() w.kills = (Num(w.kills) or 0) + 1 end
 end)
 Owl.onRunDone = function() local w = Week() w.runs = (Num(w.runs) or 0) + 1 end
+-- more to compare: quests handed in, honour kills, things gathered, time played and ground covered, all this week
+local function Bump(key, by) local w = Week() w[key] = (Num(w[key]) or 0) + (by or 1) end
+O.On("QUEST_TURNED_IN", function() Bump("quests") end)
+local pvpBefore = Owl.onPvpKill
+Owl.onPvpKill = function(...)
+  Bump("pvp")
+  if pvpBefore then return pvpBefore(...) end
+end
+local GATHER = { ["Herb Gathering"] = true, ["Mining"] = true, ["Skinning"] = true }
+O.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
+  if Plain(unit) ~= "player" then return end
+  local name = Str(Plain(Q("GetSpellInfo", Plain(spellID))))
+  if name and GATHER[name] then Bump("gathered") end
+end)
+do
+  local lastX, lastY, lastMap, sinceMin, sinceMove = nil, nil, nil, 0, 0
+  local walker = CreateFrame("Frame")
+  walker:SetScript("OnUpdate", function(_, e)
+    sinceMin, sinceMove = sinceMin + e, sinceMove + e
+    if sinceMin >= 60 then
+      sinceMin = 0
+      if not Q("UnitIsAFK", "player") then Bump("mins") end
+    end
+    if sinceMove < 2 then return end
+    sinceMove = 0
+    -- ground covered on your own feet or mount: a gryphon ride or a hearthstone does not count
+    local ok, y, x, _, map = pcall(function() return UnitPosition("player") end)
+    x, y = ok and Num(Plain(x)) or nil, ok and Num(Plain(y)) or nil
+    if not x or not y then lastX = nil return end
+    if lastX and lastMap == map and not Q("UnitOnTaxi", "player") then
+      local d = math.sqrt((x - lastX) ^ 2 + (y - lastY) ^ 2)
+      if d > 0.5 and d < 120 then Bump("yards", d) end
+    end
+    lastX, lastY, lastMap = x, y, map
+  end)
+end
+local function Lands()
+  local n = 0
+  if type(OwlHUDDB.landsSeen) == "table" then for _ in pairs(OwlHUDDB.landsSeen) do n = n + 1 end end
+  return n
+end
 
 -- ---------- telling the flock, and hearing from it ----------
 local function Flock()
@@ -12997,7 +13038,8 @@ local function Flock()
 end
 local function MyLine()
   local w = Week()
-  return table.concat({ 1, w.id, Level(), math.floor(Num(w.gold) or 0), Num(w.kills) or 0, Num(w.deaths) or 0, Num(w.runs) or 0, Num(w.levels) or 0, Owl.BondLevel and Owl.BondLevel() or 1 }, ";")
+  return table.concat({ 1, w.id, Level(), math.floor(Num(w.gold) or 0), Num(w.kills) or 0, Num(w.deaths) or 0, Num(w.runs) or 0, Num(w.levels) or 0, Owl.BondLevel and Owl.BondLevel() or 1,
+    Num(w.quests) or 0, Num(w.pvp) or 0, Num(w.mins) or 0, Num(w.gathered) or 0, math.floor(Num(w.yards) or 0), Lands() }, ";")
 end
 local toldAt, allAt = {}, 0
 local function Tell(who, force)
@@ -13020,12 +13062,15 @@ local function Challenge() return CHALLENGES[WeekId() % #CHALLENGES + 1] end
 local function Members()
   -- you, and every friend whose owl has reported in this week
   local w = Week()
-  local out = { { name = Me(), me = true, level = Level(), gold = Num(w.gold) or 0, kills = Num(w.kills) or 0, deaths = Num(w.deaths) or 0, runs = Num(w.runs) or 0, levels = Num(w.levels) or 0, bond = Owl.BondLevel and Owl.BondLevel() or 1 } }
+  local out = { { name = Me(), me = true, level = Level(), gold = Num(w.gold) or 0, kills = Num(w.kills) or 0, deaths = Num(w.deaths) or 0, runs = Num(w.runs) or 0, levels = Num(w.levels) or 0, bond = Owl.BondLevel and Owl.BondLevel() or 1,
+    quests = Num(w.quests) or 0, pvp = Num(w.pvp) or 0, mins = Num(w.mins) or 0, gathered = Num(w.gathered) or 0, yards = Num(w.yards) or 0, lands = Lands() } }
   for name, m in pairs(Flock()) do
     if type(m) == "table" and name ~= Me() then
       local fresh = m.week == w.id
       out[#out + 1] = { name = name, level = Num(m.level) or 0, bond = Num(m.bond) or 0, gold = fresh and (Num(m.gold) or 0) or 0, kills = fresh and (Num(m.kills) or 0) or 0,
-        deaths = fresh and (Num(m.deaths) or 0) or 0, runs = fresh and (Num(m.runs) or 0) or 0, levels = fresh and (Num(m.levels) or 0) or 0, at = m.at }
+        deaths = fresh and (Num(m.deaths) or 0) or 0, runs = fresh and (Num(m.runs) or 0) or 0, levels = fresh and (Num(m.levels) or 0) or 0, at = m.at,
+        quests = fresh and (Num(m.quests) or 0) or 0, pvp = fresh and (Num(m.pvp) or 0) or 0, mins = fresh and (Num(m.mins) or 0) or 0,
+        gathered = fresh and (Num(m.gathered) or 0) or 0, yards = fresh and (Num(m.yards) or 0) or 0, lands = Num(m.lands) or 0 }
     end
   end
   return out
@@ -13048,37 +13093,52 @@ local function CheckChallenge()
   end
 end
 
-Owl.flockApi = { Members = Members, Progress = Progress, Gold = Gold }
+-- the third value says how a number is written: money, time, or distance
+local COLS = {
+  { "Gold earned", "gold", "money" }, { "Kills", "kills" }, { "Quests done", "quests" }, { "Dungeon runs", "runs" },
+  { "Honour kills", "pvp" }, { "Deaths", "deaths" }, { "Levels gained", "levels" }, { "Level", "level" },
+  { "Time played", "mins", "time" }, { "Ground covered", "yards", "miles" }, { "Gathered", "gathered" }, { "Lands charted", "lands" },
+}
+local PER_ROW = 4
+local function Shown(value, how)
+  value = Num(value) or 0
+  if how == "money" then return Gold(value) end
+  if how == "time" then value = math.floor(value) return value >= 60 and (math.floor(value / 60) .. "h " .. (value % 60) .. "m") or (value .. "m") end
+  if how == "miles" then return string.format("%.1f mi", value / 1760) end
+  return tostring(math.floor(value))
+end
+-- one column's lines: the five highest, yours in white, the leader in gold
+local function ColumnText(members, col)
+  table.sort(members, function(a, b)
+    local x, y = Num(a[col[2]]) or 0, Num(b[col[2]]) or 0
+    if x ~= y then return x > y end
+    return a.name < b.name
+  end)
+  local lines = { "|cff8cccff" .. col[1] .. "|r" }
+  for rank = 1, math.min(#members, 5) do
+    local m = members[rank]
+    local name = m.me and ("|cffffffff" .. m.name .. "|r") or m.name
+    lines[#lines + 1] = (rank == 1 and (Num(m[col[2]]) or 0) > 0 and "|cffffd24a" or "|cffc8c8c8") .. rank .. ". " .. name .. "  " .. Shown(m[col[2]], col[3]) .. "|r"
+  end
+  return table.concat(lines, "\n")
+end
+Owl.flockApi = { Members = Members, Progress = Progress, Gold = Gold, COLS = COLS, PER_ROW = PER_ROW, ColumnText = ColumnText }
 -- ---------- the board ----------
 local board
-local COLS = {
-  { "Gold earned", "gold", true }, { "Kills", "kills" }, { "Dungeon runs", "runs" },
-  { "Levels gained", "levels" }, { "Deaths", "deaths" }, { "Level", "level" },
-}
 local function Fill()
   local members = Members()
   local c, total = Progress()
   local done = total >= c.goal
   board.sub:SetText("This week's challenge: " .. stage.Key(c.text) .. "\n" .. (done and "|cff60ff60Done!|r  " or "") .. (c.money and (Gold(total) .. " of " .. Gold(c.goal)) or (total .. " of " .. c.goal))
     .. "     Flock feathers: " .. stage.Key(Num(OwlHUDDB.feathers) or 0))
-  for i, col in ipairs(COLS) do
-    table.sort(members, function(a, b) if a[col[2]] ~= b[col[2]] then return a[col[2]] > b[col[2]] end return a.name < b.name end)
-    local lines = { "|cff8cccff" .. col[1] .. "|r" }
-    for rank = 1, math.min(#members, 5) do
-      local m = members[rank]
-      local value = col[3] and Gold(m[col[2]]) or tostring(m[col[2]])
-      local name = m.me and ("|cffffffff" .. m.name .. "|r") or m.name
-      lines[#lines + 1] = (rank == 1 and m[col[2]] > 0 and "|cffffd24a" or "|cffc8c8c8") .. rank .. ". " .. name .. "  " .. value .. "|r"
-    end
-    board.cols[i]:SetText(table.concat(lines, "\n"))
-  end
+  for i, col in ipairs(COLS) do board.cols[i]:SetText(ColumnText(members, col)) end
   board.foot:SetText(#members < 2 and "Nobody else has reported in yet. Friends with OwlHUD 3.8 show up here once their owl has met yours."
-    or "This week only, apart from Level. Updates whenever your owls meet. Click to close.")
+    or "This week only, apart from Level and Lands charted. Updates whenever your owls meet. Click to close.")
 end
 local function ShowBoard()
   if not board then
     board = CreateFrame("Frame", "OwlHUDBoard", UIParent)
-    board:SetSize(560, 330)
+    board:SetSize(760, 446)
     board:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
     if board.SetFrameStrata then board:SetFrameStrata("DIALOG") end
     board.panel = stage.Panel(board, "BACKGROUND")
@@ -13093,14 +13153,14 @@ local function ShowBoard()
     board.cols = {}
     for i = 1, #COLS do
       local fs = board:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-      fs:SetPoint("TOPLEFT", board, "TOPLEFT", 26 + ((i - 1) % 3) * 178, -88 - math.floor((i - 1) / 3) * 108)
+      fs:SetPoint("TOPLEFT", board, "TOPLEFT", 28 + ((i - 1) % PER_ROW) * 181, -88 - math.floor((i - 1) / PER_ROW) * 108)
       if fs.SetJustifyH then fs:SetJustifyH("LEFT") end
       if fs.SetSpacing then fs:SetSpacing(3) end
       board.cols[i] = fs
     end
     board.foot = board:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     board.foot:SetPoint("BOTTOM", board, "BOTTOM", 0, 12)
-    board.foot:SetWidth(520)
+    board.foot:SetWidth(720)
     if board.EnableMouse then
       board:EnableMouse(true)
       board:SetScript("OnMouseUp", function(self) self:Hide() end)
@@ -13153,7 +13213,9 @@ Owl.onNet = function(kind, sender, owl, extra)
     local n = 0
     for _ in pairs(flock) do n = n + 1 end
     if not flock[sender] and n >= 12 then return end
-    flock[sender] = { week = tonumber(week), level = tonumber(level), gold = tonumber(gold), kills = tonumber(kills), deaths = tonumber(deaths), runs = tonumber(runs), levels = tonumber(levels), bond = tonumber(bond), at = Clock() }
+    local quests, pvp, mins, gathered, yards, lands = extra:match("^%d+;%-?%d+;%d+;%d+;%d+;%d+;%d+;%d+;%d+;(%d+);(%d+);(%d+);(%d+);(%d+);(%d+)")
+    flock[sender] = { week = tonumber(week), level = tonumber(level), gold = tonumber(gold), kills = tonumber(kills), deaths = tonumber(deaths), runs = tonumber(runs), levels = tonumber(levels), bond = tonumber(bond),
+      quests = tonumber(quests), pvp = tonumber(pvp), mins = tonumber(mins), gathered = tonumber(gathered), yards = tonumber(yards), lands = tonumber(lands), at = Clock() }
     Tell(sender)
     CheckChallenge()
     if board and board:IsShown() then Fill() end
@@ -13341,7 +13403,7 @@ local function BuildOwls(page)
 end
 
 -- ---------- page 2: the flock ----------
-local COLS = { { "Gold earned", "gold", true }, { "Kills", "kills" }, { "Dungeon runs", "runs" }, { "Levels gained", "levels" }, { "Deaths", "deaths" }, { "Level", "level" } }
+local COLS = (Owl.flockApi and Owl.flockApi.COLS) or {}
 local function BuildFlock(page)
   page.head = Text(page, "GameFontNormal", BLUE[1], BLUE[2], BLUE[3])
   page.head:SetPoint("TOPLEFT", page, "TOPLEFT", 30, -14)
@@ -13359,7 +13421,7 @@ local function BuildFlock(page)
   page.cols = {}
   for i = 1, #COLS do
     local fs = Text(page, "GameFontHighlight")
-    fs:SetPoint("TOPLEFT", page, "TOPLEFT", 30 + ((i - 1) % 3) * 236, -96 - math.floor((i - 1) / 3) * 112)
+    fs:SetPoint("TOPLEFT", page, "TOPLEFT", 30 + ((i - 1) % 4) * 178, -92 - math.floor((i - 1) / 4) * 106)
     page.cols[i] = fs
   end
   page.foot = Text(page, "GameFontDisableSmall")
@@ -13373,18 +13435,9 @@ local function BuildFlock(page)
     local done = total >= c.goal
     page.goal:SetText(stage.Key(c.text) .. "   " .. (done and "|cff60ff60Done!|r" or (c.money and (api.Gold(total) .. " of " .. api.Gold(c.goal)) or (total .. " of " .. c.goal))))
     page.bar:SetWidth(math.max(1, (W - 60) * math.min(1, total / c.goal)))
-    for i, col in ipairs(COLS) do
-      table.sort(members, function(a, b) if a[col[2]] ~= b[col[2]] then return a[col[2]] > b[col[2]] end return a.name < b.name end)
-      local lines = { "|cff8cccff" .. col[1] .. "|r" }
-      for rank = 1, math.min(#members, 5) do
-        local m = members[rank]
-        local value = col[3] and api.Gold(m[col[2]]) or tostring(m[col[2]])
-        lines[#lines + 1] = (rank == 1 and m[col[2]] > 0 and "|cffffd24a" or "|cffc8c8c8") .. rank .. ". " .. (m.me and ("|cffffffff" .. m.name .. "|r") or m.name) .. "  " .. value .. "|r"
-      end
-      page.cols[i]:SetText(table.concat(lines, "\n"))
-    end
+    for i, col in ipairs(COLS) do page.cols[i]:SetText(api.ColumnText(members, col)) end
     page.foot:SetText(#members < 2 and "Nobody else has reported in yet. Friends show up here once their owl has met yours."
-      or "This week only, apart from Level. It starts again every Tuesday.")
+      or "This week only, apart from Level and Lands charted. It starts again every Tuesday.")
   end
 end
 
@@ -20268,6 +20321,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The Flock board counts six more things: quests, honour kills, time played, ground covered, gathering, lands.",
   "/owl rt makes the right trigger start your attack and never switch it off. /owl rt undo puts it back.",
   "He talks less: small remarks are spaced out and the least useful ones are gone. No more pellets.",
   "A tidy-up: unused sounds and switches removed. Nothing you use has changed.",
