@@ -13876,7 +13876,7 @@ local function BuildSettings(page)
   -- plain names, so that sound is under Audio and so on. A line this plan has not heard of lands under More.
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
-    { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "dictionary" } },
+    { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -18267,7 +18267,7 @@ end
 -- =====================================================================================
 do
 local M = { slow = 1, done = {}, stats = { dressed = 0 } }
-local WINDOWS = { "OwlHUDRoost", "OwlHUDWardrobe", "OwlHUDOptions", "OwlHUDFinds", "OwlHUDWelcome", "OwlHUDBoard", "OwlHUDChooser" }
+local WINDOWS = { "OwlHUDRoost", "OwlHUDWardrobe", "OwlHUDOptions", "OwlHUDFinds", "OwlHUDWelcome", "OwlHUDBoard", "OwlHUDChooser", "OwlHUDBook" }
 local function Lists() return Owl.boxLists or {} end
 -- wide night skies painted for the windows alone: twice as wide as they are tall, so nothing is lost off the sides
 local WIDE = { "moonrise", "nightsea", "nightwood", "nightkeep", "starfall", "moonperch" }
@@ -20580,7 +20580,7 @@ local BOOK = {
     { "drakk", "General Drakkisath, the last boss of Upper Blackrock Spire" }, { "drakki", "General Drakkisath, the last boss of Upper Blackrock Spire" }, { "jed", "a rare enemy in Upper Blackrock Spire with a caster trinket", "caps" },
     { "princess run", "Maraudon straight to its last boss, Princess Theradras" }, { "gy farm", "killing the graveyard zombies in Zul'Farrak over and over" }, { "spell cleave", "a group of mages that pulls huge packs and burns them down" },
     { "melee cleave", "a group of warriors that pulls big packs and cuts them down" }, { "cleave", "a group built to fight many enemies at once", "quiet" }, { "aoe farm", "killing big packs at once, over and over, for experience" },
-    { "5 man", "a five-player dungeon" }, { "10 man", "a ten-player run" }, { "stone", "the meeting stone outside a dungeon, used to summon", "quiet" }, { "kill order", "which marked enemy to kill first, usually skull then cross" },
+    { "5 man", "a five-player dungeon" }, { "10 man", "a ten-player run" }, { "stone", "the meeting stone that stands outside a dungeon", "quiet" }, { "kill order", "which marked enemy to kill first, usually skull then cross" },
     { "skull", "the skull mark: kill this one first", "quiet" }, { "cross", "the red cross mark: kill this one second", "quiet" }, { "moon", "the moon mark: a mage will sheep it, leave it alone", "quiet" },
     { "square", "the blue square mark: a hunter will trap it", "quiet" }, { "star", "the star mark: a rogue will sap it", "quiet" }, { "diamond", "the diamond mark: it will be banished or shackled", "quiet" },
     { "ony cloak", "the Onyxia Scale Cloak, needed for the last boss of Blackwing Lair" }, { "douse", "putting out a rune in Molten Core with water from the Hydraxian", "quiet" },
@@ -20636,6 +20636,7 @@ end
 local DUNGEON_TALK = { ["Groups"] = true, ["Loot"] = true, ["Combat"] = true, ["Dungeons and raids"] = true, ["Raid talk"] = true, ["Classes and roles"] = true }
 local function InScope(e) return OwlHUDDB.dictScope == "all" or DUNGEON_TALK[e.group] == true end
 local D = { stats = { told = 0, seen = 0 }, last = -1000 }
+local DETAIL_HAS          -- set once the encyclopedia's longer entries are loaded, further down
 Owl.dictionary = D
 local function Learned()
   if type(OwlHUDDB.words) ~= "table" then OwlHUDDB.words = {} end
@@ -20665,7 +20666,7 @@ local function Hear(msg, sender)
   local learned = Learned()
   local function Tell(key, e)
     D.stats.seen = D.stats.seen + 1
-    if Say("dict" .. key, Shout(key) .. " means: " .. e.def .. ".", 0) then
+    if Say("dict" .. key, Shout(key) .. " means: " .. e.def .. "." .. (DETAIL_HAS and DETAIL_HAS(key) and "  There is more in my book: /owl book " .. key or ""), 0) then
       learned[key] = true
       D.last = Now()
       D.stats.told = D.stats.told + 1
@@ -20711,6 +20712,7 @@ O.commands.dictionary = function(arg)
   O.Print("his dictionary: " .. COUNT .. " words of chat shorthand. He explains each the first time he sees it typed.")
   for _, group in ipairs(BOOK) do print("  /owl dictionary " .. group[1]:lower():match("^%a+") .. "   - " .. group[1] .. " (" .. #group[2] .. ")") end
   print("  /owl define <word>   - look one up")
+  print("  /owl book   - the encyclopedia: the same words as a window, with the longer story")
 end
 O.commands.dict = O.commands.dictionary
 O.commands.dicttoggle = function()
@@ -20730,16 +20732,368 @@ if Owl.moreSets then
     { "Explain chat shorthand he sees", "dicttoggle", function() return OwlHUDDB.dictOn ~= false end },
     { "Which words he explains", "dictscope", function() return OwlHUDDB.dictScope == "all" and "everything" or "dungeon talk" end },
     { "Explain every word again", "dictreset", function() local n = 0 for _ in pairs(Learned()) do n = n + 1 end return n .. " told" end },
-    { "List the dictionary in chat", "dictionary", function() return COUNT .. " words" end },
+    { "Open the encyclopedia", "book", function() return COUNT .. " words" end },
   } }
 end
+-- ---------- the encyclopedia: the same book as a window you can read, with the longer story where there is one ----------
+-- DETAIL[word] = { facts = { { "label", "value" }, ... }, more = "a paragraph", see = { other words } }
+local DETAIL = {
+  -- how groups form
+  lfg = { more = "Someone looking for a group to join. If you are forming one and need what they are, whisper them. When you answer an advert yourself, give your level, class and role in one line: \"52 paladin, can tank or heal\".", see = { "lfm", "pst", "pug" } },
+  lfm = { more = "A group that already exists and has room. The advert usually says what is missing: \"LF1M healer BRD\" needs one healer for Blackrock Depths. Whisper the person, do not answer in the channel.", see = { "lfg", "lf1m", "pst" } },
+  pst = { more = "It means whisper me. Answering in the channel is how you get ignored: the leader is watching whispers.", see = { "lfm" } },
+  pug = { more = "A group of strangers put together for one run. Loot rules matter more in a pug than among friends, so read them before you join.", see = { "sr", "hr", "ms>os" } },
+  sum = { more = "A warlock can summon a player to where the group is, with two other players clicking the portal. Ask politely, and do not ask if you are two minutes' walk away.", see = { "stone" } },
+  -- loot
+  ["ms>os"] = { facts = { { "Short for", "main spec before off spec" } }, more = "If an item is an upgrade for the role you are playing in this run, you roll main spec and you beat anyone rolling off spec. A paladin healing the run rolls main spec on healing gear and off spec on a two-handed sword. This is the usual rule in a group of strangers.", see = { "ms", "os", "+1", "sr" } },
+  sr = { facts = { { "Short for", "soft reserve" } }, more = "Before the run each player names one item they want. If it drops, only the players who named it roll for it. Everything nobody named is rolled for as usual. Say your reserve before the first pull, and be sure the leader has written it down.", see = { "hr", "ms>os", "+1" } },
+  hr = { facts = { { "Short for", "hard reserve" } }, more = "The leader is keeping that item for themselves or a friend, whatever anyone rolls. It has to be said in the advert. If the reserved item is the one you came for, that is not your group.", see = { "sr", "ninja" } },
+  ["+1"] = { more = "Once you win an item you have a +1, and anyone without one beats you on the next roll. It spreads the loot round. \"MS+1\" joins it to the main spec rule.", see = { "ms+1", "ms>os" } },
+  ["ms+1"] = { more = "Main spec beats off spec, and once you have won one item, players who have won nothing come first for the next.", see = { "+1", "ms>os" } },
+  gdkp = { more = "Every item is auctioned to the raid for gold. At the end the whole pot is shared out between everyone who stayed. You need gold to buy, but you are paid even if you buy nothing.", see = { "dkp", "lc" } },
+  dkp = { more = "A guild's own points. You earn them by turning up and spend them on loot. They only mean anything inside that guild.", see = { "gdkp", "lc" } },
+  lc = { more = "A few officers decide who gets each item, usually whoever it helps the raid most. Common in guild raids, rare in pick-up groups.", see = { "dkp", "ml" } },
+  ml = { more = "Loot does not go to rolls on the screen. The leader picks it up and hands it out by the group's rule. It stops mistakes and it stops thieves, as long as you trust the leader.", see = { "ninja", "lc" } },
+  nbg = { more = "The game's own roll window. Press Need only if you will wear it and it is better than what you have. Press Greed if you would only sell it. Need always beats Greed.", see = { "need", "greed", "ninja" } },
+  ninja = { more = "Someone who takes loot against the group's rules: rolling Need on what they cannot use, or a leader walking off with the lot. People remember names.", see = { "ml", "nbg" } },
+  boe = { more = "You can sell or trade it until somebody equips it. Worth checking the auction price before you put it on.", see = { "bop" } },
+  bop = { more = "The moment you loot it, it is yours for good. This is why loot rules get argued about: a mistake cannot be handed back, except between players who were in the group, for two hours.", see = { "boe" } },
+  bis = { more = "The best item there is for one gear slot, for your class and role. \"Pre-raid BiS\" is the best you can get from dungeons and quests before you raid.", see = { "prebis" } },
+  -- the fight
+  aggro = { more = "Whoever an enemy is attacking has aggro. The tank is meant to have it. If you do more damage or healing than the tank can hold, the enemy turns on you. When it does, stop attacking and run to the tank, not away.", see = { "threat", "mt", "bos" } },
+  threat = { more = "The hidden score that decides who an enemy attacks. Damage and healing raise yours. Give the tank a few seconds' start on every pull. As a paladin, Blessing of Salvation lowers someone's threat.", see = { "aggro", "bos" } },
+  cc = { more = "Taking an enemy out of the fight for a while: a mage's sheep, a rogue's sap, a hunter's trap, a priest's shackle. Any damage breaks most of it, so do not hit a controlled enemy and keep your area spells away from it.", see = { "sheep", "sap", "kill order" } },
+  ["kill order"] = { more = "The leader puts marks over enemies so everyone attacks the same one. Skull dies first, then the red cross. Moon is usually a sheep and square a trap: leave those alone until last.", see = { "skull", "cross", "moon", "square", "star", "diamond" } },
+  pull = { more = "Starting the fight. It is the tank's job, and in dungeons with strangers the surest way to cause trouble is to pull for them. Wait until the tank has hit things before you do.", see = { "aggro", "los", "pat" } },
+  los = { more = "If a wall or pillar is between you and your target you cannot cast on it, and it cannot cast on you. Tanks use that to drag casters round a corner. Healers lose you the same way, so stay where they can see you.", see = { "pull" } },
+  pat = { more = "A group of enemies that walks a route. Fighting where a patrol will arrive turns one pull into two. Wait for it to pass, or kill it first.", see = { "adds", "pull" } },
+  adds = { more = "Enemies that join a fight you had already started, from a patrol, a runner fetching help, or a boss calling them. Tell the group when you see them.", see = { "pat" } },
+  wipe = { more = "Everyone died. Run back from the graveyard as a ghost. A warlock's soulstone, a shaman's ankh or a paladin's Divine Intervention can save one person to raise the rest.", see = { "ss", "di", "rez" } },
+  oom = { more = "A healer saying this before a pull means wait. A healer saying it in a fight means things are about to go badly: use your own heals and cooldowns.", see = { "lom" } },
+  brez = { more = "A druid's Rebirth brings a dead player back during the fight. It has a long cooldown, so it is saved for the tank or a healer.", see = { "rez", "ss" } },
+  proc = { more = "Something that happens by chance when you hit or cast, like a weapon's extra strike or a trinket's effect.", see = {} },
+  -- raid preparation
+  ["world buffs"] = { more = "Powerful buffs handed out in the world: Onyxia's head in a capital city, the flower in Felwood, the ogre king in Dire Maul North, the heart of Hakkar. Raiders collect them all, then log out until the raid. They are lost on death.", see = { "ony head", "songflower", "dmt", "zg buff" } },
+  consumes = { more = "What you are expected to bring to a raid: flasks or elixirs, food that gives a stat, mana or healing potions, and protection potions for the fight. Guilds often list exactly what.", see = { "flask", "fap", "gfpp" } },
+  attune = { more = "A quest you must finish once before the game lets you through the door. Molten Core, Onyxia, Blackwing Lair and Naxxramas each have one. Ask the leader before the raid, not at the entrance.", see = { "jailbreak", "mc", "ony", "bwl" } },
+  lockout = { more = "Once you kill a boss in a raid you are saved to that copy of it until the reset: seven days for the 40-player raids, three for the 20-player ones, five for Onyxia. You cannot join a fresh run in the meantime.", see = { "id", "saved", "reset" } },
+  t1 = { more = "Eight pieces per class from the bosses of Molten Core. For a paladin it is Lawbringer.", see = { "mc", "t2" } },
+  t2 = { more = "Mostly from Blackwing Lair, with the helmet from Onyxia and the legs from Ragnaros. For a paladin it is Judgement.", see = { "bwl", "ony", "t1" } },
+  fr = { more = "Gear with fire resistance, worn for Molten Core and parts of Blackwing Lair, mostly by tanks. You give up stats for it, so wear only as much as the fight needs.", see = { "mc", "gfpp" } },
+  boost = { more = "A high level player kills everything while you follow for the experience, usually for a fee. Fast, but you arrive at 60 without having learned your class in a group.", see = { "spell cleave", "aoe farm" } },
+  ["spell cleave"] = { more = "Three or four mages and a healer pull whole rooms and burn them down with area spells. Very fast experience. They want mages, a priest or a paladin, and nobody who breaks the freeze.", see = { "melee cleave", "aoe farm" } },
+  ["melee cleave"] = { more = "Several warriors with a healer, pulling big packs and cutting through them with sweeping attacks. A paladin is welcome for the blessings.", see = { "spell cleave" } },
+  -- named runs
+  ["arena run"] = { facts = { { "Where", "Blackrock Depths, the Ring of Law" }, { "Takes", "about ten minutes a go" } }, more = "The group fights the arena event, takes the loot, leaves and resets. One of six bosses appears each time. People run it for Savage Gladiator Chain and the other arena pieces, which are usually reserved.", see = { "sgc", "brd", "hr" } },
+  ["emp run"] = { facts = { { "Where", "Blackrock Depths, to the very end" } }, more = "A full run to Emperor Dagran Thaurissan, often by the lava shortcut. Wanted for Ironfoe, the Emperor's other loot, and the Molten Core attunement on the way.", see = { "lava run", "ironfoe", "brd" } },
+  ["lava run"] = { more = "A shortcut in Blackrock Depths: the group swims or runs across the lava to skip the front half. You take fire damage, so a healer keeps everyone topped up.", see = { "emp run", "brd" } },
+  jailbreak = { facts = { { "Where", "Blackrock Depths, the prison" }, { "Part of", "the Alliance road to Onyxia" } }, more = "You free Marshal Windsor and walk him out of the dungeon while waves attack. If he dies, the quest fails for everyone, so the whole group has to be on the same step.", see = { "ony", "attune", "brd" } },
+  ["tribute run"] = { facts = { { "Where", "Dire Maul North" }, { "Needs", "the Crescent Key" } }, more = "You reach King Gordok without killing the guards and captains on the way, using an ogre suit and some tricks. Each one left alive adds loot to the chest, and their buffs are the Dire Maul world buffs.", see = { "dmt", "ogre suit", "dmn" } },
+  ["baron run"] = { facts = { { "Where", "Stratholme, the undead side" }, { "Time limit", "45 minutes" } }, more = "A quest that asks you to reach Baron Rivendare inside 45 minutes, for the second dungeon armour set. There is no time for loot arguments or wrong turns. The Baron also has a very small chance to drop his horse.", see = { "strat", "ud" } },
+  ["princess run"] = { facts = { { "Where", "Maraudon" } }, more = "With the Scepter of Celebras the group ports past most of the dungeon and goes straight to the last few bosses, ending with Princess Theradras.", see = { "mara", "scepter" } },
+  ["jump run"] = { facts = { { "Where", "Dire Maul East" } }, more = "A short route through Dire Maul East that drops down past most of the dungeon to the bosses worth killing. Often run by small groups for gold and herbs.", see = { "dme", "lashers" } },
+  -- dungeons
+  rfc = { facts = { { "Where", "inside Orgrimmar" }, { "Levels", "13 to 18" }, { "Last boss", "Taragaman the Hungerer" } }, more = "The Horde's first dungeon, short and simple. Alliance players almost never see it, since it is in the middle of the enemy capital.", see = { "wc" } },
+  wc = { facts = { { "Where", "the Barrens, a cave above the oasis" }, { "Levels", "17 to 24" }, { "Last boss", "Mutanus the Devourer" } }, more = "A long, winding cave that is easy to get lost in. The four druid bosses drop the Fang leather set. At the end you escort a tauren through the cave to wake the sleeper.", see = { "vc", "sfk" } },
+  vc = { facts = { { "Proper name", "the Deadmines" }, { "Where", "Westfall, under Moonbrook" }, { "Levels", "17 to 24" }, { "Last boss", "Edwin VanCleef" } }, more = "The first dungeon for most Alliance players. A mine that opens into a cavern with a pirate ship in it. Called VC after its last boss, because DM also means Dire Maul.", see = { "dm", "stocks" } },
+  dm = { more = "Two different places. At level 20 it means the Deadmines in Westfall. At level 55 and up it means Dire Maul in Feralas. Which one is meant is clear from the levels asked for. Many people write VC for the Deadmines to avoid the mix-up.", see = { "vc", "dme", "dmw", "dmn" } },
+  sfk = { facts = { { "Where", "Silverpine Forest" }, { "Levels", "22 to 30" }, { "Last boss", "Archmage Arugal" } }, more = "A haunted castle full of worgen. Close to home for the Horde and a long trip for the Alliance, who mostly skip it.", see = { "bfd" } },
+  bfd = { facts = { { "Where", "the coast of Ashenvale" }, { "Levels", "24 to 32" }, { "Last boss", "Aku'mai" } }, more = "A flooded temple. There is some swimming and a jump across stones that catches people out.", see = { "stocks" } },
+  stocks = { facts = { { "Where", "inside Stormwind" }, { "Levels", "24 to 32" } }, more = "A prison riot under the city. Short, straight and good experience, with little loot worth having. Easy to fill a group for, since it is in the capital.", see = { "vc", "gnomer" } },
+  gnomer = { facts = { { "Where", "Dun Morogh" }, { "Levels", "29 to 38" }, { "Last boss", "Mekgineer Thermaplugg" } }, more = "The gnomes' lost city. Long, with a lot of ground to cover and alarm robots that call for help if not killed quickly.", see = { "sm" } },
+  rfk = { facts = { { "Where", "the south of the Barrens" }, { "Levels", "29 to 38" }, { "Last boss", "Charlga Razorflank" } }, more = "The quilboar's thorn maze. Mostly run by the Horde, who live next door.", see = { "rfd" } },
+  sm = { facts = { { "Where", "Tirisfal Glades" }, { "Levels", "28 to 45, across four wings" }, { "Last boss", "High Inquisitor Whitemane" } }, more = "Four separate short dungeons behind one door: Graveyard, Library, Armory and Cathedral, in rising order of level. The Armory and Cathedral need the Scarlet Key, found at the end of the Library. Groups run one wing over and over for experience.", see = { "gy", "lib", "arm", "cath" } },
+  rfd = { facts = { { "Where", "the south of the Barrens" }, { "Levels", "37 to 46" }, { "Last boss", "Amnennar the Coldbringer" } }, more = "The quilboar's burial ground, taken over by the Scourge. Has an escort where you defend a gong while waves come.", see = { "rfk", "ulda" } },
+  ulda = { facts = { { "Where", "the Badlands" }, { "Levels", "41 to 51" }, { "Last boss", "Archaedas" } }, more = "A dig site that goes on and on. The last boss wakes a hall of stone statues as the fight goes, so it has to be killed quickly.", see = { "zf" } },
+  zf = { facts = { { "Where", "Tanaris" }, { "Levels", "44 to 54" }, { "Last boss", "Chief Ukorz Sandscalp" } }, more = "An open-air troll city. Known for the stairs: you free a band of prisoners and hold the top of a pyramid against a flood of trolls. The hydra Gahz'rilla can only be called by someone carrying the Mallet.", see = { "mallet", "gy farm", "mara" } },
+  mara = { facts = { { "Where", "Desolace" }, { "Levels", "46 to 55" }, { "Last boss", "Princess Theradras" } }, more = "Three parts: the orange side, the purple side, and the inner caverns past the waterfall. Very long if done whole, which is why groups ask for a princess run.", see = { "princess run", "scepter" } },
+  st = { facts = { { "Proper name", "the Temple of Atal'Hakkar" }, { "Where", "the Swamp of Sorrows, in the lake" }, { "Levels", "50 to 56" }, { "Last boss", "the Shade of Eranikus" } }, more = "A sunken troll temple. You light statues in the right order, kill the six troll bosses on the balconies, then go down for the dragons. Every class has a level 50 quest that ends here.", see = { "brd" } },
+  brd = { facts = { { "Where", "Blackrock Mountain, down the chain" }, { "Levels", "52 to 60" }, { "Last boss", "Emperor Dagran Thaurissan" } }, more = "A whole dwarf city, the biggest dungeon in the game, almost never done in one go. Groups run a part of it: the arena, the bar, Angerforge, or the Emperor. The Molten Core attunement and part of the Onyxia attunement are in here.", see = { "arena run", "emp run", "lava run", "jailbreak", "angerforge" } },
+  lbrs = { facts = { { "Where", "Blackrock Mountain, up the chain" }, { "Levels", "55 to 60" }, { "Last boss", "Overlord Wyrmthalak" } }, more = "The lower half of the spire, full of orcs, trolls and spiders. Long. The quest for the Seal of Ascension, the key to the upper half, is done here.", see = { "ubrs", "ubrs key" } },
+  ubrs = { facts = { { "Where", "Blackrock Mountain, up the chain" }, { "Levels", "58 to 60" }, { "Players", "ten" }, { "Last boss", "General Drakkisath" } }, more = "A ten-player dungeon, so it is run as a small raid. Somebody in the group must hold the Seal of Ascension to open the door. Drakkisath's blood is needed for the Onyxia attunement, and the way to Blackwing Lair is behind him.", see = { "ubrs key", "rend run", "drakk", "ony", "bwl" } },
+  scholo = { facts = { { "Where", "the Western Plaguelands, the island of Caer Darrow" }, { "Levels", "58 to 60" }, { "Last boss", "Darkmaster Gandling" } }, more = "A school for necromancers. Rooms are packed tight, so careful pulls matter. Somebody needs the Skeleton Key to open the door. Many dungeon-set pieces drop here.", see = { "scholo key", "strat" } },
+  strat = { facts = { { "Where", "the Eastern Plaguelands" }, { "Levels", "58 to 60" }, { "Last bosses", "Balnazzar (living side), Baron Rivendare (undead side)" } }, more = "A burning city in two halves with separate doors. The living side belongs to the Scarlet Crusade and drops Righteous Orbs. The undead side is the Scourge's, and home of the timed Baron run.", see = { "live", "ud", "baron run", "orbs", "strat key" } },
+  dme = { facts = { { "Where", "Feralas" }, { "Levels", "55 to 58" }, { "Last boss", "Alzzin the Wildshaper" } }, more = "The overgrown east wing of Dire Maul. You chase an imp called Pusillin through it for the Crescent Key, which opens the other two wings.", see = { "jump run", "lashers", "dmw", "dmn" } },
+  dmw = { facts = { { "Where", "Feralas" }, { "Levels", "57 to 60" }, { "Last boss", "Prince Tortheldrin" }, { "Needs", "the Crescent Key" } }, more = "The haunted elf wing. You destroy five pylons to drop the shield on the demon Immol'thar before you can reach the prince.", see = { "dme", "dmn" } },
+  dmn = { facts = { { "Where", "Feralas" }, { "Levels", "57 to 60" }, { "Last boss", "King Gordok" }, { "Needs", "the Crescent Key" } }, more = "The ogre wing. Kill the king and you become king, and the ogres he left alive give you their buffs. That is the tribute run.", see = { "tribute run", "dmt" } },
+  -- raids
+  mc = { facts = { { "Where", "under Blackrock Depths" }, { "Players", "40" }, { "Bosses", "ten" }, { "Last boss", "Ragnaros" } }, more = "The first raid. You attune by fetching a core fragment from the end of Blackrock Depths. Fire resistance helps the tanks. It drops the first tier of class armour, and for a lucky few the bindings of Thunderfury.", see = { "t1", "fr", "rag", "attune", "wbs" } },
+  ony = { facts = { { "Where", "Dustwallow Marsh" }, { "Players", "40" }, { "Bosses", "one" } }, more = "A single dragon fought in three stages: on the ground, in the air while her whelps hatch, then on the ground again. The attunement is long and runs through Blackrock Depths and Upper Blackrock Spire. Her head is handed in for a city-wide buff.", see = { "jailbreak", "ubrs", "ony head", "ony cloak" } },
+  bwl = { facts = { { "Where", "the top of Blackrock Spire" }, { "Players", "40" }, { "Bosses", "eight" }, { "Last boss", "Nefarian" } }, more = "The second raid, a real step up from Molten Core. You attune by touching the orb behind Drakkisath in Upper Blackrock Spire. Drops the second tier of armour. Everyone needs an Onyxia Scale Cloak for the last fights.", see = { "t2", "ony cloak", "vael", "nef" } },
+  zg = { facts = { { "Where", "Stranglethorn Vale" }, { "Players", "20" }, { "Last boss", "Hakkar" }, { "Resets", "every three days" } }, more = "A troll city for twenty. Easier to fill than the big raids and quick to repeat. Its tokens buy class gear and good enchants from the Zandalar trolls.", see = { "zg buff", "hakkar" } },
+  aq20 = { facts = { { "Where", "Silithus" }, { "Players", "20" }, { "Last boss", "Ossirian the Unscarred" } }, more = "The outdoor ruins of Ahn'Qiraj. Drops class books and tokens for a three-piece set.", see = { "aq40" } },
+  aq40 = { facts = { { "Where", "Silithus" }, { "Players", "40" }, { "Last boss", "C'Thun" } }, more = "The temple under the ruins. Long, hard, and full of nature damage. C'Thun was famous for being nearly unkillable when it opened.", see = { "nr", "cthun" } },
+  naxx = { facts = { { "Where", "floating over the Eastern Plaguelands" }, { "Players", "40" }, { "Bosses", "fifteen" }, { "Last boss", "Kel'Thuzad" } }, more = "The last and hardest raid. Four wings and then the frost dragon and the lich. Attunement is bought from the Argent Dawn and is cheaper the better they like you. Drops the third tier of armour.", see = { "t3", "kt", "frr" } },
+  -- your own kit
+  bok = { more = "Ten per cent more of every stat. The one most players want from you, so learn it from the Protection talents if you can.", see = { "bom", "bow", "bos" } },
+  bom = { more = "More attack power. For warriors, rogues, hunters and other paladins who hit things.", see = { "bok", "bow" } },
+  bow = { more = "Mana back over time. For healers and casters.", see = { "bok", "bom" } },
+  bos = { more = "Thirty per cent less threat. Put it on damage dealers so the enemy stays on the tank. Never on the tank.", see = { "threat", "aggro" } },
+  hoj = { more = "Your six second stun. In a dungeon, save it for a caster's big spell or an enemy that runs for help.", see = { "kick" } },
+  loh = { more = "Heals someone for all your health and empties your mana. An hour's cooldown, so it is the button for when the tank is about to die.", see = { "di", "bubble" } },
+  di = { more = "You die, and the player you chose is made untouchable and dropped out of the fight. Used on a healer when a wipe is certain, so they can raise everyone after.", see = { "wipe", "loh" } },
+}
+local book
+local CATS = { "All" }
+for _, group in ipairs(BOOK) do CATS[#CATS + 1] = group[1] end
+local ROWS = 16
+local state = { cat = "Dungeons and raids", query = "", offset = 0, sel = "brd", list = {} }
+local GOLD, INK, DIM = { 0.96, 0.80, 0.44 }, { 0.92, 0.90, 0.84 }, { 0.62, 0.62, 0.66 }
+local function FS(parent, size, col, font)
+  local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  pcall(fs.SetFont, fs, font or "Fonts\\FRIZQT__.TTF", size or 12, "")
+  col = col or INK
+  fs:SetTextColor(col[1], col[2], col[3])
+  if fs.SetJustifyH then fs:SetJustifyH("LEFT") end
+  if fs.SetJustifyV then fs:SetJustifyV("TOP") end
+  if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, 0.9) fs:SetShadowOffset(1, -1) end
+  return fs
+end
+local function BuildList()
+  local out, q = {}, state.query
+  for _, group in ipairs(BOOK) do
+    if state.cat == "All" or state.cat == group[1] then
+      for _, e in ipairs(group[2]) do
+        if WORD[e[1]] and WORD[e[1]].group == group[1] then
+          local hit = q == "" or e[1]:find(q, 1, true) or e[2]:lower():find(q, 1, true)
+          if not hit and DETAIL[e[1]] then
+            -- the longer story is searched too, so "onyxia" finds the dungeons on the way to her
+            local d = DETAIL[e[1]]
+            hit = (d.more and d.more:lower():find(q, 1, true)) and true or false
+            for _, f in ipairs(d.facts or {}) do if f[2]:lower():find(q, 1, true) then hit = true end end
+          end
+          if hit then out[#out + 1] = e[1] end
+        end
+      end
+    end
+  end
+  table.sort(out)
+  state.list = out
+  if state.offset > math.max(0, #out - ROWS) then state.offset = math.max(0, #out - ROWS) end
+end
+local Fill
+local function Open(word)
+  if WORD[word] then
+    state.sel = word
+    -- bring it into view if it is in the list
+    for i, w in ipairs(state.list) do
+      if w == word then
+        if i <= state.offset or i > state.offset + ROWS then state.offset = math.max(0, math.min(i - 1, math.max(0, #state.list - ROWS))) end
+        break
+      end
+    end
+  end
+  Fill()
+end
+Fill = function()
+  if not book then return end
+  for i, b in ipairs(book.cats) do
+    local on = CATS[i] == state.cat
+    b.panel.Color(on and 0.30 or 0.09, on and 0.24 or 0.09, on and 0.10 or 0.11, on and 1 or 0.85)
+    b.label:SetTextColor(on and 1 or 0.78, on and 0.86 or 0.78, on and 0.45 or 0.78)
+  end
+  local learned = Learned()
+  for i, row in ipairs(book.rows) do
+    local word = state.list[state.offset + i]
+    if word then
+      local e = WORD[word]
+      row.word = word
+      row.term:SetText(Shout(word))
+      row.short:SetText(e.def)
+      local on = word == state.sel
+      row.panel.Color(on and 0.26 or 0.07, on and 0.21 or 0.07, on and 0.09 or 0.09, on and 1 or (i % 2 == 0 and 0.55 or 0.3))
+      row.term:SetTextColor(on and 1 or GOLD[1], on and 0.92 or GOLD[2], on and 0.6 or GOLD[3])
+      row.seen:SetText(learned[word] and "|cff60d060seen|r" or "")
+      row:Show()
+    else row.word = nil row:Hide() end
+  end
+  book.count:SetText(#state.list == 0 and "Nothing by that name." or ((state.offset + 1) .. " to " .. math.min(#state.list, state.offset + ROWS) .. " of " .. #state.list))
+  -- the page on the right
+  local e = WORD[state.sel]
+  if not e then book.title:SetText("") book.def:SetText("") book.body:SetText("") book.tag:SetText("") for _, l in ipairs(book.links) do l:Hide() end book.seeHead:SetText("") return end
+  local d = DETAIL[state.sel] or {}
+  book.title:SetText(Shout(state.sel))
+  book.tag:SetText(e.group .. (learned[state.sel] and "   |cff60d060he has explained this to you|r" or "") ..
+    (e.mode == "caps" and "   |cff8890a0only when typed in capitals|r" or e.mode == "quiet" and "   |cff8890a0never explained unasked|r" or ""))
+  book.def:SetText(e.def:sub(1, 1):upper() .. e.def:sub(2) .. ".")
+  local lines = {}
+  for _, f in ipairs(d.facts or {}) do lines[#lines + 1] = "|cffd9b45a" .. f[1] .. ":|r  " .. f[2] end
+  if #lines > 0 then lines[#lines + 1] = "" end
+  if d.more then lines[#lines + 1] = d.more end
+  book.body:SetText(table.concat(lines, "\n"))
+  local n = 0
+  for _, other in ipairs(d.see or {}) do
+    if WORD[other] and n < #book.links then
+      n = n + 1
+      local l = book.links[n]
+      l.word = other
+      l.label:SetText(Shout(other))
+      l:SetWidth(math.max(44, (Num(l.label:GetStringWidth()) or 40) + 18))
+      l:ClearAllPoints()
+      if n == 1 then l:SetPoint("BOTTOMLEFT", book.page, "BOTTOMLEFT", 16, 14)
+      elseif n == 6 then l:SetPoint("BOTTOMLEFT", book.page, "BOTTOMLEFT", 16, 40)
+      else l:SetPoint("LEFT", book.links[n - 1], "RIGHT", 6, 0) end
+      l:Show()
+    end
+  end
+  for i = n + 1, #book.links do book.links[i]:Hide() end
+  book.seeHead:SetText(n > 0 and "See also" or "")
+  book.seeHead:ClearAllPoints()
+  book.seeHead:SetPoint("BOTTOMLEFT", book.page, "BOTTOMLEFT", 16, n > 5 and 66 or 40)
+end
+local function Button(parent, w, h)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(w, h)
+  b.panel = Owl.stage.Panel(b, "BACKGROUND")
+  return b
+end
+local function BuildBook()
+  local f = CreateFrame("Frame", "OwlHUDBook", UIParent)
+  f:SetSize(880, 548)
+  f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+  if f.SetFrameStrata then f:SetFrameStrata("DIALOG") end
+  if f.EnableMouse then f:EnableMouse(true) end
+  if f.SetMovable then f:SetMovable(true) f:RegisterForDrag("LeftButton") f:SetScript("OnDragStart", f.StartMoving) f:SetScript("OnDragStop", f.StopMovingOrSizing) end
+  f.panel = Owl.stage.Panel(f, "BACKGROUND")
+  f.panel.Color(0.03, 0.03, 0.045, 0.96)
+  f.head = FS(f, 24, GOLD, "Fonts\\MORPHEUS.TTF")
+  f.head:SetPoint("TOPLEFT", f, "TOPLEFT", 22, -16)
+  f.head:SetText("The Owl's Encyclopedia")
+  f.sub = FS(f, 11, DIM)
+  f.sub:SetPoint("BOTTOMLEFT", f.head, "BOTTOMRIGHT", 12, 3)
+  f.sub:SetText(COUNT .. " words of dungeon, raid and chat talk")
+  f.close = Button(f, 22, 22)
+  f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -14)
+  f.close.panel.Color(0.25, 0.08, 0.08, 1)
+  f.close.label = FS(f.close, 13, INK) f.close.label:SetPoint("CENTER", f.close, "CENTER", 0, 0) f.close.label:SetText("x")
+  f.close:SetScript("OnClick", function() f:Hide() end)
+  -- search
+  f.find = CreateFrame("EditBox", nil, f)
+  f.find:SetSize(150, 22)
+  f.find:SetPoint("TOPLEFT", f, "TOPLEFT", 22, -58)
+  if f.find.SetFontObject then f.find:SetFontObject("GameFontHighlight") end
+  if f.find.SetAutoFocus then f.find:SetAutoFocus(false) end
+  if f.find.SetMaxLetters then f.find:SetMaxLetters(24) end
+  if f.find.SetTextInsets then f.find:SetTextInsets(6, 6, 0, 0) end
+  f.find.bg = f.find:CreateTexture(nil, "BACKGROUND") f.find.bg:SetAllPoints() f.find.bg:SetColorTexture(0.11, 0.10, 0.09, 0.95)
+  f.find.hint = FS(f.find, 11, DIM) f.find.hint:SetPoint("LEFT", f.find, "LEFT", 7, 0) f.find.hint:SetText("search...")
+  f.find:SetScript("OnTextChanged", function(self)
+    local text = tostring(self:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    self.hint:SetText(text == "" and "search..." or "")
+    state.query, state.offset = text, 0
+    if text ~= "" then state.cat = "All" end          -- a search looks through every chapter
+    BuildList()
+    if text ~= "" and state.list[1] then state.sel = WORD[text] and text or state.list[1] end
+    Fill()
+  end)
+  f.find:SetScript("OnEscapePressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
+  f.find:SetScript("OnEnterPressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
+  -- chapters
+  f.cats = {}
+  for i, name in ipairs(CATS) do
+    local b = Button(f, 150, 24)
+    b:SetPoint("TOPLEFT", f, "TOPLEFT", 22, -90 - (i - 1) * 27)
+    b.label = FS(b, 12, INK) b.label:SetPoint("LEFT", b, "LEFT", 9, 0) b.label:SetText(name)
+    b:SetScript("OnClick", function()
+      state.cat, state.offset = name, 0
+      BuildList()
+      if state.list[1] and not (WORD[state.sel] and (name == "All" or WORD[state.sel].group == name)) then state.sel = state.list[1] end
+      Fill()
+    end)
+    f.cats[i] = b
+  end
+  f.foot = FS(f, 10, DIM)
+  f.foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 22, 14)
+  f.foot:SetWidth(150)
+  f.foot:SetText("Wheel scrolls the list.\nHe explains each word the first time he sees it typed.")
+  -- the list
+  f.listBox = CreateFrame("Frame", nil, f)
+  f.listBox:SetPoint("TOPLEFT", f, "TOPLEFT", 184, -58)
+  f.listBox:SetSize(270, ROWS * 28 + 4)
+  if f.listBox.EnableMouseWheel then
+    f.listBox:EnableMouseWheel(true)
+    f.listBox:SetScript("OnMouseWheel", function(_, delta)
+      local to = math.max(0, math.min(math.max(0, #state.list - ROWS), state.offset + ((Num(delta) or 0) > 0 and -3 or 3)))
+      if to ~= state.offset then state.offset = to Fill() end
+    end)
+  end
+  f.rows = {}
+  for i = 1, ROWS do
+    local row = Button(f.listBox, 270, 26)
+    row:SetPoint("TOPLEFT", f.listBox, "TOPLEFT", 0, -(i - 1) * 28)
+    row.term = FS(row, 12, GOLD) row.term:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -3)
+    row.seen = FS(row, 9, DIM) row.seen:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -4)
+    row.short = FS(row, 9, DIM) row.short:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 8, 3) row.short:SetWidth(254)
+    if row.short.SetWordWrap then row.short:SetWordWrap(false) end
+    if row.short.SetHeight then row.short:SetHeight(10) end
+    row:SetScript("OnClick", function(self) if self.word then state.sel = self.word Fill() end end)
+    f.rows[i] = row
+  end
+  f.count = FS(f, 10, DIM)
+  f.count:SetPoint("TOPLEFT", f.listBox, "BOTTOMLEFT", 2, -4)
+  -- the page
+  f.page = CreateFrame("Frame", nil, f)
+  f.page:SetPoint("TOPLEFT", f, "TOPLEFT", 466, -58)
+  f.page:SetSize(392, ROWS * 28 + 22)
+  f.page.panel = Owl.stage.Panel(f.page, "BACKGROUND")
+  f.page.panel.Color(0.06, 0.055, 0.07, 0.9)
+  f.title = FS(f.page, 26, GOLD, "Fonts\\MORPHEUS.TTF") f.title:SetPoint("TOPLEFT", f.page, "TOPLEFT", 16, -14)
+  f.tag = FS(f.page, 10, DIM) f.tag:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -4)
+  f.def = FS(f.page, 13, { 1, 0.93, 0.74 }) f.def:SetPoint("TOPLEFT", f.tag, "BOTTOMLEFT", 0, -10) f.def:SetWidth(360)
+  if f.def.SetSpacing then f.def:SetSpacing(3) end
+  f.rule = f.page:CreateTexture(nil, "ARTWORK") f.rule:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.35) f.rule:SetHeight(1)
+  f.rule:SetPoint("TOPLEFT", f.def, "BOTTOMLEFT", 0, -9) f.rule:SetWidth(360)
+  f.body = FS(f.page, 12, INK) f.body:SetPoint("TOPLEFT", f.rule, "BOTTOMLEFT", 0, -10) f.body:SetWidth(360)
+  if f.body.SetSpacing then f.body:SetSpacing(4) end
+  f.seeHead = FS(f.page, 10, DIM)
+  f.links = {}
+  for i = 1, 10 do
+    local l = Button(f.page, 60, 20)
+    l.panel.Color(0.16, 0.13, 0.07, 1)
+    l.label = FS(l, 11, GOLD) l.label:SetPoint("CENTER", l, "CENTER", 0, 0)
+    l:SetScript("OnClick", function(self)
+      if not self.word then return end
+      if state.cat ~= "All" and WORD[self.word].group ~= state.cat or state.query ~= "" then
+        state.cat, state.query = "All", ""
+        if f.find.SetText then f.find:SetText("") end
+        BuildList()
+      end
+      Open(self.word)
+    end)
+    l:Hide()
+    f.links[i] = l
+  end
+  f:Hide()
+  if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "OwlHUDBook") end
+  book = f
+  f.cats, f.rows, f.links = f.cats, f.rows, f.links
+  book.page, book.title, book.tag, book.def, book.body, book.seeHead, book.count = f.page, f.title, f.tag, f.def, f.body, f.seeHead, f.count
+end
+O.commands.book = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if not book then local ok, err = pcall(BuildBook) if not ok then Owl.Oops("encyclopedia", err) return end end
+  if arg == "" and book:IsShown() then book:Hide() return end
+  BuildList()
+  if arg ~= "" then
+    local e, key = Lookup(arg)
+    if e and WORD[key] then state.cat, state.query = "All", "" BuildList() state.sel = key end
+  end
+  book:Show()
+  Open(state.sel)
+end
+O.commands.encyclopedia = O.commands.book
+D.stats.detail = 0
+for _ in pairs(DETAIL) do D.stats.detail = D.stats.detail + 1 end
+D.DETAIL = DETAIL
+DETAIL_HAS = function(key) return DETAIL[key] ~= nil end
 Owl.probe = Owl.probe or {}
-Owl.probe.dictionary = function() return "words=" .. COUNT .. " told=" .. D.stats.told .. " seen=" .. D.stats.seen end
+Owl.probe.dictionary = function() return "words=" .. COUNT .. " told=" .. D.stats.told .. " seen=" .. D.stats.seen .. " detailed=" .. tostring(D.stats.detail) end
 end
 
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The Owl's Encyclopedia: /owl book. Every word of dungeon and raid talk, with the longer story for the ones that matter.",
   "A dictionary of dungeon and raid talk. He explains a word like LF1M, SR or UBRS the first time he sees it.",
   "The Flock board has four tabs now: Progress, Money, Travel and Silly. Forty things counted, jumps included.",
   "/owl rt makes the right trigger start your attack and never switch it off. /owl rt undo puts it back.",
