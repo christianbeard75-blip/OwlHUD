@@ -13876,7 +13876,7 @@ local function BuildSettings(page)
   -- plain names, so that sound is under Audio and so on. A line this plan has not heard of lands under More.
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
-    { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online" } },
+    { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictreset", "dictionary" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -20490,9 +20490,197 @@ if Owl.moreSets then
 end
 end
 
+-- =====================================================================================
+-- The dictionary: the shorthand people type in chat, in plain words. When he sees a word of it go by that he has
+-- not yet explained to you, he says what it means, once. /owl define <word> looks one up; /owl dictionary lists them.
+-- Third value of an entry: "caps" = only explained when typed in capitals (it is also an everyday word),
+-- "quiet" = in the book, but never explained unasked.
+-- =====================================================================================
+do
+local BOOK = {
+  { "Groups", {
+    { "lfg", "looking for group: they want to join one" }, { "lfm", "looking for more: their group has room" },
+    { "lf1m", "looking for one more player" }, { "lf2m", "looking for two more players" }, { "lf3m", "looking for three more players" }, { "lf4m", "looking for four more players" },
+    { "pug", "pick-up group: strangers grouped for one run" }, { "pst", "please send tell: whisper them" }, { "inv", "invite me to the group" },
+    { "sum", "a warlock summon to where the group is" }, { "summ", "a warlock summon to where the group is" }, { "summons", "warlock summons to where the group is" },
+    { "port", "a mage portal to a city", "caps" }, { "omw", "on my way" }, { "otw", "on the way" }, { "rdy", "ready" }, { "r", "ready", "quiet" },
+    { "mt", "main tank: the one meant to be hit", "caps" }, { "ot", "off tank: takes the extra enemies", "caps" }, { "heals", "a healer, or healing", "quiet" },
+    { "dps", "damage dealers, or damage per second" }, { "hps", "healing per second" }, { "cc", "crowd control: sheep, sap, stun and the like", "caps" },
+    { "rez", "resurrect a dead player" }, { "res", "resurrect a dead player", "caps" }, { "wipe", "the whole group died", "quiet" }, { "brb", "be right back" }, { "afk", "away from keyboard" },
+    { "oom", "out of mana" }, { "lom", "low on mana" }, { "inc", "incoming: enemies on the way", "caps" }, { "gtg", "good to go, or got to go" }, { "g2g", "good to go, or got to go" },
+    { "ooc", "out of combat" }, { "los", "line of sight: get where the healer can see you", "caps" }, { "mats", "materials for crafting", "quiet" },
+  } },
+  { "Trade", {
+    { "wts", "want to sell" }, { "wtb", "want to buy" }, { "wtt", "want to trade" }, { "lfw", "looking for work: a crafter offering to make things" },
+    { "ah", "auction house", "caps" }, { "cod", "cash on delivery: mailed, and you pay to collect it", "caps" }, { "obo", "or best offer" },
+    { "ea", "each", "caps" }, { "stk", "a stack" }, { "boe", "bind on equip: can be traded until worn" }, { "bop", "bind on pickup: yours once looted, cannot be traded" },
+    { "bou", "bind on use" }, { "bis", "best in slot: the best item for that gear slot" }, { "prebis", "the best gear you can get before raiding" },
+    { "bs", "blacksmithing", "caps" }, { "lw", "leatherworking", "caps" }, { "jc", "jewelcrafting", "caps" }, { "ench", "enchanting, or an enchanter" },
+    { "alch", "alchemy, or an alchemist" }, { "eng", "engineering", "caps" }, { "tips", "they work for a tip, you bring the materials", "quiet" },
+    { "g", "gold", "quiet" }, { "s", "silver", "quiet" }, { "c", "copper", "quiet" }, { "k", "a thousand gold", "quiet" },
+  } },
+  { "Loot", {
+    { "ms", "main spec: gear for the role you are playing", "caps" }, { "os", "off spec: gear for a role you are not playing", "caps" }, { "ms>os", "main spec rolls beat off spec rolls" },
+    { "sr", "soft reserve: you name an item, and only those who named it roll", "caps" }, { "hr", "hard reserve: that item is already taken, nobody rolls", "caps" },
+    { "ml", "master loot: the leader hands out the loot", "caps" }, { "ffa", "free for all: anyone may loot" }, { "gdkp", "a run where loot is auctioned for gold, and the gold is shared out" },
+    { "dkp", "points a guild gives for raiding, spent on loot" }, { "nbg", "need before greed" }, { "ninja", "someone who takes loot they should not have" },
+    { "need", "roll Need only if it is an upgrade you will use", "quiet" }, { "greed", "roll Greed if you only want to sell it", "quiet" }, { "res", "reserved", "quiet" },
+    { "rolls", "type /roll, highest number wins", "quiet" },
+  } },
+  { "Combat", {
+    { "aoe", "area of effect: hits everything nearby" }, { "dot", "damage over time", "caps" }, { "hot", "heal over time", "caps" }, { "cd", "cooldown", "caps" }, { "cds", "cooldowns" },
+    { "gcd", "global cooldown: the short wait after any ability" }, { "proc", "an effect that goes off by chance" }, { "aggro", "the enemy's attention. Having it means it hits you" },
+    { "threat", "how much an enemy wants to hit you", "quiet" }, { "add", "an extra enemy that joins the fight", "quiet" }, { "adds", "extra enemies that join the fight" },
+    { "pat", "a patrol: enemies walking a route", "caps" }, { "pull", "start the fight, the tank's job", "quiet" }, { "kite", "run from an enemy while hurting it", "quiet" },
+    { "nuke", "hit it with everything", "quiet" }, { "burn", "kill it as fast as possible", "quiet" }, { "dispel", "remove a magic effect", "quiet" }, { "kick", "interrupt the cast", "quiet" },
+    { "sap", "a rogue's stun on an enemy out of combat", "quiet" }, { "sheep", "a mage turns it into a sheep. Do not hit it", "quiet" }, { "buff", "a helpful spell on you", "quiet" },
+    { "debuff", "a harmful effect on you or the enemy", "quiet" }, { "nerf", "made weaker by the game's makers" }, { "op", "overpowered", "caps" }, { "stam", "stamina" },
+    { "ap", "attack power", "caps" }, { "sp", "spell power", "caps" }, { "crit", "critical strike: a hit for extra damage", "quiet" }, { "wf", "Windfury, a shaman's attack buff", "caps" },
+  } },
+  { "Dungeons and raids", {
+    { "rfc", "Ragefire Chasm, in Orgrimmar (13 to 18)" }, { "wc", "Wailing Caverns, in the Barrens (17 to 24)", "caps" }, { "vc", "Deadmines, in Westfall (17 to 24). VC is its last boss, Van Cleef", "caps" },
+    { "dm", "Dire Maul in Feralas (55 to 60). Low level players mean Deadmines", "caps" }, { "deadmines", "the dungeon in Westfall (17 to 24)", "quiet" },
+    { "sfk", "Shadowfang Keep, in Silverpine (22 to 30)" }, { "bfd", "Blackfathom Deeps, in Ashenvale (24 to 32)" }, { "stocks", "the Stockade, in Stormwind (24 to 32)" }, { "stockades", "the Stockade, in Stormwind (24 to 32)" },
+    { "gnomer", "Gnomeregan, in Dun Morogh (29 to 38)" }, { "rfk", "Razorfen Kraul, in the Barrens (29 to 38)" }, { "sm", "Scarlet Monastery, in Tirisfal (28 to 45)", "caps" },
+    { "gy", "the Graveyard wing of Scarlet Monastery, or just a graveyard", "caps" }, { "lib", "the Library wing of Scarlet Monastery", "caps" }, { "arm", "the Armory wing of Scarlet Monastery", "caps" },
+    { "armory", "the Armory wing of Scarlet Monastery", "quiet" }, { "cath", "the Cathedral wing of Scarlet Monastery" }, { "rfd", "Razorfen Downs, in the Barrens (37 to 46)" },
+    { "ulda", "Uldaman, in the Badlands (41 to 51)" }, { "zf", "Zul'Farrak, in Tanaris (44 to 54)" }, { "mara", "Maraudon, in Desolace (46 to 55)" },
+    { "st", "Sunken Temple, in the Swamp of Sorrows (50 to 56)", "caps" }, { "brd", "Blackrock Depths (52 to 60)" }, { "lbrs", "Lower Blackrock Spire (55 to 60)" },
+    { "ubrs", "Upper Blackrock Spire, a ten-player dungeon (58 to 60)" }, { "scholo", "Scholomance, in the Western Plaguelands (58 to 60)" }, { "strat", "Stratholme, in the Eastern Plaguelands (58 to 60)" },
+    { "live", "the living side of Stratholme", "caps" }, { "ud", "the undead side of Stratholme", "caps" }, { "dme", "Dire Maul East" }, { "dmw", "Dire Maul West" }, { "dmn", "Dire Maul North" },
+    { "mc", "Molten Core, a 40-player raid", "caps" }, { "ony", "Onyxia's Lair, a 40-player raid" }, { "bwl", "Blackwing Lair, a 40-player raid" }, { "zg", "Zul'Gurub, a 20-player raid" },
+    { "aq20", "Ruins of Ahn'Qiraj, a 20-player raid" }, { "aq40", "Temple of Ahn'Qiraj, a 40-player raid" }, { "naxx", "Naxxramas, the hardest 40-player raid" },
+    { "attuned", "has done the quest that lets them into that raid" }, { "attune", "the quest that lets you into a raid or dungeon" }, { "lockout", "you can only do that raid once until it resets" },
+  } },
+  { "Classes and roles", {
+    { "pally", "paladin" }, { "lock", "warlock", "caps" }, { "drood", "druid" }, { "sham", "shaman" }, { "shammy", "shaman" }, { "war", "warrior", "caps" },
+    { "prot", "protection: a tank spec" }, { "ret", "retribution: a paladin's damage spec", "caps" }, { "resto", "restoration: a healing spec" }, { "enh", "enhancement: a shaman's melee spec" },
+    { "ele", "elemental: a shaman's caster spec", "caps" }, { "boomkin", "a balance druid, the caster owl-bear" }, { "feral", "a druid who fights as a cat or bear", "quiet" },
+    { "spriest", "shadow priest" }, { "disc", "discipline: a priest spec", "caps" }, { "bm", "beast mastery: a hunter spec", "caps" }, { "mm", "marksmanship: a hunter spec", "caps" },
+    { "sv", "survival: a hunter spec", "caps" }, { "alt", "someone's second character", "quiet" }, { "main", "someone's first character", "quiet" }, { "toon", "a character" },
+    { "twink", "a low level character in the best gear money can buy" }, { "bok", "Blessing of Kings: more of every stat" }, { "bom", "Blessing of Might: more attack power" },
+    { "bow", "Blessing of Wisdom: mana back over time", "caps" }, { "bos", "Blessing of Salvation: less threat" }, { "hoj", "Hammer of Justice: your stun" },
+    { "loh", "Lay on Hands: your full heal" }, { "di", "Divine Intervention: save someone at the cost of your life", "caps" }, { "bubble", "a paladin's shield that blocks all damage", "quiet" },
+    { "bl", "Bloodlust, a shaman's haste for the group", "caps" }, { "ss", "soulstone: a warlock lets someone come back to life", "caps" }, { "hs", "healthstone from a warlock, or your hearthstone", "caps" },
+    { "food", "a mage conjures food and water for the group", "quiet" }, { "fort", "Power Word: Fortitude, a priest's stamina buff", "caps" }, { "motw", "Mark of the Wild, a druid's stat buff" },
+    { "ai", "Arcane Intellect, a mage's buff", "caps" },
+  } },
+  { "PvP", {
+    { "wpvp", "world PvP: fighting out in the zones" }, { "bg", "battleground", "caps" }, { "bgs", "battlegrounds" }, { "wsg", "Warsong Gulch: capture the flag" }, { "ab", "Arathi Basin: hold the bases", "caps" },
+    { "av", "Alterac Valley: the 40 against 40 battle", "caps" }, { "hk", "honourable kill", "caps" }, { "hks", "honourable kills" }, { "dhk", "dishonourable kill: you lose honour for it" },
+    { "premade", "a team that queued together" }, { "gank", "killed by someone you had no chance against" }, { "ganked", "killed by someone you had no chance against" },
+    { "ganker", "someone who hunts weaker players" }, { "camp", "killing someone again each time they come back to life", "quiet" }, { "camped", "killed again each time they came back to life" },
+    { "corpse", "they are standing on someone's body waiting", "quiet" }, { "zerg", "win by sheer numbers" }, { "efc", "enemy flag carrier" }, { "fc", "flag carrier", "caps" },
+    { "flagged", "marked for PvP: the other side can attack them", "quiet" }, { "skull", "ten or more levels above you: run", "quiet" }, { "kos", "kill on sight" },
+  } },
+  { "Chat", {
+    { "gg", "good game" }, { "wp", "well played", "caps" }, { "gz", "congratulations" }, { "grats", "congratulations" }, { "ding", "they just gained a level" }, { "ty", "thank you" },
+    { "tyvm", "thank you very much" }, { "np", "no problem" }, { "yw", "you're welcome" }, { "kek", "how the Horde's laughter reads to you" }, { "bur", "how your laughter reads to the Horde" },
+    { "imo", "in my opinion" }, { "tbh", "to be honest" }, { "idk", "I don't know" }, { "irl", "in real life" }, { "ftw", "for the win" }, { "ffs", "for goodness' sake" },
+    { "qq", "crying, said to mock a complaint" }, { "l2p", "learn to play" }, { "noob", "a new or clumsy player", "quiet" }, { "rekt", "beaten badly" }, { "pwn", "beat badly" },
+    { "mb", "my bad", "caps" }, { "nvm", "never mind" }, { "atm", "at the moment" }, { "fp", "flight path", "caps" }, { "hearth", "use the hearthstone to go home", "quiet" },
+    { "xp", "experience", "quiet" }, { "rested", "bonus experience from logging out in an inn", "quiet" }, { "layer", "one of several copies of the world. Ask for an invite to change layer", "quiet" },
+    { "mount", "the riding mount you can buy at level 40", "quiet" }, { "epic", "purple gear, or the fast mount at 60", "quiet" }, { "vendor", "sell it to a shopkeeper", "quiet" },
+    { "greys", "grey items: junk, sell it", "quiet" }, { "elite", "a tougher enemy with a gold dragon on its portrait", "quiet" }, { "rare", "a rare enemy with a silver dragon on its portrait", "quiet" },
+  } },
+}
+local WORD, COUNT = {}, 0
+for _, group in ipairs(BOOK) do
+  for _, e in ipairs(group[2]) do
+    if not WORD[e[1]] then COUNT = COUNT + 1 end
+    WORD[e[1]] = WORD[e[1]] or { def = e[2], mode = e[3], group = group[1], word = e[1] }
+  end
+end
+local D = { stats = { told = 0, seen = 0 }, last = -1000 }
+Owl.dictionary = D
+local function Learned()
+  if type(OwlHUDDB.words) ~= "table" then OwlHUDDB.words = {} end
+  return OwlHUDDB.words
+end
+local function Lookup(token)
+  local key = tostring(token or ""):lower():gsub("^[%p%s]+", ""):gsub("[%p%s]+$", "")
+  local e = WORD[key]
+  if not e then
+    local n = key:match("^lf(%d)m$")
+    if n then e = { def = "looking for " .. n .. " more players", word = key, group = "Groups" } end
+  end
+  return e, key
+end
+D.Lookup = Lookup
+local function Shout(word) return (#word <= 6) and word:upper() or (word:sub(1, 1):upper() .. word:sub(2)) end
+-- one word a time, the first he has not yet explained, and not more often than every 25 seconds
+local function Hear(msg, sender)
+  if not OwlHUDDB.tips or OwlHUDDB.dictOn == false then return end
+  msg, sender = Plain(msg), Plain(sender)
+  if type(msg) ~= "string" then return end
+  if type(sender) == "string" and sender:gsub("%-.*$", "") == Me() then return end
+  if Now() - D.last < 25 then return end
+  local text = msg:gsub("|H.-|h.-|h", " "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", " ")
+  local learned = Learned()
+  for token in text:gmatch("[%w>']+") do
+    local e, key = Lookup(token)
+    if e and e.mode ~= "quiet" and not learned[key] then
+      local caps = token == token:upper() and token:find("%u") ~= nil
+      if e.mode ~= "caps" or caps then
+        D.stats.seen = D.stats.seen + 1
+        if Say("dict" .. key, Shout(key) .. " means: " .. e.def .. ".", 0) then
+          learned[key] = true
+          D.last = Now()
+          D.stats.told = D.stats.told + 1
+        end
+        return
+      end
+    end
+  end
+end
+for _, ev in ipairs({ "CHAT_MSG_CHANNEL", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_GUILD", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_WHISPER" }) do
+  O.On(ev, function(msg, sender) Hear(msg, sender) end)
+end
+O.commands.define = function(arg)
+  arg = type(arg) == "string" and arg:match("^%s*(.-)%s*$") or ""
+  if arg == "" then O.Print("which word?  /owl define lf1m") return end
+  local e, key = Lookup(arg)
+  if e then O.Print("|cffffd870" .. Shout(key) .. "|r (" .. e.group .. "): " .. e.def .. ".")
+  else O.Print("\"" .. arg .. "\" is not in my book. Tell the one who made me and it will be.") end
+end
+O.commands.what = O.commands.define
+O.commands.dictionary = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  for _, group in ipairs(BOOK) do
+    if arg ~= "" and group[1]:lower():find(arg, 1, true) then
+      O.Print("|cffffd870" .. group[1] .. "|r")
+      for _, e in ipairs(group[2]) do print("  |cffffffff" .. Shout(e[1]) .. "|r  " .. e[2]) end
+      return
+    end
+  end
+  O.Print("his dictionary: " .. COUNT .. " words of chat shorthand. He explains each the first time he sees it typed.")
+  for _, group in ipairs(BOOK) do print("  /owl dictionary " .. group[1]:lower():match("^%a+") .. "   - " .. group[1] .. " (" .. #group[2] .. ")") end
+  print("  /owl define <word>   - look one up")
+end
+O.commands.dict = O.commands.dictionary
+O.commands.dicttoggle = function()
+  OwlHUDDB.dictOn = OwlHUDDB.dictOn == false
+  O.Print("explaining chat shorthand as it goes by" .. (OwlHUDDB.dictOn and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
+O.commands.dictreset = function()
+  OwlHUDDB.words = {}
+  O.Print("he will explain every word again the next time he sees it.")
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Dictionary", {
+    { "Explain chat shorthand he sees", "dicttoggle", function() return OwlHUDDB.dictOn ~= false end },
+    { "Explain every word again", "dictreset", function() local n = 0 for _ in pairs(Learned()) do n = n + 1 end return n .. " told" end },
+    { "List the dictionary in chat", "dictionary", function() return COUNT .. " words" end },
+  } }
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.dictionary = function() return "words=" .. COUNT .. " told=" .. D.stats.told .. " seen=" .. D.stats.seen end
+end
+
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "A dictionary of chat shorthand. He explains a word like LF1M or BoE the first time he sees it typed.",
   "The Flock board has four tabs now: Progress, Money, Travel and Silly. Forty things counted, jumps included.",
   "/owl rt makes the right trigger start your attack and never switch it off. /owl rt undo puts it back.",
   "He talks less: small remarks are spaced out and the least useful ones are gone. No more pellets.",
