@@ -13661,7 +13661,7 @@ local function BuildSettings(page)
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
     { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
-    { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle" } },
+    { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle", "rt" } },
     { "Paladin", { "cues", "ding" }, class = "PALADIN" },
   }
   local function KeyOf(opt)
@@ -20217,9 +20217,58 @@ Owl.probe.fortune = function()
 end
 end
 
+-- =====================================================================================
+-- The right trigger as "attack, and only ever attack": a macro of /startattack, bound to the trigger itself.
+-- The game's own Attack button turns the swing off on a second press; /startattack never does.
+-- /owl rt sets it up, /owl rt undo puts the trigger back as it was. /owl rt <KEY> for another button.
+-- =====================================================================================
+do
+local MACRO = "OwlSwing"
+local BODY = "#showtooltip Attack\n/startattack"
+local function Save()
+  local set = type(GetCurrentBindingSet) == "function" and GetCurrentBindingSet() or 1
+  if type(AttemptToSaveBindings) == "function" then pcall(AttemptToSaveBindings, set)
+  elseif type(SaveBindings) == "function" then pcall(SaveBindings, set) end
+end
+O.commands.rt = function(arg, raw)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("not in a fight. Try again when it is over.") return end
+  if type(SetBindingMacro) ~= "function" or type(CreateMacro) ~= "function" then O.Print("this game will not let an addon make that macro.") return end
+  local saved = type(OwlHUDDB.rt) == "table" and OwlHUDDB.rt or nil
+  if arg == "undo" or arg == "off" then
+    if not saved then O.Print("the trigger was never changed by me.") return end
+    pcall(SetBinding, saved.key, (saved.was and saved.was ~= "") and saved.was or nil)
+    Save()
+    OwlHUDDB.rt = nil
+    O.Print(saved.key .. " is back to " .. ((saved.was and saved.was ~= "") and saved.was or "nothing") .. ".")
+    return
+  end
+  local key = (arg ~= "" and arg:upper()) or (saved and saved.key) or "PADRTRIGGER"
+  local okI, index = pcall(GetMacroIndexByName, MACRO)
+  index = okI and Num(index) or 0
+  if index > 0 then pcall(EditMacro, index, MACRO, "INV_Sword_04", BODY)
+  else
+    local okC, made = pcall(CreateMacro, MACRO, "INV_Sword_04", BODY, false)
+    if not okC or not made then O.Print("could not make the macro. Your general macro list may be full: delete one and try again.") return end
+  end
+  local was = Str(Plain(Q("GetBindingAction", key))) or ""
+  if not saved or saved.key ~= key then OwlHUDDB.rt = { key = key, was = was } end
+  local okB, bound = pcall(SetBindingMacro, key, MACRO)
+  if not okB or bound == false then O.Print("the game would not bind " .. key .. ". Is that the right name for the button?") return end
+  Save()
+  O.Print("|cffffd870" .. key .. "|r now starts your attack and never stops it." .. (was ~= "" and was ~= ("MACRO " .. MACRO) and ("  It used to be " .. was .. ".") or "") .. "  /owl rt undo  puts it back.")
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Controller", {
+    { "Right trigger: attack, never stop", "rt", function() return type(OwlHUDDB.rt) == "table" and "set" or "set up" end },
+  } }
+end
+end
+
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "/owl rt makes the right trigger start your attack and never switch it off. /owl rt undo puts it back.",
   "He talks less: small remarks are spaced out and the least useful ones are gone. No more pellets.",
   "A tidy-up: unused sounds and switches removed. Nothing you use has changed.",
   "Settings are sorted under plain names now: Audio, Talking, His look, Roost box and so on.",
