@@ -13889,7 +13889,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle" } },
+    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle", "foemark", "foemarksize" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
@@ -21318,6 +21318,93 @@ Owl.probe = Owl.probe or {}
 Owl.probe.mark = function() return "on=" .. tostring(On()) .. " shown=" .. tostring(T.shown) .. " shows=" .. T.stats.shows .. " err=" .. tostring(T.err) end
 end
 
+-- =====================================================================================
+-- The foe badge: a small red shield with crossed blades over the nameplate of every player of the other side, so they
+-- stand out whatever colour the game paints their name in. It steps aside for the target mark on your own target.
+-- Off unless switched on (/owl foemark); on from the start only for Owlishi.
+-- =====================================================================================
+do
+local F = { plates = {}, badges = {}, pool = {}, t = 0, stats = { shown = 0 } }
+Owl.foeBadge = F
+local function On()
+  if OwlHUDDB.foeMark ~= nil then return OwlHUDDB.foeMark and true or false end
+  return Str(Plain(Q("UnitName", "player"))) == "Owlishi"
+end
+local function IsFoe(unit)
+  if not Plain(Q("UnitExists", unit)) or not Plain(Q("UnitIsPlayer", unit)) then return false end
+  if Plain(Q("UnitIsDeadOrGhost", unit)) then return false end
+  local mine, theirs = Str(Plain(Q("UnitFactionGroup", "player"))), Str(Plain(Q("UnitFactionGroup", unit)))
+  if mine and theirs and mine ~= "" and theirs ~= "" then return mine ~= theirs end
+  return Plain(Q("UnitIsEnemy", "player", unit)) and true or false
+end
+local function Take()
+  local b = table.remove(F.pool)
+  if b then return b end
+  b = CreateFrame("Frame", nil, UIParent)
+  if b.SetFrameStrata then b:SetFrameStrata("MEDIUM") end
+  b.tex = b:CreateTexture(nil, "ARTWORK") b.tex:SetAllPoints() b.tex:SetTexture(MEDIA .. "foe_badge.tga")
+  return b
+end
+local function Drop(unit)
+  local b = F.badges[unit]
+  if b then b:Hide() b:ClearAllPoints() F.pool[#F.pool + 1] = b F.badges[unit] = nil end
+end
+local function Refresh()
+  local np = _G.C_NamePlate
+  local on = On() and type(np) == "table" and np.GetNamePlateForUnit
+  local size = OwlHUDDB.foeMarkSize == "big" and 34 or 24
+  local markUp = Owl.targetMark and Owl.targetMark.shown
+  for unit in pairs(F.plates) do
+    local show = on and IsFoe(unit) and not (markUp and Plain(Q("UnitIsUnit", unit, "target")))
+    local plate
+    if show then
+      local ok, got = pcall(np.GetNamePlateForUnit, unit)
+      plate = ok and type(got) == "table" and got.GetCenter and got or nil
+    end
+    if plate then
+      local b = F.badges[unit]
+      if not b then b = Take() F.badges[unit] = b F.stats.shown = F.stats.shown + 1 end
+      b:SetSize(size, size)
+      b:ClearAllPoints()
+      b:SetPoint("BOTTOM", plate, "TOP", 0, 2)
+      b:Show()
+    else Drop(unit) end
+  end
+end
+O.On("NAME_PLATE_UNIT_ADDED", function(unit) unit = Plain(unit) if type(unit) == "string" then F.plates[unit] = true O.Try("foe badge", Refresh) end end)
+O.On("NAME_PLATE_UNIT_REMOVED", function(unit) unit = Plain(unit) if type(unit) == "string" then F.plates[unit] = nil Drop(unit) end end)
+O.On("PLAYER_TARGET_CHANGED", function() F.t = 1 end)
+local driver = CreateFrame("Frame", nil, UIParent)
+driver:SetScript("OnUpdate", function(_, e)
+  F.t = F.t + (Num(e) or 0)
+  if F.t < 0.25 then return end
+  F.t = 0
+  if next(F.plates) or next(F.badges) then local ok, err = pcall(Refresh) if not ok then F.err = err end end
+end)
+O.commands.foemark = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if arg == "big" or arg == "small" then OwlHUDDB.foeMarkSize = arg OwlHUDDB.foeMark = true
+  elseif arg == "size" then OwlHUDDB.foeMarkSize = OwlHUDDB.foeMarkSize == "big" and "small" or "big"
+  elseif arg == "on" then OwlHUDDB.foeMark = true elseif arg == "off" then OwlHUDDB.foeMark = false
+  else OwlHUDDB.foeMark = not On() end
+  O.Try("foe badge", Refresh)
+  if arg == "size" or arg == "big" or arg == "small" then O.Print("badge over enemy players: " .. (OwlHUDDB.foeMarkSize == "big" and "big" or "small") .. ".") return end
+  O.Print("badge over enemy players" .. (On() and ": |cff40ff40on|r  It sits over their nameplate, so enemy nameplates must be showing." or ": |cffff4040off|r"))
+end
+O.commands.foemarksize = function() O.commands.foemark("size") end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Enemy players", {
+    { "Badge over enemy players", "foemark", function() return On() end },
+    { "Size of that badge", "foemarksize", function() return OwlHUDDB.foeMarkSize == "big" and "big" or "small" end },
+  } }
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.foe = function()
+  local n = 0 for _ in pairs(F.badges) do n = n + 1 end
+  return "on=" .. tostring(On()) .. " badges=" .. n .. " pool=" .. #F.pool .. " err=" .. tostring(F.err)
+end
+end
+
 -- once only: the old zone chime made some people switch the music off. That chime is gone, so the songs, the flight song
 -- and the zone sound are switched back on a single time. Anything turned off after this stays off.
 do
@@ -21333,6 +21420,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "A small red badge over enemy players, whatever colour their name is. Off unless you want it: /owl foemark.",
   "A target mark over what you are attacking, with nine looks to choose from: blades, stars and moons. /owl mark, /owl markstyle.",
   "A whistle button: /owl whistle puts a little button on your screen. Click it to whistle, drag it to move it.",
   "The Owl's Encyclopedia: /owl book. Every word of dungeon and raid talk, with the longer story for the ones that matter.",
