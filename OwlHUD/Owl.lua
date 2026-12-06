@@ -13894,7 +13894,7 @@ local function BuildSettings(page)
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
     { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
-    { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle", "rt" } },
+    { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle", "rt", "whistle" } },
     { "Paladin", { "cues", "ding" }, class = "PALADIN" },
   }
   local function KeyOf(opt)
@@ -20491,9 +20491,91 @@ O.commands.rt = function(arg, raw)
   Save()
   O.Print("|cffffd870" .. key .. "|r now starts your attack and never stops it." .. (was ~= "" and was ~= ("MACRO " .. MACRO) and ("  It used to be " .. was .. ".") or "") .. "  /owl rt undo  puts it back.")
 end
+-- a whistle button: a small button on the screen that whistles when clicked. Drag it to move it. /owl whistle shows or hides it.
+-- /owl whistle bar makes a macro of /whistle and puts it on your cursor for an action button; /owl whistle <KEY> binds a key.
+local wbtn
+local function WhistleButton()
+  if wbtn then return wbtn end
+  local b = CreateFrame("Button", "OwlHUDWhistle", UIParent)
+  b:SetSize(40, 40)
+  local pos = type(OwlHUDDB.whistlePos) == "table" and OwlHUDDB.whistlePos or nil
+  b:SetPoint("CENTER", UIParent, "CENTER", pos and Num(pos[1]) or 260, pos and Num(pos[2]) or -160)
+  if b.SetFrameStrata then b:SetFrameStrata("MEDIUM") end
+  if b.SetClampedToScreen then b:SetClampedToScreen(true) end
+  b.rim = b:CreateTexture(nil, "BACKGROUND") b.rim:SetAllPoints() b.rim:SetColorTexture(0.85, 0.66, 0.25, 0.9)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2) b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+  b.icon:SetTexture("Interface\\Icons\\INV_Misc_Flute_01")
+  if b.icon.SetTexCoord then b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+  b.glow = b:CreateTexture(nil, "OVERLAY") b.glow:SetAllPoints() b.glow:SetColorTexture(1, 1, 1, 0.18) b.glow:Hide()
+  if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
+  b:SetScript("OnClick", function() if type(DoEmote) == "function" then pcall(DoEmote, "WHISTLE") end end)
+  b:SetScript("OnEnter", function(self)
+    self.glow:Show()
+    if GameTooltip and GameTooltip.SetOwner then
+      pcall(function() GameTooltip:SetOwner(self, "ANCHOR_TOP") GameTooltip:SetText("Whistle") GameTooltip:AddLine("Click to whistle. Drag to move.", 0.8, 0.8, 0.8) GameTooltip:Show() end)
+    end
+  end)
+  b:SetScript("OnLeave", function(self) self.glow:Hide() if GameTooltip and GameTooltip.Hide then pcall(GameTooltip.Hide, GameTooltip) end end)
+  if b.SetMovable then
+    b:SetMovable(true) b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function(self) if not (type(InCombatLockdown) == "function" and Plain(InCombatLockdown())) then pcall(self.StartMoving, self) end end)
+    b:SetScript("OnDragStop", function(self)
+      pcall(self.StopMovingOrSizing, self)
+      local okc, cx, cy = pcall(self.GetCenter, self)
+      local okp, px, py = pcall(UIParent.GetCenter, UIParent)
+      if okc and okp and Num(cx) and Num(cy) and Num(px) and Num(py) then
+        OwlHUDDB.whistlePos = { math.floor(cx - px + 0.5), math.floor(cy - py + 0.5) }
+        self:ClearAllPoints() self:SetPoint("CENTER", UIParent, "CENTER", OwlHUDDB.whistlePos[1], OwlHUDDB.whistlePos[2])
+      end
+    end)
+  end
+  wbtn = b
+  return b
+end
+O.On("PLAYER_LOGIN", function() if OwlHUDDB.whistleButton then local ok, b = pcall(WhistleButton) if ok and b then b:Show() end end end)
+local W_MACRO, W_BODY, W_ICON = "OwlWhistle", "/whistle", "INV_Misc_Flute_01"
+O.commands.whistle = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if arg == "now" then if type(DoEmote) == "function" then pcall(DoEmote, "WHISTLE") end return end
+  if arg == "" or arg == "on" or arg == "off" or arg == "reset" then
+    if arg == "reset" then OwlHUDDB.whistlePos = nil OwlHUDDB.whistleButton = true
+    else OwlHUDDB.whistleButton = (arg == "on") or (arg == "" and not OwlHUDDB.whistleButton) end
+    local ok, b = pcall(WhistleButton)
+    if not ok or not b then Owl.Oops("whistle button", b) return end
+    if arg == "reset" then b:ClearAllPoints() b:SetPoint("CENTER", UIParent, "CENTER", 260, -160) end
+    if OwlHUDDB.whistleButton then b:Show() O.Print("the whistle button is on your screen. Click it to whistle, drag it to move it.  /owl whistle  hides it.")
+    else b:Hide() O.Print("whistle button hidden.") end
+    return
+  end
+  if arg == "bar" then arg = "" end
+  if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("not in a fight. Try again when it is over.") return end
+  if type(CreateMacro) ~= "function" then O.Print("this game will not let an addon make that macro.") return end
+  local okI, index = pcall(GetMacroIndexByName, W_MACRO)
+  index = okI and Num(index) or 0
+  if index > 0 then pcall(EditMacro, index, W_MACRO, W_ICON, W_BODY)
+  else
+    local okC, made = pcall(CreateMacro, W_MACRO, W_ICON, W_BODY, false)
+    if not okC or not made then O.Print("could not make the macro. Your general macro list may be full: delete one and try again.") return end
+  end
+  if arg ~= "" then
+    local key = arg:upper()
+    local okB, bound = pcall(SetBindingMacro, key, W_MACRO)
+    if not okB or bound == false then O.Print("the game would not bind " .. key .. ". Is that the right name for the button?") return end
+    Save()
+    O.Print("|cffffd870" .. key .. "|r now whistles.")
+    return
+  end
+  if type(PickupMacro) == "function" and pcall(PickupMacro, W_MACRO) then
+    O.Print("the whistle button is on your cursor: click an empty action button to drop it there.  It is also in your macros (/macro) as " .. W_MACRO .. ".")
+  else
+    O.Print("made the macro " .. W_MACRO .. ". Open /macro and drag it to an action button.")
+  end
+end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Controller", {
     { "Right trigger: attack, never stop", "rt", function() return type(OwlHUDDB.rt) == "table" and "set" or "set up" end },
+    { "Whistle button on screen", "whistle", function() return OwlHUDDB.whistleButton and "on" or "off" end },
   } }
 end
 end
@@ -21101,6 +21183,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "A whistle button: /owl whistle puts a little button on your screen. Click it to whistle, drag it to move it.",
   "The Owl's Encyclopedia: /owl book. Every word of dungeon and raid talk, with the longer story for the ones that matter.",
   "A dictionary of dungeon and raid talk. He explains a word like LF1M, SR or UBRS the first time he sees it.",
   "The Flock board has four tabs now: Progress, Money, Travel and Silly. Forty things counted, jumps included.",
