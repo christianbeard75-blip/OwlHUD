@@ -13889,7 +13889,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle", "foemark", "foemarksize" } },
+    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
@@ -18529,6 +18529,7 @@ local function Choose(title, items, current, onPick)
     c.pic:SetTexCoord(0, 1, 0, 1)
     if c.pic.SetVertexColor then c.pic:SetVertexColor(1, 1, 1, 1) end
     if it.kind == "mark" then c.pic:SetSize(58, 58) c.pic:SetTexture(MEDIA .. "target_m_" .. it.name .. ".tga")
+    elseif it.kind == "foe" then c.pic:SetSize(58, 58) c.pic:SetTexture(MEDIA .. "foe_m_" .. it.name .. ".tga")
     elseif it.kind == "coin" then
       c.pic:SetSize(58, 58) c.pic:SetTexture(MEDIA .. "coin_" .. it.name .. ".tga")
       if it.locked and c.pic.SetVertexColor then c.pic:SetVertexColor(0.12, 0.12, 0.14, 1) end
@@ -21319,7 +21320,7 @@ Owl.probe.mark = function() return "on=" .. tostring(On()) .. " shown=" .. tostr
 end
 
 -- =====================================================================================
--- The foe badge: a small red shield with crossed blades over the nameplate of every player of the other side, so they
+-- The foe badge: a small skull (or another look) with level and class over the nameplate of every player of the other side, so they
 -- stand out whatever colour the game paints their name in. It steps aside for the target mark on your own target.
 -- Off unless switched on (/owl foemark); on from the start only for Owlishi.
 -- =====================================================================================
@@ -21329,6 +21330,22 @@ Owl.foeBadge = F
 local function On()
   if OwlHUDDB.foeMark ~= nil then return OwlHUDDB.foeMark and true or false end
   return Str(Plain(Q("UnitName", "player"))) == "Owlishi"
+end
+-- the looks the badge can wear
+local LOOKS = { { "bone", "Bone skull" }, { "demon", "Demon skull" }, { "gold", "Golden skull" }, { "swords", "Skull and swords" }, { "blades", "Crossed blades" } }
+local LOOK = {}
+for _, l in ipairs(LOOKS) do LOOK[l[1]] = l end
+local function Look() return LOOK[OwlHUDDB.foeMarkLook or "bone"] or LOOKS[1] end
+-- class and level are known as soon as the nameplate shows: no need to point at them
+local CLASS_COLOR = { WARRIOR = { 0.78, 0.61, 0.43 }, MAGE = { 0.41, 0.80, 0.94 }, ROGUE = { 1, 0.96, 0.41 }, DRUID = { 1, 0.49, 0.04 }, HUNTER = { 0.67, 0.83, 0.45 },
+  SHAMAN = { 0, 0.44, 0.87 }, PRIEST = { 1, 1, 1 }, WARLOCK = { 0.58, 0.51, 0.79 }, PALADIN = { 0.96, 0.55, 0.73 } }
+local function Tag(unit)
+  local okC, name, file = pcall(UnitClass, unit)
+  name, file = okC and Str(Plain(name)) or nil, okC and Str(Plain(file)) or nil
+  if not name or name == "" then return nil end
+  local level = Num(Plain(Q("UnitLevel", unit)))
+  local col = file and CLASS_COLOR[file:upper()] or { 1, 0.85, 0.6 }
+  return ((level and level > 0) and (math.floor(level) .. " ") or "?? ") .. name, col
 end
 local function IsFoe(unit)
   if not Plain(Q("UnitExists", unit)) or not Plain(Q("UnitIsPlayer", unit)) then return false end
@@ -21342,7 +21359,10 @@ local function Take()
   if b then return b end
   b = CreateFrame("Frame", nil, UIParent)
   if b.SetFrameStrata then b:SetFrameStrata("MEDIUM") end
-  b.tex = b:CreateTexture(nil, "ARTWORK") b.tex:SetAllPoints() b.tex:SetTexture(MEDIA .. "foe_badge.tga")
+  b.tex = b:CreateTexture(nil, "ARTWORK") b.tex:SetAllPoints()
+  b.tag = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  b.tag:SetPoint("BOTTOM", b, "TOP", 0, 1)
+  if b.tag.SetShadowColor then b.tag:SetShadowColor(0, 0, 0, 1) b.tag:SetShadowOffset(1, -1) end
   return b
 end
 local function Drop(unit)
@@ -21365,6 +21385,12 @@ local function Refresh()
       local b = F.badges[unit]
       if not b then b = Take() F.badges[unit] = b F.stats.shown = F.stats.shown + 1 end
       b:SetSize(size, size)
+      local look = Look()[1]
+      if b.wears ~= look then b.wears = look b.tex:SetTexture(MEDIA .. "foe_m_" .. look .. ".tga") end
+      local text, col
+      if OwlHUDDB.foeMarkClass ~= false then text, col = Tag(unit) end
+      b.tag:SetText(text or "")
+      if text and col then b.tag:SetTextColor(col[1], col[2], col[3]) end
       b:ClearAllPoints()
       b:SetPoint("BOTTOM", plate, "TOP", 0, 2)
       b:Show()
@@ -21392,10 +21418,33 @@ O.commands.foemark = function(arg)
   O.Print("badge over enemy players" .. (On() and ": |cff40ff40on|r  It sits over their nameplate, so enemy nameplates must be showing." or ": |cffff4040off|r"))
 end
 O.commands.foemarksize = function() O.commands.foemark("size") end
+O.commands.foemarkclass = function()
+  OwlHUDDB.foeMarkClass = OwlHUDDB.foeMarkClass == false
+  O.Try("foe badge", Refresh)
+  O.Print("level and class over enemy players" .. (OwlHUDDB.foeMarkClass and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
+O.commands.foemarklook = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if arg ~= "" then
+    for _, l in ipairs(LOOKS) do
+      if l[1] == arg or l[2]:lower():find(arg, 1, true) then OwlHUDDB.foeMarkLook = l[1] O.Try("foe badge", Refresh) O.Print("badge over enemy players: " .. l[2] .. ".") return end
+    end
+    O.Print("no badge by that name.")
+  end
+  if Owl.Choose then
+    local items = {}
+    for _, l in ipairs(LOOKS) do items[#items + 1] = { name = l[1], kind = "foe", label = l[2] } end
+    Owl.Choose("Enemy players: which badge", items, function() return Look()[1] end, function(id)
+      if LOOK[id] then OwlHUDDB.foeMarkLook = id OwlHUDDB.foeMark = true O.Try("foe badge", Refresh) O.Print("badge over enemy players: " .. LOOK[id][2] .. ".") end
+    end)
+  end
+end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Enemy players", {
     { "Badge over enemy players", "foemark", function() return On() end },
     { "Size of that badge", "foemarksize", function() return OwlHUDDB.foeMarkSize == "big" and "big" or "small" end },
+    { "Look of that badge: choose", "foemarklook", function() return Look()[2] end },
+    { "Their level and class above it", "foemarkclass", function() return OwlHUDDB.foeMarkClass ~= false end },
   } }
 end
 Owl.probe = Owl.probe or {}
@@ -21420,7 +21469,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
-  "A small red badge over enemy players, whatever colour their name is. Off unless you want it: /owl foemark.",
+  "A skull badge over enemy players with their level and class, whatever colour their name is. Off unless you want it: /owl foemark.",
   "A target mark over what you are attacking, with nine looks to choose from: blades, stars and moons. /owl mark, /owl markstyle.",
   "A whistle button: /owl whistle puts a little button on your screen. Click it to whistle, drag it to move it.",
   "The Owl's Encyclopedia: /owl book. Every word of dungeon and raid talk, with the longer story for the ones that matter.",
