@@ -13889,7 +13889,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest" } },
+    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
@@ -21180,6 +21180,110 @@ Owl.probe = Owl.probe or {}
 Owl.probe.dictionary = function() return "words=" .. COUNT .. " told=" .. D.stats.told .. " seen=" .. D.stats.seen .. " detailed=" .. tostring(D.stats.detail) end
 end
 
+-- =====================================================================================
+-- The target mark: a winged gold gem that drops onto whatever you have targeted to attack, with a glow and a slow ring.
+-- Gold for ordinary enemies, red for elites, rares and enemy players. It needs the enemy's nameplate to be showing.
+-- Off unless switched on (/owl mark); on from the start only for Owlishi, whose idea it was.
+-- =====================================================================================
+do
+local T = { shown = false, since = 0, bob = 0, spin = 0, guid = nil, stats = { shows = 0 } }
+Owl.targetMark = T
+local function On()
+  if OwlHUDDB.targetMark ~= nil then return OwlHUDDB.targetMark and true or false end
+  return Str(Plain(Q("UnitName", "player"))) == "Owlishi"
+end
+local SIZE = { small = 40, normal = 56, big = 76 }
+local mark
+local function Build()
+  local f = CreateFrame("Frame", "OwlHUDTargetMark", UIParent)
+  f:SetSize(56, 56)
+  if f.SetFrameStrata then f:SetFrameStrata("HIGH") end
+  f.glow = f:CreateTexture(nil, "BACKGROUND") f.glow:SetTexture(MEDIA .. "target_glow.tga") f.glow:SetPoint("CENTER", f, "CENTER", 0, 0)
+  if f.glow.SetBlendMode then f.glow:SetBlendMode("ADD") end
+  f.ring = f:CreateTexture(nil, "BORDER") f.ring:SetTexture(MEDIA .. "target_ring.tga") f.ring:SetPoint("CENTER", f, "CENTER", 0, 0)
+  f.gem = f:CreateTexture(nil, "ARTWORK") f.gem:SetTexture(MEDIA .. "target_sigil.tga") f.gem:SetAllPoints()
+  f:Hide()
+  mark = f
+  return f
+end
+local function Wanted()
+  if not On() then return false end
+  if not Plain(Q("UnitExists", "target")) then return false end
+  if not Plain(Q("UnitCanAttack", "player", "target")) or Plain(Q("UnitIsDeadOrGhost", "target")) then return false end
+  return true
+end
+local function Plate()
+  local np = _G.C_NamePlate
+  if type(np) ~= "table" or not np.GetNamePlateForUnit then return nil end
+  local ok, plate = pcall(np.GetNamePlateForUnit, "target")
+  if ok and type(plate) == "table" and plate.GetCenter then return plate end
+  return nil
+end
+local function Danger()
+  local class = Str(Plain(Q("UnitClassification", "target"))) or ""
+  if class == "elite" or class == "rareelite" or class == "rare" or class == "worldboss" then return true end
+  return Plain(Q("UnitIsPlayer", "target")) and true or false
+end
+local function Hide()
+  if mark and T.shown then mark:Hide() end
+  if T.shown and O.arrow and O.arrow.SetAlpha then pcall(O.arrow.SetAlpha, O.arrow, 1) end
+  T.shown = false
+end
+local function Step(e)
+  local plate = Wanted() and Plate() or nil
+  if not plate then Hide() return end
+  local f = mark or Build()
+  if not T.shown then T.shown, T.since = true, 0 T.stats.shows = T.stats.shows + 1 f:Show() end
+  if O.arrow and O.arrow.SetAlpha then pcall(O.arrow.SetAlpha, O.arrow, 0) end      -- the small old arrow steps aside
+  T.since, T.bob, T.spin = T.since + e, T.bob + e, T.spin + e
+  local size = SIZE[OwlHUDDB.targetMarkSize or "normal"] or 56
+  -- it drops in big and settles: the lock-on snap
+  local drop = math.max(0, 1 - T.since / 0.22)
+  local scale = 1 + drop * 1.3
+  f:SetSize(size * scale, size * scale)
+  if f.SetAlpha then f:SetAlpha(1 - drop * 0.6) end
+  f:ClearAllPoints()
+  f:SetPoint("BOTTOM", plate, "TOP", 0, 4 + drop * 26 + 5 * math.abs(math.sin(T.bob * 4.2)))
+  local red = Danger()
+  local pulse = 0.5 + 0.5 * math.sin(T.bob * 5)
+  f.glow:SetSize(size * scale * 2.1, size * scale * 2.1)
+  f.ring:SetSize(size * scale * 1.5, size * scale * 1.5)
+  if red then
+    f.gem:SetVertexColor(1, 0.42, 0.34) f.glow:SetVertexColor(1, 0.25, 0.18, 0.45 + 0.4 * pulse) f.ring:SetVertexColor(1, 0.4, 0.3, 0.85)
+  else
+    f.gem:SetVertexColor(1, 1, 1) f.glow:SetVertexColor(1, 0.80, 0.36, 0.40 + 0.35 * pulse) f.ring:SetVertexColor(1, 0.86, 0.45, 0.8)
+  end
+  if f.ring.SetRotation then pcall(f.ring.SetRotation, f.ring, T.spin * (red and 1.6 or 0.9)) end
+end
+local driver = CreateFrame("Frame", nil, UIParent)
+driver:SetScript("OnUpdate", function(_, e) local ok, err = pcall(Step, Num(e) or 0) if not ok then Hide() T.err = err end end)
+O.On("PLAYER_TARGET_CHANGED", function() T.since = 0 if T.shown then T.shown = false end end)
+O.commands.mark = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if SIZE[arg] then OwlHUDDB.targetMarkSize = arg OwlHUDDB.targetMark = true O.Print("target mark: " .. arg .. ".") return end
+  if arg == "size" then
+    local order = { "small", "normal", "big" }
+    local now = OwlHUDDB.targetMarkSize or "normal"
+    for i, n in ipairs(order) do if n == now then now = order[i % #order + 1] break end end
+    OwlHUDDB.targetMarkSize = now
+    O.Print("target mark: " .. now .. ".")
+    return
+  end
+  if arg == "on" then OwlHUDDB.targetMark = true elseif arg == "off" then OwlHUDDB.targetMark = false else OwlHUDDB.targetMark = not On() end
+  if not OwlHUDDB.targetMark then Hide() end
+  O.Print("target mark" .. (OwlHUDDB.targetMark and ": |cff40ff40on|r  It sits over the nameplate of what you are attacking, so enemy nameplates must be showing." or ": |cffff4040off|r"))
+end
+O.commands.marksize = function() O.commands.mark("size") end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Target mark", {
+    { "Mark over what you are attacking", "mark", function() return On() end },
+    { "Size of that mark", "marksize", function() return OwlHUDDB.targetMarkSize or "normal" end },
+  } }
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.mark = function() return "on=" .. tostring(On()) .. " shown=" .. tostring(T.shown) .. " shows=" .. T.stats.shows .. " err=" .. tostring(T.err) end
+end
+
 -- once only: the old zone chime made some people switch the music off. That chime is gone, so the songs, the flight song
 -- and the zone sound are switched back on a single time. Anything turned off after this stays off.
 do
@@ -21195,6 +21299,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "A target mark: a winged gold gem over what you are attacking. Off unless you want it: /owl mark.",
   "A whistle button: /owl whistle puts a little button on your screen. Click it to whistle, drag it to move it.",
   "The Owl's Encyclopedia: /owl book. Every word of dungeon and raid talk, with the longer story for the ones that matter.",
   "A dictionary of dungeon and raid talk. He explains a word like LF1M, SR or UBRS the first time he sees it.",
