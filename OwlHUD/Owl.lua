@@ -9350,8 +9350,20 @@ local function Here()
   table.sort(list)
   return list
 end
+-- is this name on your friends list at all, online or not
+local function OnFriendList(name)
+  if not Owl.FL then return false end
+  for i = 1, math.min(Num(Plain(Owl.FL.GetNumFriends())) or 0, 100) do
+    local ok, info = pcall(Owl.FL.GetFriendInfoByIndex, i)
+    local n = ok and type(info) == "table" and Str(Plain(info.name))
+    if n and Owl.First((n:gsub("%-.*$", ""))) == name then return true end
+  end
+  return false
+end
 local function FriendOnline(name)
   if Grouped(name) then return true end
+  -- their owl is beside yours: they are on, whether or not they are on YOUR friends list
+  if type(cos.friends) == "table" and cos.friends[name] then return true end
   if Owl.FL then
     for i = 1, math.min(Num(Plain(Owl.FL.GetNumFriends())) or 0, 100) do
       local ok, info = pcall(Owl.FL.GetFriendInfoByIndex, i)
@@ -9735,6 +9747,8 @@ O.commands.post = function(arg, raw)
   if #s.outbox[name] >= 3 then O.Print("three notes are already waiting for " .. name .. ". They go when " .. name .. " is on.") return end
   s.postId = (Num(s.postId) or 0) % 900 + 1
   table.insert(s.outbox[name], { id = s.postId, text = note, at = Clock() })
+  -- always try at once: the friends list can be stale or one-sided, and a letter to someone who is off simply bounces unseen
+  if not FriendOnline(name) then Flush(name) end
   if FriendOnline(name) then
     Flush(name)
     Say("postsent" .. Now(), "Off I go. A note for " .. name .. ".", 0, "c")
@@ -9851,7 +9865,7 @@ Owl.onNet = function(kind, sender, owl, extra)
     After(3, function() SendNotes(sender) Flush(sender) end)
     return
   end
-  local known = peers[sender] or s.pals[sender]
+  local known = peers[sender] or s.pals[sender] or (type(cos.friends) == "table" and cos.friends[sender]) or OnFriendList(sender)
   if Grouped(sender) then Peer(sender, owl) end
   if kind == "EMOTE" then
     local what, target, re = extra:match("^(%a+),([^,]*),(%d)")
@@ -10015,8 +10029,10 @@ local function Step(e)
   end
   postAt = postAt - dt
   if postAt <= 0 then
-    postAt = 300
-    for name, box in pairs(Soc().outbox) do if type(box) == "table" and #box > 0 and FriendOnline(name) then Flush(name) end end
+    -- waiting letters are tried every minute, whoever the friends list says is on: a letter to someone who is off
+    -- bounces unseen and the owl then leaves them alone for five minutes (see Owl.Wsp)
+    postAt = 60
+    for name, box in pairs(Soc().outbox) do if type(box) == "table" and #box > 0 then Flush(name) end end
   end
 end
 driver:SetScript("OnUpdate", function(_, e)
@@ -21509,6 +21525,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Owl post no longer waits on the friends list: letters go at once and waiting ones are retried every minute.",
   "The target mark now shows on friendly targets too, with its own look. /owl friendmark, /owl friendmarkstyle.",
   "A skull badge over enemy players with their level and class, whatever colour their name is. Off unless you want it: /owl foemark.",
   "A target mark over what you are attacking, with nine looks to choose from: blades, stars and moons. /owl mark, /owl markstyle.",
