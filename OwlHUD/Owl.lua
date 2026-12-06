@@ -13245,14 +13245,21 @@ local function Shown(value, how)
   return tostring(math.floor(value))
 end
 -- one column's lines: the five highest, yours in white, the leader in gold
-local function ColumnText(members, col)
+local function ColumnText(members, col, limit)
+  limit = Num(limit) or 5
   table.sort(members, function(a, b)
     local x, y = Num(a[col[2]]) or 0, Num(b[col[2]]) or 0
     if x ~= y then return x > y end
     return a.name < b.name
   end)
   local lines = { "|cff8cccff" .. col[1] .. "|r" }
-  for rank = 1, math.min(#members, 5) do
+  local last = math.min(#members, limit)
+  for at = 1, last do
+    local rank = at
+    -- when the list is cut short, the last line is always you, with your real place
+    if at == last and last < #members then
+      for r = last, #members do if members[r].me then rank = r break end end
+    end
     local m = members[rank]
     local name = m.me and ("|cffffffff" .. m.name .. "|r") or m.name
     lines[#lines + 1] = (rank == 1 and (Num(m[col[2]]) or 0) > 0 and "|cffffd24a" or "|cffc8c8c8") .. rank .. ". " .. name .. "  " .. Shown(m[col[2]], col[3]) .. "|r"
@@ -13587,11 +13594,11 @@ local function BuildFlock(page)
   page.cols = {}
   for i = 1, 12 do
     local fs = Text(page, "GameFontHighlight")
-    fs:SetPoint("TOPLEFT", page, "TOPLEFT", 30 + ((i - 1) % 4) * 178, -92 - math.floor((i - 1) / 4) * 106)
+    fs:SetPoint("TOPLEFT", page, "TOPLEFT", 30 + ((i - 1) % 4) * 178, -76 - math.floor((i - 1) / 4) * 76)
     page.cols[i] = fs
   end
   page.foot = Text(page, "GameFontDisableSmall")
-  page.foot:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 30, 6)
+  page.foot:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 30, 2)
   page.foot:SetWidth(W - 60)
   page.Fill = function()
     local api = Owl.flockApi
@@ -13602,7 +13609,8 @@ local function BuildFlock(page)
     page.goal:SetText(stage.Key(c.text) .. "   " .. (done and "|cff60ff60Done!|r" or (c.money and (api.Gold(total) .. " of " .. api.Gold(c.goal)) or (total .. " of " .. c.goal))))
     page.bar:SetWidth(math.max(1, (W - 60) * math.min(1, total / c.goal)))
     local cols = (FLOCK_TABS[page.tab] or FLOCK_TABS[1] or { "", {} })[2]
-    for i = 1, #page.cols do page.cols[i]:SetText(cols[i] and api.ColumnText(members, cols[i]) or "") end
+    -- three rows have to fit above the foot line, so each list is the top three (or the top two and you)
+    for i = 1, #page.cols do page.cols[i]:SetText(cols[i] and api.ColumnText(members, cols[i], 3) or "") end
     for i, b in ipairs(page.tabs) do
       local on = i == page.tab
       b.panel.Color(on and 0.30 or 0.10, on and 0.24 or 0.10, on and 0.10 or 0.12, 1)
