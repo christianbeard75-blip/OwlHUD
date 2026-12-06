@@ -13889,7 +13889,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize" } },
+    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
@@ -18528,7 +18528,8 @@ local function Choose(title, items, current, onPick)
     c:SetPoint("TOPLEFT", chooser, "TOPLEFT", 26 + ((i - 1) % COLS) * CELL_W + 4, -52 - math.floor((i - 1) / COLS) * CELL_H)
     c.pic:SetTexCoord(0, 1, 0, 1)
     if c.pic.SetVertexColor then c.pic:SetVertexColor(1, 1, 1, 1) end
-    if it.kind == "coin" then
+    if it.kind == "mark" then c.pic:SetSize(58, 58) c.pic:SetTexture(MEDIA .. "target_m_" .. it.name .. ".tga")
+    elseif it.kind == "coin" then
       c.pic:SetSize(58, 58) c.pic:SetTexture(MEDIA .. "coin_" .. it.name .. ".tga")
       if it.locked and c.pic.SetVertexColor then c.pic:SetVertexColor(0.12, 0.12, 0.14, 1) end
     elseif it.kind == "border" then c.pic:SetSize(54, 54) c.pic:SetTexture(MEDIA .. "box_corner_" .. it.name .. ".tga")
@@ -21193,6 +21194,16 @@ local function On()
   return Str(Plain(Q("UnitName", "player"))) == "Owlishi"
 end
 local SIZE = { small = 40, normal = 56, big = 76 }
+-- the looks it can wear: name, label, and the colour of its glow and ring
+local STYLES = {
+  { "gem", "Winged gem", { 1, 0.80, 0.36 } }, { "nightblade", "Night blade", { 0.78, 0.51, 1 } },
+  { "compass", "Compass star", { 0.55, 0.94, 0.86 } }, { "frost", "Frost star", { 0.59, 0.78, 1 } }, { "north", "North star", { 1, 0.59, 0.86 } },
+  { "silver", "Silver moon", { 0.67, 0.71, 1 } }, { "blood", "Blood moon", { 1, 0.35, 0.27 } }, { "jade", "Jade moon", { 0.47, 1, 0.86 } },
+  { "eclipse", "Eclipse owl", { 1, 0.78, 0.43 } },
+}
+local STYLE = {}
+for _, st in ipairs(STYLES) do STYLE[st[1]] = st end
+local function Style() return STYLE[OwlHUDDB.targetMarkStyle or "gem"] or STYLES[1] end
 local mark
 local function Build()
   local f = CreateFrame("Frame", "OwlHUDTargetMark", UIParent)
@@ -21201,7 +21212,7 @@ local function Build()
   f.glow = f:CreateTexture(nil, "BACKGROUND") f.glow:SetTexture(MEDIA .. "target_glow.tga") f.glow:SetPoint("CENTER", f, "CENTER", 0, 0)
   if f.glow.SetBlendMode then f.glow:SetBlendMode("ADD") end
   f.ring = f:CreateTexture(nil, "BORDER") f.ring:SetTexture(MEDIA .. "target_ring.tga") f.ring:SetPoint("CENTER", f, "CENTER", 0, 0)
-  f.gem = f:CreateTexture(nil, "ARTWORK") f.gem:SetTexture(MEDIA .. "target_sigil.tga") f.gem:SetAllPoints()
+  f.gem = f:CreateTexture(nil, "ARTWORK") f.gem:SetAllPoints()
   f:Hide()
   mark = f
   return f
@@ -21245,13 +21256,18 @@ local function Step(e)
   f:ClearAllPoints()
   f:SetPoint("BOTTOM", plate, "TOP", 0, 4 + drop * 26 + 5 * math.abs(math.sin(T.bob * 4.2)))
   local red = Danger()
+  local st = Style()
+  if f.wears ~= st[1] then f.wears = st[1] f.gem:SetTexture(MEDIA .. "target_m_" .. st[1] .. ".tga") end
   local pulse = 0.5 + 0.5 * math.sin(T.bob * 5)
   f.glow:SetSize(size * scale * 2.1, size * scale * 2.1)
   f.ring:SetSize(size * scale * 1.5, size * scale * 1.5)
+  -- the picture keeps its own colours; danger (elite, rare, enemy player) shows as a red glow and a faster red ring
+  f.gem:SetVertexColor(1, 1, 1)
   if red then
-    f.gem:SetVertexColor(1, 0.42, 0.34) f.glow:SetVertexColor(1, 0.25, 0.18, 0.45 + 0.4 * pulse) f.ring:SetVertexColor(1, 0.4, 0.3, 0.85)
+    f.glow:SetVertexColor(1, 0.20, 0.14, 0.55 + 0.4 * pulse) f.ring:SetVertexColor(1, 0.32, 0.24, 0.95)
   else
-    f.gem:SetVertexColor(1, 1, 1) f.glow:SetVertexColor(1, 0.80, 0.36, 0.40 + 0.35 * pulse) f.ring:SetVertexColor(1, 0.86, 0.45, 0.8)
+    local c = st[3]
+    f.glow:SetVertexColor(c[1], c[2], c[3], 0.40 + 0.35 * pulse) f.ring:SetVertexColor(c[1] * 0.5 + 0.5, c[2] * 0.5 + 0.5, c[3] * 0.5 + 0.5, 0.8)
   end
   if f.ring.SetRotation then pcall(f.ring.SetRotation, f.ring, T.spin * (red and 1.6 or 0.9)) end
 end
@@ -21275,10 +21291,27 @@ O.commands.mark = function(arg)
   O.Print("target mark" .. (OwlHUDDB.targetMark and ": |cff40ff40on|r  It sits over the nameplate of what you are attacking, so enemy nameplates must be showing." or ": |cffff4040off|r"))
 end
 O.commands.marksize = function() O.commands.mark("size") end
+O.commands.markstyle = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if arg ~= "" then
+    for _, st in ipairs(STYLES) do
+      if st[1] == arg or st[2]:lower():find(arg, 1, true) then OwlHUDDB.targetMarkStyle = st[1] O.Print("target mark: " .. st[2] .. ".") return end
+    end
+    O.Print("no mark by that name.")
+  end
+  if Owl.Choose then
+    local items = {}
+    for _, st in ipairs(STYLES) do items[#items + 1] = { name = st[1], kind = "mark", label = st[2] } end
+    Owl.Choose("Target mark: which one", items, function() return Style()[1] end, function(id)
+      if STYLE[id] then OwlHUDDB.targetMarkStyle = id OwlHUDDB.targetMark = true O.Print("target mark: " .. STYLE[id][2] .. ".") end
+    end)
+  end
+end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Target mark", {
     { "Mark over what you are attacking", "mark", function() return On() end },
     { "Size of that mark", "marksize", function() return OwlHUDDB.targetMarkSize or "normal" end },
+    { "Look of that mark: choose", "markstyle", function() return Style()[2] end },
   } }
 end
 Owl.probe = Owl.probe or {}
@@ -21300,7 +21333,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
-  "A target mark: a winged gold gem over what you are attacking. Off unless you want it: /owl mark.",
+  "A target mark over what you are attacking, with nine looks to choose from: blades, stars and moons. /owl mark, /owl markstyle.",
   "A whistle button: /owl whistle puts a little button on your screen. Click it to whistle, drag it to move it.",
   "The Owl's Encyclopedia: /owl book. Every word of dungeon and raid talk, with the longer story for the ones that matter.",
   "A dictionary of dungeon and raid talk. He explains a word like LF1M, SR or UBRS the first time he sees it.",
