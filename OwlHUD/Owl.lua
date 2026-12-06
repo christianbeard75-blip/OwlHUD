@@ -13889,7 +13889,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
@@ -21202,9 +21202,19 @@ local STYLES = {
   { "silver", "Silver moon", { 0.67, 0.71, 1 } }, { "blood", "Blood moon", { 1, 0.35, 0.27 } }, { "jade", "Jade moon", { 0.47, 1, 0.86 } },
   { "eclipse", "Eclipse owl", { 1, 0.78, 0.43 } },
 }
+-- looks made for friendly targets; a friendly target can also wear any of the looks above
+local KIND = {
+  { "heart", "Winged heart", { 0.51, 0.78, 1 } }, { "laurel", "Laurel", { 0.47, 1, 0.59 } }, { "sunshield", "Sun shield", { 0.59, 0.82, 1 } },
+}
 local STYLE = {}
 for _, st in ipairs(STYLES) do STYLE[st[1]] = st end
+for _, st in ipairs(KIND) do STYLE[st[1]] = st end
 local function Style() return STYLE[OwlHUDDB.targetMarkStyle or "gem"] or STYLES[1] end
+local function FriendStyle() return STYLE[OwlHUDDB.friendMarkStyle or "heart"] or KIND[1] end
+local function FriendOn()
+  if OwlHUDDB.friendMark ~= nil then return OwlHUDDB.friendMark and true or false end
+  return On()
+end
 local mark
 local function Build()
   local f = CreateFrame("Frame", "OwlHUDTargetMark", UIParent)
@@ -21218,11 +21228,12 @@ local function Build()
   mark = f
   return f
 end
+-- "foe" for something you can attack, "friend" for a friendly target that is not you, or nothing
 local function Wanted()
-  if not On() then return false end
-  if not Plain(Q("UnitExists", "target")) then return false end
-  if not Plain(Q("UnitCanAttack", "player", "target")) or Plain(Q("UnitIsDeadOrGhost", "target")) then return false end
-  return true
+  if not Plain(Q("UnitExists", "target")) or Plain(Q("UnitIsDeadOrGhost", "target")) then return false end
+  if Plain(Q("UnitCanAttack", "player", "target")) then return On() and "foe" or false end
+  if not FriendOn() or Plain(Q("UnitIsUnit", "target", "player")) then return false end
+  return "friend"
 end
 local function Plate()
   local np = _G.C_NamePlate
@@ -21242,8 +21253,10 @@ local function Hide()
   T.shown = false
 end
 local function Step(e)
-  local plate = Wanted() and Plate() or nil
+  local kind = Wanted()
+  local plate = kind and Plate() or nil
   if not plate then Hide() return end
+  T.kind = kind
   local f = mark or Build()
   if not T.shown then T.shown, T.since = true, 0 T.stats.shows = T.stats.shows + 1 f:Show() end
   if O.arrow and O.arrow.SetAlpha then pcall(O.arrow.SetAlpha, O.arrow, 0) end      -- the small old arrow steps aside
@@ -21256,8 +21269,8 @@ local function Step(e)
   if f.SetAlpha then f:SetAlpha(1 - drop * 0.6) end
   f:ClearAllPoints()
   f:SetPoint("BOTTOM", plate, "TOP", 0, 4 + drop * 26 + 5 * math.abs(math.sin(T.bob * 4.2)))
-  local red = Danger()
-  local st = Style()
+  local red = kind == "foe" and Danger()
+  local st = kind == "friend" and FriendStyle() or Style()
   if f.wears ~= st[1] then f.wears = st[1] f.gem:SetTexture(MEDIA .. "target_m_" .. st[1] .. ".tga") end
   local pulse = 0.5 + 0.5 * math.sin(T.bob * 5)
   f.glow:SetSize(size * scale * 2.1, size * scale * 2.1)
@@ -21292,6 +21305,31 @@ O.commands.mark = function(arg)
   O.Print("target mark" .. (OwlHUDDB.targetMark and ": |cff40ff40on|r  It sits over the nameplate of what you are attacking, so enemy nameplates must be showing." or ": |cffff4040off|r"))
 end
 O.commands.marksize = function() O.commands.mark("size") end
+O.commands.friendmark = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  if arg == "on" then OwlHUDDB.friendMark = true elseif arg == "off" then OwlHUDDB.friendMark = false else OwlHUDDB.friendMark = not FriendOn() end
+  if not OwlHUDDB.friendMark then Hide() end
+  O.Print("mark on friendly targets" .. (OwlHUDDB.friendMark and ": |cff40ff40on|r  It sits over their nameplate, so friendly nameplates must be showing." or ": |cffff4040off|r"))
+end
+O.commands.friendmarkstyle = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  local all = {}
+  for _, st in ipairs(KIND) do all[#all + 1] = st end
+  for _, st in ipairs(STYLES) do all[#all + 1] = st end
+  if arg ~= "" then
+    for _, st in ipairs(all) do
+      if st[1] == arg or st[2]:lower():find(arg, 1, true) then OwlHUDDB.friendMarkStyle = st[1] O.Print("friendly mark: " .. st[2] .. ".") return end
+    end
+    O.Print("no mark by that name.")
+  end
+  if Owl.Choose then
+    local items = {}
+    for _, st in ipairs(all) do items[#items + 1] = { name = st[1], kind = "mark", label = st[2] } end
+    Owl.Choose("Friendly targets: which mark", items, function() return FriendStyle()[1] end, function(id)
+      if STYLE[id] then OwlHUDDB.friendMarkStyle = id OwlHUDDB.friendMark = true O.Print("friendly mark: " .. STYLE[id][2] .. ".") end
+    end)
+  end
+end
 O.commands.markstyle = function(arg)
   arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
   if arg ~= "" then
@@ -21313,10 +21351,12 @@ if Owl.moreSets then
     { "Mark over what you are attacking", "mark", function() return On() end },
     { "Size of that mark", "marksize", function() return OwlHUDDB.targetMarkSize or "normal" end },
     { "Look of that mark: choose", "markstyle", function() return Style()[2] end },
+    { "Mark on friendly targets too", "friendmark", function() return FriendOn() end },
+    { "Look of the friendly mark: choose", "friendmarkstyle", function() return FriendStyle()[2] end },
   } }
 end
 Owl.probe = Owl.probe or {}
-Owl.probe.mark = function() return "on=" .. tostring(On()) .. " shown=" .. tostring(T.shown) .. " shows=" .. T.stats.shows .. " err=" .. tostring(T.err) end
+Owl.probe.mark = function() return "on=" .. tostring(On()) .. " friend=" .. tostring(FriendOn()) .. " kind=" .. tostring(T.shown and T.kind or nil) .. " shown=" .. tostring(T.shown) .. " shows=" .. T.stats.shows .. " err=" .. tostring(T.err) end
 end
 
 -- =====================================================================================
@@ -21469,6 +21509,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The target mark now shows on friendly targets too, with its own look. /owl friendmark, /owl friendmarkstyle.",
   "A skull badge over enemy players with their level and class, whatever colour their name is. Off unless you want it: /owl foemark.",
   "A target mark over what you are attacking, with nine looks to choose from: blades, stars and moons. /owl mark, /owl markstyle.",
   "A whistle button: /owl whistle puts a little button on your screen. Click it to whistle, drag it to move it.",
