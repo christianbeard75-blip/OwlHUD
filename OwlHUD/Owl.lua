@@ -21225,8 +21225,8 @@ local function Danger()
   return Plain(Q("UnitIsPlayer", "target")) and true or false
 end
 local function Hide()
-  if mark and T.shown then mark:Hide() end
-  if T.shown and O.arrow and O.arrow.SetAlpha then pcall(O.arrow.SetAlpha, O.arrow, 1) end
+  if mark then mark:Hide() mark:ClearAllPoints() end
+  if O.arrow and O.arrow.SetAlpha then pcall(O.arrow.SetAlpha, O.arrow, 1) end
   T.shown = false
 end
 local function Step(e)
@@ -21257,7 +21257,8 @@ local function Step(e)
 end
 local driver = CreateFrame("Frame", nil, UIParent)
 driver:SetScript("OnUpdate", function(_, e) local ok, err = pcall(Step, Num(e) or 0) if not ok then Hide() T.err = err end end)
-O.On("PLAYER_TARGET_CHANGED", function() T.since = 0 if T.shown then T.shown = false end end)
+-- a new target: put it away, and the next frame drops it in afresh on whatever is targeted now (or leaves it away)
+O.On("PLAYER_TARGET_CHANGED", function() T.since = 0 Hide() end)
 O.commands.mark = function(arg)
   arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
   if SIZE[arg] then OwlHUDDB.targetMarkSize = arg OwlHUDDB.targetMark = true O.Print("target mark: " .. arg .. ".") return end
