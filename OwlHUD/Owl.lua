@@ -21180,6 +21180,18 @@ Owl.probe = Owl.probe or {}
 Owl.probe.dictionary = function() return "words=" .. COUNT .. " told=" .. D.stats.told .. " seen=" .. D.stats.seen .. " detailed=" .. tostring(D.stats.detail) end
 end
 
+-- once only: the old zone chime made some people switch the music off. That chime is gone, so the songs, the flight song
+-- and the zone sound are switched back on a single time. Anything turned off after this stays off.
+do
+O.On("PLAYER_LOGIN", function()
+  if type(OwlHUDDB) ~= "table" or OwlHUDDB.musicBackOn then return end
+  OwlHUDDB.musicBackOn = 1
+  local was = OwlHUDDB.myMusic == false or OwlHUDDB.zoneSongs == false or OwlHUDDB.flightMusic == false or OwlHUDDB.zoneSound == false
+  OwlHUDDB.myMusic, OwlHUDDB.zoneSongs, OwlHUDDB.flightMusic, OwlHUDDB.zoneSound = nil, nil, nil, nil
+  if was then O.Print("the old zone chime is gone, so I have switched the music back on. Settings, Audio turns any of it off again.") end
+end)
+end
+
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
