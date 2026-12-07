@@ -13224,6 +13224,8 @@ end
 -- Money travels in silver, to keep the letters short.
 local KEYS_A = { "spent", "repair", "junk", "sales", "looted", "rares", "life", "ghost", "duelw", "duell", "rolls", "highroll", "fish", "flights" }
 local KEYS_B = { "combat", "jumps", "drunk", "maps", "swim", "still", "emotes", "dances", "hearths", "snacks", "shots", "whispers", "afk", "citydeaths" }
+-- FLC, the fourth letter: what matters at the level cap. The two "biggest" are the largest single one this week, not a sum.
+local KEYS_C = { "bosses", "raidbosses", "honor", "bighit", "bigheal" }
 local IN_SILVER = { spent = true, repair = true, junk = true }
 local function MoreLine(keys)
   local w = Week()
@@ -13257,6 +13259,7 @@ local function Tell(who, force)
   Whisper(who, "FLK", MyLine())
   Whisper(who, "FLA", MoreLine(KEYS_A))
   Whisper(who, "FLB", MoreLine(KEYS_B))
+  Whisper(who, "FLC", MoreLine(KEYS_C))
 end
 local function TellAll() for who in pairs(friends) do Tell(who, true) end end
 
@@ -13279,6 +13282,9 @@ local function Members()
   for _, k in ipairs(WEEKLY) do mine[k] = Num(w[k]) or 0 end
   for _, k in ipairs(KEYS_A) do mine[k] = Num(w[k]) or 0 end
   for _, k in ipairs(KEYS_B) do mine[k] = Num(w[k]) or 0 end
+  for _, k in ipairs(KEYS_C) do mine[k] = Num(w[k]) or 0 end
+  local crown = type(OwlHUDDB.hall) == "table" and type(OwlHUDDB.hall.crown) == "table" and OwlHUDDB.hall.crown.week == w.id and OwlHUDDB.hall.crown.name or nil
+  mine.crown = crown == mine.name
   local out = { mine }
   for name, m in pairs(Flock()) do
     if type(m) == "table" and name ~= Me() then
@@ -13287,6 +13293,8 @@ local function Members()
       for _, k in ipairs(WEEKLY) do row[k] = fresh and (Num(m[k]) or 0) or 0 end
       for _, k in ipairs(KEYS_A) do row[k] = more and (Num(m[k]) or 0) or 0 end
       for _, k in ipairs(KEYS_B) do row[k] = more and (Num(m[k]) or 0) or 0 end
+      for _, k in ipairs(KEYS_C) do row[k] = more and (Num(m[k]) or 0) or 0 end
+      row.crown = crown == name
       out[#out + 1] = row
     end
   end
@@ -13327,6 +13335,14 @@ local TABS = {
     { "Jumps", "jumps" }, { "Times drunk", "drunk" }, { "Map checks", "maps" }, { "Emotes", "emotes" },
     { "Dances", "dances" }, { "Snacks eaten", "snacks" }, { "Screenshots", "shots" }, { "Whispers sent", "whispers" },
     { "Times AFK", "afk" }, { "Deaths in a city", "citydeaths" } } },
+  { "Endgame", {
+    { "Bosses downed", "bosses" }, { "Raid bosses", "raidbosses" }, { "Honour earned", "honor" }, { "Honour kills", "pvp" },
+    { "Biggest hit", "bighit" }, { "Biggest heal", "bigheal" }, { "Dungeon runs", "runs" }, { "Kills", "kills" } } },
+  -- not this week: the best week each owl has ever had, and how many weeks they have won
+  { "Records", {
+    { "Weeks won", "wins" }, { "Most kills", "kills" }, { "Most gold", "gold", "money" }, { "Most quests", "quests" },
+    { "Most bosses", "bosses" }, { "Most honour", "honor" }, { "Biggest hit", "bighit" }, { "Biggest heal", "bigheal" },
+    { "Most dungeon runs", "runs" }, { "Longest week", "mins", "time" }, { "Furthest walked", "yards", "miles" }, { "Most jumps", "jumps" } }, records = true },
 }
 local COLS = TABS[1][2]
 local PER_ROW = 4
@@ -13355,11 +13371,107 @@ local function ColumnText(members, col, limit)
     end
     local m = members[rank]
     local name = m.me and ("|cffffffff" .. m.name .. "|r") or m.name
+    if m.crown then name = name .. " |T" .. MEDIA .. "crown.tga:12:12|t" end
     lines[#lines + 1] = (rank == 1 and (Num(m[col[2]]) or 0) > 0 and "|cffffd24a" or "|cffc8c8c8") .. rank .. ". " .. name .. "  " .. Shown(m[col[2]], col[3]) .. "|r"
   end
   return table.concat(lines, "\n")
 end
-Owl.flockApi = { Members = Members, Progress = Progress, Gold = Gold, COLS = COLS, TABS = TABS, PER_ROW = PER_ROW, ColumnText = ColumnText }
+-- ---------- records, and who won the week ----------
+local function Hall()
+  if type(OwlHUDDB.hall) ~= "table" then OwlHUDDB.hall = {} end
+  local h = OwlHUDDB.hall
+  if type(h.best) ~= "table" then h.best = {} end
+  if type(h.wins) ~= "table" then h.wins = {} end
+  return h
+end
+-- what a week is judged on: one point for leading each of these
+local JUDGED = { { "kills", "Kills" }, { "gold", "Gold", "money" }, { "quests", "Quests" }, { "runs", "Dungeon runs" }, { "levels", "Levels" }, { "bosses", "Bosses" },
+  { "honor", "Honour" }, { "gathered", "Gathering" }, { "yards", "Ground covered", "miles" }, { "mins", "Time played", "time" } }
+local KEPT = { "kills", "gold", "quests", "bosses", "honor", "bighit", "bigheal", "runs", "mins", "yards", "jumps" }
+-- every best is kept as it stands, the week in progress included
+local function Remember(members)
+  local h = Hall()
+  for _, m in ipairs(members) do
+    if type(h.best[m.name]) ~= "table" then h.best[m.name] = {} end
+    local b = h.best[m.name]
+    for _, k in ipairs(KEPT) do local v = Num(m[k]) or 0 if v > (Num(b[k]) or 0) then b[k] = math.floor(v) end end
+  end
+end
+local function Records()
+  Remember(Members())
+  local h, out, me = Hall(), {}, Me()
+  local names = {}
+  for name in pairs(h.best) do names[name] = true end
+  for name in pairs(h.wins) do names[name] = true end
+  for name in pairs(names) do
+    local row = { name = name, me = name == me, wins = Num(h.wins[name]) or 0 }
+    for _, k in ipairs(KEPT) do row[k] = type(h.best[name]) == "table" and Num(h.best[name][k]) or 0 end
+    out[#out + 1] = row
+  end
+  if #out == 0 then out[1] = { name = me, me = true, wins = 0 } end
+  return out
+end
+-- the week that has just ended, from your own numbers and each friend's last report for it
+local function LastWeek()
+  local rec = Owl.Record()
+  local lw = rec.lastWeek
+  if type(lw) ~= "table" or not lw.id then return nil end
+  local out = { { name = Me(), me = true } }
+  for k, v in pairs(lw) do if type(v) == "number" then out[1][k] = v end end
+  for name, m in pairs(Flock()) do
+    if type(m) == "table" and name ~= Me() then
+      local src = (m.week == lw.id and m) or (type(m.last) == "table" and m.last.week == lw.id and m.last) or nil
+      if src then
+        local row = { name = name }
+        for k, v in pairs(src) do if type(v) == "number" then row[k] = v end end
+        out[#out + 1] = row
+      end
+    end
+  end
+  return out, lw.id
+end
+-- one point per judged number led; most points takes the week and wears the crown through the next one
+local function Judge(members)
+  local points, firsts = {}, {}
+  for _, j in ipairs(JUDGED) do
+    local best, who, tie = 0, nil, false
+    for _, m in ipairs(members) do
+      local v = Num(m[j[1]]) or 0
+      if v > best then best, who, tie = v, m.name, false elseif v == best and v > 0 then tie = true end
+    end
+    if who and not tie then points[who] = (points[who] or 0) + 1 firsts[#firsts + 1] = { j[2], who, best, j[3] } end
+  end
+  local winner, top, tied = nil, 0, false
+  for name, n in pairs(points) do
+    if n > top then winner, top, tied = name, n, false elseif n == top then tied = true if name < winner then winner = name end end
+  end
+  return winner, top, firsts, tied
+end
+local function CloseWeek()
+  local members, id = LastWeek()
+  if not members then return end
+  local h = Hall()
+  if h.closed == id then return end
+  h.closed = id
+  Remember(members)
+  if #members < 2 then return end
+  local winner, top, firsts = Judge(members)
+  if not winner then return end
+  h.wins[winner] = (Num(h.wins[winner]) or 0) + 1
+  h.crown = { week = Week().id, name = winner, points = top }
+  local lines = { stage.Key(winner) .. " takes the crown: first in " .. top .. " of " .. #JUDGED .. "." }
+  local parts = {}
+  for i = 1, math.min(#firsts, 6) do parts[#parts + 1] = firsts[i][1] .. ": " .. firsts[i][2] .. " (" .. Shown(firsts[i][3], firsts[i][4]) .. ")" end
+  if #parts > 0 then lines[#lines + 1] = table.concat(parts, ",  ", 1, math.min(3, #parts)) end
+  if #parts > 3 then lines[#lines + 1] = table.concat(parts, ",  ", 4, #parts) end
+  lines[#lines + 1] = "The board is wiped clean. /owl board"
+  stage.Notice("Last week's flock", lines, 14)
+  if winner == Me() and Owl.cos.Idle then pcall(Owl.cos.Idle, "dance", 3) end
+  return winner
+end
+Owl.flockApi = { Members = Members, Progress = Progress, Gold = Gold, COLS = COLS, TABS = TABS, PER_ROW = PER_ROW, ColumnText = ColumnText,
+  Records = Records, Bump = Bump, Week = Week, Flock = Flock, Hall = Hall, Judge = Judge, CloseWeek = CloseWeek, LastWeek = LastWeek, Shown = Shown, JUDGED = JUDGED,
+  Top = function(key, value) local w = Week() if (Num(value) or 0) > (Num(w[key]) or 0) then w[key] = math.floor(value) end end }
 -- ---------- the board ----------
 local board
 local function Fill()
@@ -13453,17 +13565,27 @@ Owl.onNet = function(kind, sender, owl, extra)
     if not flock[sender] and n >= 12 then return end
     local quests, pvp, mins, gathered, yards, lands = extra:match("^%d+;%-?%d+;%d+;%d+;%d+;%d+;%d+;%d+;%d+;(%d+);(%d+);(%d+);(%d+);(%d+);(%d+)")
     local m = type(flock[sender]) == "table" and flock[sender] or {}
+    if m.week and tonumber(week) ~= m.week then
+      -- their first report of a new week: put the old week's numbers aside, for the records and the crown
+      local last = {}
+      for k, v in pairs(m) do if type(v) == "number" then last[k] = v end end
+      m.last = last
+      for _, k in ipairs(KEYS_A) do m[k] = nil end
+      for _, k in ipairs(KEYS_B) do m[k] = nil end
+      for _, k in ipairs(KEYS_C) do m[k] = nil end
+    end
     m.week, m.level, m.gold, m.kills, m.deaths, m.runs, m.levels, m.bond = tonumber(week), tonumber(level), tonumber(gold), tonumber(kills), tonumber(deaths), tonumber(runs), tonumber(levels), tonumber(bond)
     m.quests, m.pvp, m.mins, m.gathered, m.yards, m.lands, m.at = tonumber(quests), tonumber(pvp), tonumber(mins), tonumber(gathered), tonumber(yards), tonumber(lands), Clock()
     flock[sender] = m
     Tell(sender)
     CheckChallenge()
     if board and board:IsShown() then Fill() end
-  elseif (kind == "FLA" or kind == "FLB") and type(extra) == "string" then
+  elseif (kind == "FLA" or kind == "FLB" or kind == "FLC") and type(extra) == "string" then
     local v, week, rest = extra:match("^(%d+);(%-?%d+);(.+)$")
     local m = Flock()[sender]
     if not v or type(m) ~= "table" then return end          -- only from an owl already on the board
-    local keys, i = (kind == "FLA") and KEYS_A or KEYS_B, 0
+    local keys, i = (kind == "FLA" and KEYS_A) or (kind == "FLB" and KEYS_B) or KEYS_C, 0
+    if tonumber(week) ~= m.week then return end              -- numbers for a week this owl has not opened yet
     for value in rest:gmatch("%d+") do
       i = i + 1
       local k = keys[i]
@@ -13502,7 +13624,8 @@ ticker:SetScript("OnUpdate", function(_, e)
     if type(rec.lastWeek) == "table" and not rec.lastWeek.told then
       rec.lastWeek.told = true
       local lw = rec.lastWeek
-      if (Num(lw.gold) or 0) + (Num(lw.kills) or 0) > 0 then
+      local crowned = CloseWeek()
+      if not crowned and (Num(lw.gold) or 0) + (Num(lw.kills) or 0) > 0 then
         stage.Notice("A new week for the flock", { "Last week you earned " .. stage.Key(Gold(lw.gold)) .. " and defeated " .. stage.Key(Num(lw.kills) or 0) .. " enemies.", "The board is wiped clean. /owl board" }, 9)
       end
     end
@@ -13662,8 +13785,8 @@ local function BuildFlock(page)
   page.tabs = {}
   for i, tab in ipairs(FLOCK_TABS) do
     local b = CreateFrame("Button", nil, page)
-    b:SetSize(84, 20)
-    b:SetPoint("TOPRIGHT", page, "TOPRIGHT", -30 - (#FLOCK_TABS - i) * 88, -12)
+    b:SetSize(74, 20)
+    b:SetPoint("TOPRIGHT", page, "TOPRIGHT", -30 - (#FLOCK_TABS - i) * 77, -12)
     b.panel = stage.Panel(b, "BACKGROUND")
     b.label = Text(b, "GameFontHighlightSmall")
     b.label:SetPoint("CENTER", b, "CENTER", 0, 0)
@@ -13701,7 +13824,9 @@ local function BuildFlock(page)
     local done = total >= c.goal
     page.goal:SetText(stage.Key(c.text) .. "   " .. (done and "|cff60ff60Done!|r" or (c.money and (api.Gold(total) .. " of " .. api.Gold(c.goal)) or (total .. " of " .. c.goal))))
     page.bar:SetWidth(math.max(1, (W - 60) * math.min(1, total / c.goal)))
-    local cols = (FLOCK_TABS[page.tab] or FLOCK_TABS[1] or { "", {} })[2]
+    local tab = FLOCK_TABS[page.tab] or FLOCK_TABS[1] or { "", {} }
+    local cols = tab[2]
+    if tab.records and api.Records then members = api.Records() end
     -- three rows have to fit above the foot line, so each list is the top three (or the top two and you)
     for i = 1, #page.cols do page.cols[i]:SetText(cols[i] and api.ColumnText(members, cols[i], 3) or "") end
     for i, b in ipairs(page.tabs) do
@@ -13709,7 +13834,8 @@ local function BuildFlock(page)
       b.panel.Color(on and 0.30 or 0.10, on and 0.24 or 0.10, on and 0.10 or 0.12, 1)
       b.label:SetTextColor(on and 1 or 0.75, on and 0.86 or 0.75, on and 0.45 or 0.75)
     end
-    page.foot:SetText(#members < 2 and "Nobody else has reported in yet. Friends show up here once their owl has met yours."
+    page.foot:SetText(tab.records and "All time: each owl's best single week, and the weeks they won. The crown goes to last week's winner."
+      or #members < 2 and "Nobody else has reported in yet. Friends show up here once their owl has met yours."
       or "This week only, apart from Level and Lands charted. It starts again every Tuesday.")
   end
 end
@@ -13985,7 +14111,7 @@ local function BuildSettings(page)
     { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
-    { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger" } },
+    { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep" } },
     { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
     { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle", "rt", "whistle" } },
     { "Paladin", { "cues", "ding" }, class = "PALADIN" },
@@ -21105,6 +21231,9 @@ Fill = function()
   for _, f in ipairs(d.facts or {}) do lines[#lines + 1] = "|cffd9b45a" .. f[1] .. ":|r  " .. f[2] end
   if #lines > 0 then lines[#lines + 1] = "" end
   if d.more then lines[#lines + 1] = d.more end
+  -- the boss log's kills at this place, if any
+  local okK, kills = pcall(function() return Owl.BossLines and Owl.BossLines(state.sel) end)
+  if okK and type(kills) == "table" then lines[#lines + 1] = "" for _, l in ipairs(kills) do lines[#lines + 1] = l end end
   book.body:SetText(table.concat(lines, "\n"))
   local n = 0
   for _, other in ipairs(d.see or {}) do
@@ -21587,6 +21716,508 @@ Owl.probe.foe = function()
 end
 end
 
+-- =====================================================================================
+-- Flock extras, mostly for the level cap: boss kills kept in a log (and counted on the board), honour and the biggest
+-- hit and heal of the week, a rival to be measured against, a checklist before a raid, a wishlist of loot, and the
+-- crown on the owl of whoever won last week.
+-- =====================================================================================
+do
+local api = Owl.flockApi
+if api and api.Bump then
+local X = { stats = { bosses = 0, hits = 0, flips = 0, wants = 0 } }
+Owl.flockExtras = X
+
+-- ---------- honour earned, and the biggest hit and heal ----------
+O.On("CHAT_MSG_COMBAT_HONOR_GAIN", function(msg)
+  msg = Plain(msg)
+  if type(msg) ~= "string" then return end
+  local n = tonumber(msg:match("[Hh]onor [Pp]oints: (%d+)") or msg:match("(%d+) [Hh]onor"))
+  if n and n > 0 and n < 100000 then api.Bump("honor", n) end
+end)
+-- read from the fight record, where the game lets him: if it does not, these two simply stay at nought
+do
+  local okF, f = pcall(CreateFrame, "Frame")
+  if okF and f and pcall(f.RegisterEvent, f, "COMBAT_LOG_EVENT_UNFILTERED") then
+    f:SetScript("OnEvent", function()
+      if type(CombatLogGetCurrentEventInfo) ~= "function" then return end
+      local r = { pcall(CombatLogGetCurrentEventInfo) }
+      if not r[1] then return end
+      local sub, src = Plain(r[3]), Plain(r[5])
+      if type(sub) ~= "string" or src == nil or src ~= Plain(UnitGUID("player")) then return end
+      local amount, key
+      if sub == "SWING_DAMAGE" then amount, key = Num(Plain(r[13])), "bighit"
+      elseif sub == "SPELL_DAMAGE" or sub == "RANGE_DAMAGE" then amount, key = Num(Plain(r[16])), "bighit"
+      elseif sub == "SPELL_HEAL" then amount, key = Num(Plain(r[16])), "bigheal" end
+      if amount and amount > 0 and amount < 1000000 then X.stats.hits = X.stats.hits + 1 api.Top(key, amount) end
+    end)
+  end
+end
+
+-- ---------- bosses: who they are, where they live, and a log of the ones you have put down ----------
+-- by the encyclopedia's word for the place, so a kill can be shown on that page
+local LAIRS = {
+  vc = "Rhahk'Zor;Sneed;Gilnid;Mr. Smite;Captain Greenskin;Edwin VanCleef;Cookie",
+  wc = "Lady Anacondra;Lord Cobrahn;Kresh;Lord Pythas;Skum;Lord Serpentis;Verdan the Everliving;Mutanus the Devourer",
+  sfk = "Rethilgore;Razorclaw the Butcher;Baron Silverlaine;Commander Springvale;Odo the Blindwatcher;Fenrus the Devourer;Wolf Master Nandos;Archmage Arugal",
+  bfd = "Ghamoo-ra;Lady Sarevess;Gelihast;Twilight Lord Kelris;Aku'mai",
+  stocks = "Kam Deepfury;Hamhock;Dextren Ward;Bazil Thredd",
+  gnomer = "Grubbis;Viscous Fallout;Electrocutioner 6000;Crowd Pummeler 9-60;Mekgineer Thermaplugg",
+  rfk = "Death Speaker Jargba;Aggem Thorncurse;Overlord Ramtusk;Agathelos the Raging;Charlga Razorflank",
+  sm = "Interrogator Vishas;Bloodmage Thalnos;Houndmaster Loksey;Arcanist Doan;Herod;High Inquisitor Fairbanks;Scarlet Commander Mograine;High Inquisitor Whitemane",
+  rfd = "Tuten'kash;Mordresh Fire Eye;Glutton;Amnennar the Coldbringer",
+  ulda = "Revelosh;Ironaya;Ancient Stone Keeper;Galgann Firehammer;Grimlok;Archaedas",
+  zf = "Antu'sul;Theka the Martyr;Witch Doctor Zum'rah;Nekrum Gutchewer;Shadowpriest Sezz'ziz;Gahz'rilla;Chief Ukorz Sandscalp",
+  mara = "Noxxion;Razorlash;Lord Vyletongue;Celebras the Cursed;Landslide;Tinkerer Gizlock;Rotgrip;Princess Theradras",
+  st = "Jammal'an the Prophet;Ogom the Wretched;Dreamscythe;Weaver;Morphaz;Hazzas;Avatar of Hakkar;Shade of Eranikus",
+  brd = "High Interrogator Gerstahn;Lord Roccor;Houndmaster Grebmar;Pyromancer Loregrain;General Angerforge;Golem Lord Argelmach;Hurley Blackbreath;Phalanx;Plugger Spazzring;Ambassador Flamelash;Lord Incendius;Fineous Darkvire;Warder Stilgiss;Bael'Gar;Magmus;Princess Moira Bronzebeard;Emperor Dagran Thaurissan",
+  lbrs = "Highlord Omokk;Shadow Hunter Vosh'gajin;War Master Voone;Mother Smolderweb;Urok Doomhowl;Quartermaster Zigris;Halycon;Gizrul the Slavener;Overlord Wyrmthalak",
+  ubrs = "Pyroguard Emberseer;Solakar Flamewreath;Warchief Rend Blackhand;Gyth;The Beast;General Drakkisath",
+  scholo = "Kirtonos the Herald;Jandice Barov;Rattlegore;Marduk Blackpool;Vectus;Ras Frostwhisper;Instructor Malicia;Doctor Theolen Krastinov;Lorekeeper Polkelt;The Ravenian;Lord Alexei Barov;Lady Illucia Barov;Darkmaster Gandling",
+  strat = "Timmy the Cruel;Malor the Zealous;Cannon Master Willey;Archivist Galford;Balnazzar;Magistrate Barthilas;Baroness Anastari;Nerub'enkan;Maleki the Pallid;Ramstein the Gorger;Baron Rivendare",
+  dme = "Zevrim Thornhoof;Hydrospawn;Lethtendris;Alzzin the Wildshaper",
+  dmw = "Tendris Warpwood;Illyanna Ravenoak;Magister Kalendris;Immol'thar;Prince Tortheldrin",
+  dmn = "Guard Mol'dar;Stomper Kreeg;Guard Fengus;Guard Slip'kik;Captain Kromcrush;Cho'Rush the Observer;King Gordok",
+}
+local RAID_LAIRS = {
+  mc = "Lucifron;Magmadar;Gehennas;Garr;Baron Geddon;Shazzrah;Sulfuron Harbinger;Golemagg the Incinerator;Majordomo Executus;Ragnaros",
+  ony = "Onyxia",
+  bwl = "Razorgore the Untamed;Vaelastrasz the Corrupt;Broodlord Lashlayer;Firemaw;Ebonroc;Flamegor;Chromaggus;Nefarian",
+  zg = "High Priestess Jeklik;High Priest Venoxis;High Priestess Mar'li;High Priest Thekal;High Priestess Arlokk;Bloodlord Mandokir;Jin'do the Hexxer;Gahz'ranka;Hakkar",
+  aq20 = "Kurinnaxx;General Rajaxx;Moam;Buru the Gorger;Ayamiss the Hunter;Ossirian the Unscarred",
+  aq40 = "The Prophet Skeram;Battleguard Sartura;Fankriss the Unyielding;Princess Huhuran;Emperor Vek'lor;Emperor Vek'nilash;Ouro;Viscidus;C'Thun",
+  naxx = "Anub'Rekhan;Grand Widow Faerlina;Maexxna;Noth the Plaguebringer;Heigan the Unclean;Loatheb;Instructor Razuvious;Gothik the Harvester;Patchwerk;Grobbulus;Gluth;Thaddius;Sapphiron;Kel'Thuzad",
+}
+local BOSS = {}
+for key, list in pairs(LAIRS) do for name in list:gmatch("[^;]+") do BOSS[name] = { key, false } end end
+for key, list in pairs(RAID_LAIRS) do for name in list:gmatch("[^;]+") do BOSS[name] = { key, true } end end
+X.BOSS = BOSS
+local function Log()
+  if type(OwlHUDDB.bossLog) ~= "table" then OwlHUDDB.bossLog = {} end
+  return OwlHUDDB.bossLog
+end
+local function Company()
+  local names = {}
+  local n = Num(Plain(Q("GetNumGroupMembers"))) or 0
+  local raid = Plain(Q("IsInRaid")) and true or false
+  for i = 1, math.min(n, 40) do
+    local name = Str(Plain(Q("UnitName", (raid and "raid" or "party") .. i)))
+    if name and name ~= "" and name ~= Me() and #names < 5 then names[#names + 1] = name end
+  end
+  return table.concat(names, ", "), n, raid
+end
+local downAt = {}
+local function BossDown(name, raidHint)
+  name = Str(name)
+  if not name or name == "" then return end
+  if downAt[name] and Now() - downAt[name] < 300 then return end
+  downAt[name] = Now()
+  local known = BOSS[name]
+  local okI, _, kind = pcall(IsInInstance)
+  local raid = (known and known[2]) or raidHint or (okI and Plain(kind) == "raid") or false
+  local with, size = Company()
+  local log = Log()
+  log[#log + 1] = { n = name, t = Clock(), k = known and known[1] or nil, z = Zone(), w = with, r = raid and 1 or nil }
+  while #log > 300 do table.remove(log, 1) end
+  X.stats.bosses = X.stats.bosses + 1
+  api.Bump("bosses")
+  if raid then api.Bump("raidbosses") end
+  local times = 0
+  for _, e in ipairs(log) do if e.n == name then times = times + 1 end end
+  Say("bossdown" .. name .. Now(), name .. " is down. " .. (times == 1 and "A first for the log." or ("That is " .. times .. " times now.")) .. "  /owl bosses", 0, "c")
+end
+X.BossDown = BossDown
+O.On("BOSS_KILL", function(_, name) O.Try("boss log", BossDown, Plain(name)) end)
+O.On("ENCOUNTER_END", function(_, name, _, size, success)
+  if Plain(success) == 1 then O.Try("boss log", BossDown, Plain(name), (Num(Plain(size)) or 0) > 5) end
+end)
+O.On("CHAT_MSG_COMBAT_XP_GAIN", function(msg)
+  msg = Plain(msg)
+  local name = type(msg) == "string" and msg:match("^(.-) dies")
+  if name and BOSS[name] then O.Try("boss log", BossDown, name) end
+end)
+-- where neither of those says anything (no experience at the cap, no encounter in an old dungeon): a named boss, or
+-- anything the game itself marks as a boss, lying dead as your target
+do
+  local t = 0
+  local watcher = CreateFrame("Frame")
+  watcher:SetScript("OnUpdate", function(_, e)
+    t = t + (Num(e) or 0)
+    if t < 0.5 then return end
+    t = 0
+    if not Plain(Q("UnitExists", "target")) or not Plain(Q("UnitIsDead", "target")) then return end
+    if Plain(Q("UnitIsPlayer", "target")) or Plain(Q("UnitIsTapDenied", "target")) or not Plain(Q("UnitCanAttack", "player", "target")) then return end
+    local name = Str(Plain(Q("UnitName", "target")))
+    if not name then return end
+    if BOSS[name] or Str(Plain(Q("UnitClassification", "target"))) == "worldboss" then O.Try("boss log", BossDown, name) end
+  end)
+end
+local function Day(t) return (type(date) == "function" and date("%d %b", t)) or "" end
+-- the lines for one place, shown on its encyclopedia page
+Owl.BossLines = function(key)
+  local by, order = {}, {}
+  for _, e in ipairs(Log()) do
+    if e.k == key then
+      if not by[e.n] then by[e.n] = { n = 0 } order[#order + 1] = e.n end
+      by[e.n].n, by[e.n].t, by[e.n].w = by[e.n].n + 1, e.t, e.w
+    end
+  end
+  if #order == 0 then return nil end
+  local lines = { "|cffd9b45aYour kills here:|r" }
+  for i = 1, math.min(#order, 8) do
+    local b = by[order[i]]
+    lines[#lines + 1] = "  " .. order[i] .. "  x" .. b.n .. "  |cff8890a0last " .. Day(b.t) .. ((b.w and b.w ~= "") and (", with " .. b.w) or "") .. "|r"
+  end
+  if #order > 8 then lines[#lines + 1] = "  and " .. (#order - 8) .. " more.  /owl bosses" end
+  return lines
+end
+O.commands.bosses = function()
+  local log = Log()
+  O.Print("|cffffd100Boss log|r  " .. #log .. (#log == 1 and " kill" or " kills") .. " written down.")
+  if #log == 0 then print("  Nothing yet. Each dungeon and raid boss you put down is kept here, with the date and who was with you.") return end
+  for i = #log, math.max(1, #log - 11), -1 do
+    local e = log[i]
+    print("  " .. Day(e.t) .. "  |cffffd870" .. tostring(e.n) .. "|r" .. (e.r and " |cffff8040(raid)|r" or "") .. "  " .. tostring(e.z or "") .. ((e.w and e.w ~= "") and ("  |cff909090with " .. e.w .. "|r") or ""))
+  end
+  local w = api.Week()
+  print("  This week: " .. (Num(w.bosses) or 0) .. " bosses, " .. (Num(w.raidbosses) or 0) .. " of them in raids.  The place's page in /owl book lists your kills there.")
+end
+
+-- ---------- a rival ----------
+local function Rival() return type(OwlHUDDB.rival) == "string" and OwlHUDDB.rival ~= "" and OwlHUDDB.rival or nil end
+local lead, flips, saidAt = {}, {}, -1000
+local WATCHED = {}
+for _, j in ipairs(api.JUDGED) do WATCHED[#WATCHED + 1] = j end
+WATCHED[#WATCHED + 1] = { "pvp", "Honour kills" }
+WATCHED[#WATCHED + 1] = { "raidbosses", "Raid bosses" }
+local function RivalCheck()
+  local rival = Rival()
+  if not rival then return end
+  local me, them
+  for _, m in ipairs(api.Members()) do if m.me then me = m elseif m.name == rival then them = m end end
+  if not me or not them then return end
+  for _, j in ipairs(WATCHED) do
+    local a, b = Num(me[j[1]]) or 0, Num(them[j[1]]) or 0
+    local state = (a > b and 1) or (b > a and -1) or 0
+    if state ~= 0 then
+      if lead[j[1]] and lead[j[1]] ~= state then flips[j[1]] = { j[2], state, a, b, j[3] } end
+      lead[j[1]] = state
+    end
+  end
+  if not next(flips) or Now() - saidAt < 180 then return end
+  local behind, ahead = {}, {}
+  for _, f in pairs(flips) do
+    local text = f[1] .. " (" .. api.Shown(f[2] == 1 and f[3] or f[4], f[5]) .. " to " .. api.Shown(f[2] == 1 and f[4] or f[3], f[5]) .. ")"
+    if f[2] == -1 then behind[#behind + 1] = text else ahead[#ahead + 1] = text end
+  end
+  flips = {}
+  saidAt = Now()
+  X.stats.flips = X.stats.flips + 1
+  local line
+  if #behind > 0 then line = rival .. " just went ahead of you on " .. table.concat(behind, " and ", 1, math.min(2, #behind)) .. "."
+  else line = "You are back ahead of " .. rival .. " on " .. table.concat(ahead, " and ", 1, math.min(2, #ahead)) .. "." end
+  Say("rival" .. Now(), line, 0, "c")
+end
+X.RivalCheck = RivalCheck
+local oldRival = O.commands.rival          -- the older command of this name: a list of how you compare with the owls you have grouped with
+O.commands.rival = function(arg, raw)
+  local text = tostring(raw or arg or ""):match("^%s*(.-)%s*$")
+  if text == "" then
+    O.Print(Rival() and ("your rival is |cffffd870" .. Rival() .. "|r.  Change: /owl rival Name    None: /owl rival off") or "no rival picked.  Pick one: /owl rival Name")
+    if oldRival then pcall(oldRival) end
+    return
+  end
+  local names = {}
+  for _, m in ipairs(api.Members()) do if not m.me then names[#names + 1] = m.name end end
+  table.sort(names)
+  if text:lower() == "off" or text:lower() == "none" then OwlHUDDB.rival = nil lead = {} O.Print("no rival now.") return end
+  if text:lower() == "next" then
+    -- from Settings: step through the owls on the board, then none
+    local now, pick = Rival(), names[1]
+    for i, n in ipairs(names) do if n == now then pick = names[i + 1] end end
+    OwlHUDDB.rival = pick
+    lead = {}
+    O.Print(pick and ("your rival is |cffffd870" .. pick .. "|r. I will say when they pass you on the board, and when you pass them back.") or
+      (#names == 0 and "nobody else is on the board yet. Once a friend's owl has reported in: /owl rival Theirname" or "no rival now."))
+    return
+  end
+  local pick
+  for _, n in ipairs(names) do if n:lower() == text:lower() then pick = n end end
+  if not pick then for _, n in ipairs(names) do if n:lower():find(text:lower(), 1, true) then pick = n end end end
+  if not pick then O.Print("nobody called " .. text .. " is on the board." .. (#names > 0 and ("  On it: " .. table.concat(names, ", ") .. ".") or "")) return end
+  OwlHUDDB.rival = pick
+  lead = {}
+  O.Print("your rival is |cffffd870" .. pick .. "|r. I will say when they pass you on the board, and when you pass them back.")
+end
+
+-- ---------- before a raid ----------
+local OK, NO, DIM = "|cff40ff40yes|r", "|cffff4040no|r", "|cff909090"
+local RAIDS = {
+  mc = { "Molten Core", quest = { 7848, 7487 }, potion = { 13457, "Greater Fire Protection Potion" } },
+  ony = { "Onyxia's Lair", item = { 16309, "Drakefire Amulet" }, potion = { 13457, "Greater Fire Protection Potion" } },
+  bwl = { "Blackwing Lair", quest = { 7761 }, potion = { 13457, "Greater Fire Protection Potion" }, wear = { 15138, "Onyxia Scale Cloak" } },
+  zg = { "Zul'Gurub" },
+  aq20 = { "Ruins of Ahn'Qiraj" },
+  aq40 = { "Temple of Ahn'Qiraj", potion = { 13458, "Greater Nature Protection Potion" } },
+  naxx = { "Naxxramas", quest = { 9121, 9122, 9123 }, potion = { 13456, "Greater Frost Protection Potion" } },
+}
+local WORLD = { "Rallying Cry of the Dragonslayer", "Songflower Serenade", "Spirit of Zandalar", "Fengus' Ferocity", "Mol'dar's Moxie", "Slip'kik's Savvy", "Warchief's Blessing", "Sayge's Dark Fortune" }
+local FLASKS = { "Flask of the Titans", "Supreme Power", "Distilled Wisdom", "Flask of Chromatic Resistance" }
+local function Buffs()
+  local have = {}
+  if not (C_UnitAuras and C_UnitAuras.GetBuffDataByIndex) then return have, false end
+  for i = 1, 40 do
+    local ok, data = pcall(C_UnitAuras.GetBuffDataByIndex, "player", i)
+    if not ok or type(data) ~= "table" then break end
+    local name = Str(Plain(data.name))
+    if name then have[name] = true end
+  end
+  return have, true
+end
+local function Count(id)
+  local n
+  if C_Item and C_Item.GetItemCount then local ok, v = pcall(C_Item.GetItemCount, id) n = ok and Num(Plain(v)) or nil end
+  if not n and type(GetItemCount) == "function" then local ok, v = pcall(GetItemCount, id) n = ok and Num(Plain(v)) or nil end
+  return n
+end
+local function QuestDone(ids)
+  local fn = (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) or _G.IsQuestFlaggedCompleted
+  if type(fn) ~= "function" then return nil end
+  for _, id in ipairs(ids) do local ok, v = pcall(fn, id) if ok and Plain(v) then return true end end
+  return false
+end
+local function Wearing(id)
+  for slot = 1, 19 do
+    local ok, got = pcall(GetInventoryItemID, "player", slot)
+    if ok and Num(Plain(got)) == id then return true end
+  end
+  return false
+end
+local function Saved(name)
+  local okN, n = pcall(GetNumSavedInstances)
+  if not okN then return nil end
+  for i = 1, math.min(Num(Plain(n)) or 0, 30) do
+    local ok, iname, _, reset, _, locked = pcall(GetSavedInstanceInfo, i)
+    if ok and Str(Plain(iname)) == name and Plain(locked) then return true, Num(Plain(reset)) end
+  end
+  return false
+end
+O.commands.prep = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  local key = RAIDS[arg] and arg or nil
+  if not key and arg ~= "" and Owl.dictionary and Owl.dictionary.Lookup then
+    local _, k = Owl.dictionary.Lookup(arg)
+    if RAIDS[k or ""] then key = k end
+  end
+  local raid = key and RAIDS[key]
+  O.Print("|cffffd100Ready to raid?|r  " .. (raid and raid[1] or "(name one for its own checks: /owl prep mc, ony, bwl, zg, aq20, aq40, naxx)"))
+  if raid then
+    if raid.quest then
+      local done = QuestDone(raid.quest)
+      print("  Attuned: " .. (done == nil and (DIM .. "the game will not say|r") or (done and OK or NO)))
+    elseif raid.item then
+      local n = Count(raid.item[1])
+      print("  " .. raid.item[2] .. ": " .. (n == nil and (DIM .. "the game will not say|r") or ((n > 0 or Wearing(raid.item[1])) and OK or NO)))
+    else print("  Attuned: " .. DIM .. "nothing needed for this one|r") end
+    local saved, reset = Saved(raid[1])
+    print("  Saved to it already this reset: " .. (saved == nil and (DIM .. "the game will not say|r") or (saved and ("|cffff4040yes|r" .. (reset and reset > 0 and (DIM .. " (resets in " .. math.floor(reset / 3600) .. "h)|r") or "")) or "|cff40ff40no|r")))
+    if raid.wear then print("  Wearing " .. raid.wear[2] .. ": " .. (Wearing(raid.wear[1]) and OK or NO)) end
+    if raid.potion then local n = Count(raid.potion[1]) print("  " .. raid.potion[2] .. ": " .. (n == nil and (DIM .. "?|r") or (n > 0 and ("|cff40ff40" .. n .. "|r") or NO))) end
+  end
+  local have, canSee = Buffs()
+  if canSee then
+    local got, missing = {}, {}
+    for _, b in ipairs(WORLD) do
+      local on = have[b]
+      if not on and b == "Sayge's Dark Fortune" then for name in pairs(have) do if name:find("Sayge's Dark Fortune", 1, true) then on = true end end end
+      if on then got[#got + 1] = b elseif b ~= "Warchief's Blessing" or Str(Plain(Q("UnitFactionGroup", "player"))) == "Horde" then missing[#missing + 1] = b end
+    end
+    print("  World buffs on you: " .. (#got > 0 and ("|cff40ff40" .. table.concat(got, ", ") .. "|r") or NO))
+    if #missing > 0 then print("    " .. DIM .. "not on you: " .. table.concat(missing, ", ") .. "|r") end
+    local flask
+    for _, f in ipairs(FLASKS) do if have[f] then flask = f end end
+    print("  Flask: " .. (flask and ("|cff40ff40" .. flask .. "|r") or NO) .. "    Food buff: " .. (have["Well Fed"] and OK or NO))
+  else print("  Buffs: " .. DIM .. "the game will not let me read them|r") end
+  local bag = {}
+  for _, it in ipairs({ { 13446, "Major Healing Potion" }, { 13444, "Major Mana Potion" }, { 14530, "Heavy Runecloth Bandage" }, { 21177, "Symbol of Kings" }, { 17033, "Symbol of Divinity" } }) do
+    local n = Count(it[1])
+    if n and (n > 0 or it[1] == 13446 or it[1] == 13444) and (Owl.class == "PALADIN" or it[1] < 17000 or it[1] == 14530) then bag[#bag + 1] = it[2] .. " " .. (n > 0 and ("|cff40ff40" .. n .. "|r") or ("|cffff4040" .. n .. "|r")) end
+  end
+  if #bag > 0 then print("  In your bags: " .. table.concat(bag, ",  ")) end
+  local worst
+  for slot = 1, 18 do
+    local ok, cur, max = pcall(GetInventoryItemDurability, slot)
+    cur, max = ok and Num(Plain(cur)) or nil, ok and Num(Plain(max)) or nil
+    if cur and max and max > 0 then local pct = cur / max if not worst or pct < worst then worst = pct end end
+  end
+  if worst then print("  Gear: worst piece at " .. (worst < 0.5 and "|cffff4040" or "|cff40ff40") .. math.floor(worst * 100) .. "%|r" .. (worst < 0.5 and "  Repair first." or "")) end
+  local free = 0
+  for b = 0, 4 do
+    local ok, n = pcall(function() return (C_Container and C_Container.GetContainerNumFreeSlots or GetContainerNumFreeSlots)(b) end)
+    free = free + (ok and Num(Plain(n)) or 0)
+  end
+  print("  Free bag slots: " .. (free < 8 and "|cffff4040" or "|cff40ff40") .. free .. "|r")
+end
+
+-- ---------- a wishlist of loot ----------
+local function Wants()
+  if type(OwlHUDDB.wants) ~= "table" then OwlHUDDB.wants = {} end
+  return OwlHUDDB.wants
+end
+local function PlaceWord(key)
+  return key and key:upper() or nil
+end
+O.commands.want = function(arg, raw)
+  local text = tostring(raw or arg or ""):match("^%s*(.-)%s*$")
+  local wants = Wants()
+  if text == "" then return O.commands.wants() end
+  local item, place = text:match("^(.-)%s*@%s*(.+)$")
+  item = (item or text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h", ""):gsub("|h", ""):gsub("^%[", ""):gsub("%]$", "")
+  if #item < 3 then O.Print("name the item: /owl want Ironfoe @ brd") return end
+  if #wants >= 20 then O.Print("twenty wishes is the most I can hold. /owl unwant <name> drops one.") return end
+  local key
+  if place and Owl.dictionary and Owl.dictionary.Lookup then
+    local e, k = Owl.dictionary.Lookup(place:lower())
+    if e and k then key = k else O.Print("I do not know a place called " .. place .. ", so I will only watch for the item itself.") end
+  end
+  for _, w in ipairs(wants) do if w.name == item:lower() then w.where = key or w.where O.Print("already on the list: " .. w.show .. ".") return end end
+  wants[#wants + 1] = { name = item:lower(), show = item, where = key, at = Clock() }
+  O.Print("on the wishlist: |cffffd870" .. item .. "|r" .. (key and ("  from " .. PlaceWord(key)) or "") .. ".  I will speak up when it drops" .. (key and (", or when someone is forming a group for " .. PlaceWord(key)) or "") .. ".")
+end
+O.commands.wants = function()
+  local wants = Wants()
+  O.Print("|cffffd100Wishlist|r")
+  if #wants == 0 then print("  Empty. Add one: /owl want Ironfoe @ brd   (the place is optional)") return end
+  for i, w in ipairs(wants) do print("  " .. i .. ". |cffffd870" .. tostring(w.show) .. "|r" .. (w.where and ("  from " .. PlaceWord(w.where)) or "")) end
+  print("  Drop one: /owl unwant 2   or   /owl unwant Ironfoe")
+end
+O.commands.unwant = function(arg, raw)
+  local text = tostring(raw or arg or ""):match("^%s*(.-)%s*$")
+  local wants = Wants()
+  local at = tonumber(text)
+  if not at then for i, w in ipairs(wants) do if w.name == text:lower() or w.name:find(text:lower(), 1, true) then at = i break end end end
+  if not at or not wants[at] or text == "" then O.Print("which one? /owl wants shows the list.") return end
+  O.Print("off the wishlist: " .. tostring(wants[at].show) .. ".")
+  table.remove(wants, at)
+end
+local alertAt = {}
+local function Alert(key, gap, title, lines)
+  if alertAt[key] and Now() - alertAt[key] < gap then return false end
+  alertAt[key] = Now()
+  X.stats.wants = X.stats.wants + 1
+  if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, 10) end
+  Say("want" .. key .. Now(), title .. ": " .. lines[1], 0, "c")
+  return true
+end
+local function Short(text) text = tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h", ""):gsub("|h", "") return #text > 110 and (text:sub(1, 107) .. "...") or text end
+O.On("CHAT_MSG_LOOT", function(msg)
+  msg = Plain(msg)
+  if type(msg) ~= "string" then return end
+  local wants = Wants()
+  if #wants == 0 then return end
+  local low = msg:lower()
+  for i, w in ipairs(wants) do
+    if low:find(w.name, 1, true) then
+      if low:find("^you receive") or low:find("^you won") then
+        table.remove(wants, i)
+        Alert("got" .. w.name, 5, "A wish come true", { w.show .. " is yours. Off the list it comes." })
+        if Owl.cos and Owl.cos.Idle then pcall(Owl.cos.Idle, "dance", 3) end
+      else Alert("drop" .. w.name, 20, "On your wishlist", { Short(msg) }) end
+      return
+    end
+  end
+end)
+O.On("START_LOOT_ROLL", function(rollID)
+  local wants = Wants()
+  if #wants == 0 or type(GetLootRollItemLink) ~= "function" then return end
+  local ok, link = pcall(GetLootRollItemLink, Plain(rollID))
+  local name = ok and Str(Plain(link)) and Str(Plain(link)):match("%[(.-)%]")
+  if not name then return end
+  for _, w in ipairs(wants) do if name:lower():find(w.name, 1, true) then Alert("roll" .. w.name, 20, "On your wishlist: roll!", { name .. " is up for a roll right now." }) return end end
+end)
+local function Forming(low) return low:find("lfm", 1, true) or low:find("lf%d+m") or low:find("lf ", 1, true) or low:find("looking for", 1, true) or low:find("need ", 1, true) end
+local function Heard(msg, sender)
+  msg, sender = Plain(msg), Plain(sender)
+  if type(msg) ~= "string" then return end
+  local wants = Wants()
+  if #wants == 0 then return end
+  local who = type(sender) == "string" and Owl.First((sender:gsub("%-.*$", ""))) or "someone"
+  if who == Me() then return end
+  local low = msg:lower()
+  local places
+  for _, w in ipairs(wants) do
+    if low:find(w.name, 1, true) then Alert("said" .. w.name .. who, 300, "Someone mentioned " .. w.show, { who .. ": " .. Short(msg) }) return end
+    if w.where and Forming(low) then
+      if not places then
+        places = {}
+        local n = 0
+        for word in low:gmatch("[%a%d']+") do
+          n = n + 1
+          if n > 24 then break end
+          local e, k = Owl.dictionary and Owl.dictionary.Lookup and Owl.dictionary.Lookup(word)
+          if e and k then places[k] = true end
+        end
+      end
+      if places[w.where] then Alert("form" .. w.where, 600, "A group for " .. PlaceWord(w.where) .. " (you want " .. w.show .. ")", { who .. ": " .. Short(msg) }) return end
+    end
+  end
+end
+for _, event in ipairs({ "CHAT_MSG_CHANNEL", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_GUILD", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER" }) do
+  O.On(event, function(msg, sender) O.Try("wishlist", Heard, msg, sender) end)
+end
+X.Heard = Heard
+
+-- ---------- the crown: on the owl of last week's winner, yours or a friend's ----------
+local function Crown(frame, on)
+  if not frame then return end
+  if on and not frame.owlCrown then
+    frame.owlCrown = frame:CreateTexture(nil, "OVERLAY")
+    frame.owlCrown:SetTexture(MEDIA .. "crown.tga")
+    frame.owlCrown:SetSize(22, 22)
+    frame.owlCrown:SetPoint("BOTTOM", frame, "TOP", 0, -10)
+  end
+  if frame.owlCrown then if on then frame.owlCrown:Show() else frame.owlCrown:Hide() end end
+end
+local function Crowns()
+  local h = api.Hall()
+  local holder = OwlHUDDB.crownShow ~= false and type(h.crown) == "table" and h.crown.week == api.Week().id and h.crown.name or nil
+  X.holder = holder
+  Crown(_G.OwlHUDOwl, holder ~= nil and holder == Me())
+  for i = 1, 3 do local f = _G["OwlHUDFriendOwl" .. i] if f then Crown(f, holder ~= nil and f.who == holder) end end
+end
+O.commands.rivalnext = function() O.commands.rival("next", "next") end
+O.commands.crown = function()
+  OwlHUDDB.crownShow = OwlHUDDB.crownShow == false
+  O.Try("crown", Crowns)
+  O.Print("the winner's crown" .. (OwlHUDDB.crownShow and ": |cff40ff40shown|r" or ": |cffff4040hidden|r"))
+end
+local acc = 0
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  acc = acc + (Num(e) or 0)
+  if acc < 5 then return end
+  acc = 0
+  O.Try("rival", RivalCheck)
+  O.Try("crown", Crowns)
+end)
+
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Flock extras", {
+    { "Rival on the board: next owl", "rivalnext", function() return Rival() or "none" end },
+    { "Crown on last week's winner", "crown", function() return OwlHUDDB.crownShow ~= false end },
+    { "Boss log: list in chat", "bosses", function() return #Log() .. " kills" end },
+    { "Loot wishlist: list in chat", "wants", function() return #Wants() .. " items" end },
+    { "Ready to raid: check in chat", "prep", function() return "run" end },
+  } }
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.extras = function()
+  local w = api.Week()
+  return "bosses=" .. tostring(w.bosses) .. " raid=" .. tostring(w.raidbosses) .. " honor=" .. tostring(w.honor) .. " bighit=" .. tostring(w.bighit) .. " bigheal=" .. tostring(w.bigheal) ..
+    " log=" .. #Log() .. " rival=" .. tostring(Rival()) .. " flips=" .. X.stats.flips .. " wants=" .. #Wants() .. " alerts=" .. X.stats.wants .. " crown=" .. tostring(X.holder)
+end
+end
+end
+
 -- once only: the old zone chime made some people switch the music off. That chime is gone, so the songs, the flight song
 -- and the zone sound are switched back on a single time. Anything turned off after this stays off.
 do
@@ -21602,6 +22233,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "For the level cap: an Endgame tab and all-time Records on the flock board, a crown for last week's winner, a rival (/owl rival), a boss log (/owl bosses), a raid checklist (/owl prep mc) and a loot wishlist (/owl want).",
   "The flock board now counts kills that give no experience: everything at level 60, and grey enemies.",
   "Owl post no longer waits on the friends list: letters go at once and waiting ones are retried every minute.",
   "The target mark now shows on friendly targets too, with its own look. /owl friendmark, /owl friendmarkstyle.",
