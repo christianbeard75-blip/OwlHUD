@@ -13846,6 +13846,26 @@ local function BuildFlock(page)
   page.foot = Text(page, "GameFontDisableSmall")
   page.foot:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 30, 2)
   page.foot:SetWidth(W - 60)
+  -- in the new look every list sits on a card of its own, under a small war banner
+  if roost and roost.shellOn then
+    page.cards = {}
+    for i = 1, 12 do
+      local card = page:CreateTexture(nil, "BACKGROUND")
+      card:SetTexture(MEDIA .. "roost_card.tga")
+      card:SetSize(172, 73)
+      card:SetPoint("TOPLEFT", page, "TOPLEFT", 22 + ((i - 1) % 4) * 178, -70 - math.floor((i - 1) / 4) * 76)
+      local ribbon = page:CreateTexture(nil, "BORDER")
+      ribbon:SetTexture(MEDIA .. "roost_ribbon.tga")
+      ribbon:SetSize(150, 19)
+      ribbon:SetPoint("TOPLEFT", card, "TOPLEFT", -3, -3)
+      page.cards[i] = { card, ribbon }
+    end
+    page.head:SetText("THIS WEEK'S CHALLENGE")
+    page.head:SetTextColor(0.39, 0.89, 0.81)
+    if page.head.SetFontObject then pcall(page.head.SetFontObject, page.head, "GameFontNormalSmall") page.head:SetTextColor(0.39, 0.89, 0.81) end
+    page.bar:SetColorTexture(0.39, 0.89, 0.81, 0.95)
+    page.barBack:SetColorTexture(0.2, 0.15, 0.36, 0.9)
+  end
   page.Fill = function()
     local api = Owl.flockApi
     if not api then return end
@@ -13858,7 +13878,14 @@ local function BuildFlock(page)
     local cols = tab[2]
     if tab.records and api.Records then members = api.Records() end
     -- three rows have to fit above the foot line, so each list is the top three (or the top two and you)
-    for i = 1, #page.cols do page.cols[i]:SetText(cols[i] and api.ColumnText(members, cols[i], 3) or "") end
+    for i = 1, #page.cols do
+      local text = cols[i] and api.ColumnText(members, cols[i], 3) or ""
+      if page.cards then
+        text = text:gsub("^|cff8cccff", "|cffffecbe")          -- the heading reads cream on its banner
+        for _, tex in ipairs(page.cards[i]) do if cols[i] then tex:Show() else tex:Hide() end end
+      end
+      page.cols[i]:SetText(text)
+    end
     for i, b in ipairs(page.tabs) do
       local on = i == page.tab
       b.panel.Color(on and 0.30 or 0.10, on and 0.24 or 0.10, on and 0.10 or 0.12, 1)
@@ -22440,7 +22467,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 114, 114
+local BUILD, MEDIA_BUILD = 115, 115
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
