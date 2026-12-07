@@ -13646,7 +13646,8 @@ local friends = cos.friends
 local W, H = 760, 450
 local BLUE = { 0.96, 0.80, 0.44 }
 local roost, pages, tabs, current, flipT, flipDir = nil, {}, {}, 1, nil, 1
-local PAGE_NAMES = { "Owls", "Flock", "Post", "Trophies", "Crafts", "Ask", "Settings", "Market" }
+local PAGE_NAMES = { "Owls", "Flock", "Post", "Trophies", "Crafts", "Ask", "Settings", "Market", "Book" }
+local TAB_W, TAB_STEP = 76, 79
 local postTo = nil
 
 local function Text(parent, font, r, g, b)
@@ -14897,7 +14898,33 @@ Owl.probe.market = function()
   return "auctionator=" .. tostring(AH() ~= nil) .. " goods=" .. market.count .. " scanning=" .. tostring(market.scanning) .. " tab=" .. TABS[market.tab] .. " sel=" .. tostring(market.sel) .. " " .. table.concat(n, " ")
 end
 
-local BUILDERS = { BuildOwls, BuildFlock, BuildPost, BuildTrophies, BuildCrafts, BuildAsk, BuildSettings, BuildMarket }
+-- ---------- page 9: the book. The encyclopedia is a window of its own; this is its front door ----------
+local function BuildBookPage(page)
+  page.head = Text(page, "GameFontNormalLarge", BLUE[1], BLUE[2], BLUE[3])
+  page.head:SetPoint("TOPLEFT", page, "TOPLEFT", 30, -14)
+  page.head:SetText("The Owl's Encyclopedia")
+  page.sub = Text(page, "GameFontHighlight")
+  page.sub:SetPoint("TOPLEFT", page.head, "BOTTOMLEFT", 0, -8)
+  page.sub:SetWidth(W - 60)
+  page.sub:SetText("Every word of dungeon, raid and chat talk, the dungeons and raids themselves, the loot rules, and a guide to the rare mounts. Pick a chapter to open it there.")
+  local function OpenAt(what) roost:Hide() if O.commands.book then O.commands.book(what) end end
+  page.buttons = {}
+  local chapters = {}
+  for _, name in ipairs(type(Owl.bookChapters) == "table" and Owl.bookChapters or { "All" }) do chapters[#chapters + 1] = name end
+  for i, name in ipairs(chapters) do
+    local b = Button(page, name == "All" and "Everything" or name, 220, function() OpenAt(name:lower()) end)
+    b:SetSize(220, 30)
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", 30 + ((i - 1) % 3) * 232, -84 - math.floor((i - 1) / 3) * 40)
+    page.buttons[i] = b
+  end
+  page.foot = Text(page, "GameFontDisableSmall")
+  page.foot:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 30, 2)
+  page.foot:SetWidth(W - 60)
+  page.foot:SetText("Straight to a word: /owl book ubrs     The mount guide: /owl mounts     Words he has already explained to you are marked in the list.")
+  page.Fill = function() end
+end
+
+local BUILDERS = { BuildOwls, BuildFlock, BuildPost, BuildTrophies, BuildCrafts, BuildAsk, BuildSettings, BuildMarket, BuildBookPage }
 
 -- ---------- the window ----------
 local function Build()
@@ -14917,14 +14944,14 @@ local function Build()
   roost.rule:SetSize(W - 48, 1)
   -- the cursor: a soft light that slides under the page you are on
   roost.cursor = CreateFrame("Frame", nil, roost)
-  roost.cursor:SetSize(84, 24)
+  roost.cursor:SetSize(TAB_W, 24)
   roost.cursor.panel = stage.Panel(roost.cursor, "BACKGROUND")
   roost.cursor.panel.Color(0.92, 0.62, 0.18, 0.5)
   roost.cursorX, roost.cursorTo = 0, 0
   for i, name in ipairs(PAGE_NAMES) do
     local t = CreateFrame("Button", nil, roost)
-    t:SetSize(84, 24)
-    t:SetPoint("TOPLEFT", roost, "TOPLEFT", 28 + (i - 1) * 89, -44)
+    t:SetSize(TAB_W, 24)
+    t:SetPoint("TOPLEFT", roost, "TOPLEFT", 26 + (i - 1) * TAB_STEP, -44)
     t.label = Text(t, "GameFontNormal", 1, 1, 1)
     t.label:SetPoint("CENTER", t, "CENTER", 0, 0)
     t.label:SetText(name)
@@ -14951,7 +14978,7 @@ local function Build()
     flipDir = (i >= current) and 1 or -1
     for k, page in ipairs(pages) do if k == i then page:Show() else page:Hide() end end
     current, flipT = i, 0
-    roost.cursorTo = (i - 1) * 89
+    roost.cursorTo = (i - 1) * TAB_STEP
     for k, t in ipairs(tabs) do t.label:SetTextColor(k == i and 1 or 0.64, k == i and 0.9 or 0.58, k == i and 0.6 or 0.5) end
     pages[i].Fill()
     roost.fillAt = 0
@@ -14978,7 +15005,7 @@ local function Build()
       end
       roost.cursorX = roost.cursorX + (roost.cursorTo - roost.cursorX) * math.min(1, e * 14)
       roost.cursor:ClearAllPoints()
-      roost.cursor:SetPoint("TOPLEFT", roost, "TOPLEFT", 28 + roost.cursorX, -44)
+      roost.cursor:SetPoint("TOPLEFT", roost, "TOPLEFT", 26 + roost.cursorX, -44)
       if roost.cursor.SetAlpha then roost.cursor:SetAlpha(0.7 + 0.3 * math.sin(roost.t * 4)) end
       local page = pages[current]
       if flipT then
@@ -15007,7 +15034,7 @@ local function Toggle(pageNumber)
   roost.Go(pageNumber or current)
 end
 O.commands.roost = function(arg)
-  local want = ({ owls = 1, flock = 2, board = 2, post = 3, letters = 3, trophies = 4, awards = 4, crafts = 5, ask = 6, settings = 7, options = 7, market = 8, prices = 8 })[arg or ""]
+  local want = ({ owls = 1, flock = 2, board = 2, post = 3, letters = 3, trophies = 4, awards = 4, crafts = 5, ask = 6, settings = 7, options = 7, market = 8, prices = 8, book = 9, encyclopedia = 9 })[arg or ""]
   Toggle(want)
 end
 O.commands.board = function() Toggle(2) end
@@ -20933,6 +20960,21 @@ local BOOK = {
     { "mount", "the riding mount you can buy at level 40", "quiet" }, { "epic", "purple gear, or the fast mount at 60", "quiet" }, { "vendor", "sell it to a shopkeeper", "quiet" },
     { "greys", "grey items: junk, sell it", "quiet" }, { "elite", "a tougher enemy with a gold dragon on its portrait", "quiet" }, { "rare", "a rare enemy with a silver dragon on its portrait", "quiet" },
   } },
+  -- never explained unasked: these are here to be looked up (/owl mounts)
+  { "Rare mounts", {
+    { "deathcharger", "Deathcharger's Reins: the Baron's undead horse, from Stratholme", "quiet" },
+    { "razzashi raptor", "Swift Razzashi Raptor: a raptor either side can ride, from Zul'Gurub", "quiet" },
+    { "zulian tiger", "Swift Zulian Tiger: a striped tiger, from Zul'Gurub", "quiet" },
+    { "red qiraji", "Red Qiraji Resonating Crystal: the rare bug mount of Ahn'Qiraj", "quiet" },
+    { "qiraji tanks", "the blue, green and yellow bug mounts of Ahn'Qiraj", "quiet" },
+    { "black qiraji", "Black Qiraji Resonating Crystal: the Scarab Lord's mount", "quiet" },
+    { "frostsaber", "Winterspring Frostsaber: a white sabre cat earned by reputation", "quiet" },
+    { "av mount", "the Alterac Valley mount: a ram for the Alliance, a wolf for the Horde", "quiet" },
+    { "pvp mounts", "the mounts sold to players of high honour rank", "quiet" },
+    { "warhorse", "the paladin's first mount, taught for free at level 40", "quiet" },
+    { "charger", "the paladin's epic mount, won by a long quest at level 60", "quiet" },
+    { "dreadsteed", "the warlock's epic mount, won by a long quest at level 60", "quiet" },
+  } },
 }
 -- entries of more than one word (or with a + in them) are looked for as a phrase, the rest word by word
 local WORD, PHRASES, COUNT = {}, {}, 0
@@ -21145,6 +21187,43 @@ local DETAIL = {
   bos = { more = "Thirty per cent less threat. Put it on damage dealers so the enemy stays on the tank. Never on the tank.", see = { "threat", "aggro" } },
   hoj = { more = "Your six second stun. In a dungeon, save it for a caster's big spell or an enemy that runs for help.", see = { "kick" } },
   loh = { more = "Heals someone for all your health and empties your mana. An hour's cooldown, so it is the button for when the tank is about to die.", see = { "di", "bubble" } },
+  -- rare mounts. Drop chances are what players have reported over the years, not anything the game publishes.
+  deathcharger = { facts = { { "Drops from", "Baron Rivendare" }, { "Where", "Stratholme, the undead side" }, { "Chance", "about 1 in 5,000 kills" }, { "Needs", "level 60 and epic riding" } },
+    more = "The rarest thing most players ever chase. Nobody gets it by luck in passing: people run the undead side hundreds of times for it. The Baron is the last boss, so a farming group goes in by the service gate and kills only what it must. It binds when picked up, so settle who may roll before the pull; in pick-up groups it is very often reserved by the leader. Put it on your wishlist with /owl want Deathcharger @ strat and I will tell you when a group is forming.",
+    see = { "strat", "ud", "baron run", "hr" } },
+  ["razzashi raptor"] = { facts = { { "Drops from", "Bloodlord Mandokir" }, { "Where", "Zul'Gurub (20 players)" }, { "Chance", "roughly 1 in 100 kills" }, { "Tries", "two a week: the raid resets every three days" } },
+    more = "The only raptor an Alliance player can ride. One drops for twenty people, so guilds hand it out by their own rules and pick-up raids roll for it or auction it. Run Zul'Gurub at every reset and you get about a hundred tries a year.",
+    see = { "zg", "zulian tiger", "gdkp", "lockout" } },
+  ["zulian tiger"] = { facts = { { "Drops from", "High Priest Thekal" }, { "Where", "Zul'Gurub (20 players)" }, { "Chance", "about 1 in 100 kills, perhaps less" }, { "Tries", "two a week: the raid resets every three days" } },
+    more = "A striped orange tiger, and the only tiger a Horde player can ride. Thekal is one of the priest bosses and is killed on every full run, so the same raid gives you a try at this and at the raptor.",
+    see = { "zg", "razzashi raptor", "gdkp" } },
+  ["red qiraji"] = { facts = { { "Drops from", "ordinary enemies in the temple" }, { "Where", "Temple of Ahn'Qiraj (40 players)" }, { "Chance", "far lower than the other three colours" }, { "Rides", "only inside the temple" } },
+    more = "The four bug mounts all drop from the creatures between bosses. Blue, green and yellow turn up often enough that a regular raider collects them. Red is the one people never see. None of them can be ridden outside the temple.",
+    see = { "aq40", "qiraji tanks", "black qiraji" } },
+  ["qiraji tanks"] = { facts = { { "Drops from", "ordinary enemies in the temple" }, { "Where", "Temple of Ahn'Qiraj (40 players)" }, { "Rides", "only inside the temple" } },
+    more = "Blue, green and yellow resonating crystals. They are the only way to ride anything inside Ahn'Qiraj, and they need no riding skill worth the name. Common enough that raids usually just roll for them.",
+    see = { "aq40", "red qiraji" } },
+  ["black qiraji"] = { facts = { { "From", "the Scarab Lord quest" }, { "Rides", "anywhere" }, { "When", "only around the opening of the gates" } },
+    more = "Given to whoever finishes the sceptre quest line and rings the gong to open the gates of Ahn'Qiraj, and to anyone else who rings it within ten hours of the first. The quest line takes a whole guild weeks of work. Once a realm's gates are open and that window has passed, nobody on it can earn the mount again.",
+    see = { "aq40", "red qiraji" } },
+  frostsaber = { facts = { { "From", "the Wintersaber Trainers" }, { "Where", "Winterspring, the north" }, { "Side", "Alliance only" }, { "Needs", "exalted with them, then gold" } },
+    more = "No luck in this one, only patience. Three quests in Winterspring can be done over and over, and every one nudges the reputation up a little. From nothing to exalted is weeks of the same kills. It is the mount that says you wanted it enough.",
+    see = { "av mount" } },
+  ["av mount"] = { facts = { { "Alliance", "Stormpike Battle Charger, a ram" }, { "Horde", "Frostwolf Howler, a wolf" }, { "From", "the Alterac Valley quartermaster" }, { "Needs", "exalted with your side's guard there" } },
+    more = "An epic mount with no drop and no boss: play Alterac Valley until its faction thinks the world of you, then buy it. The cheapest epic mount there is in gold, and it needs no honour rank.",
+    see = { "av", "pvp mounts", "frostsaber" } },
+  ["pvp mounts"] = { facts = { { "Needs", "honour rank 11" }, { "From", "your side's mount sellers in the capital" } },
+    more = "At rank 11 the epic mounts of your side are sold to you for a fraction of the price, and the Black War mounts, which nobody else can buy, open up. Rank 11 is a great many weeks of battlegrounds.",
+    see = { "av mount", "bg" } },
+  warhorse = { facts = { { "Who", "paladins" }, { "When", "level 40" }, { "Cost", "nothing" } },
+    more = "Your trainer gives a short quest at 40 and teaches Summon Warhorse at the end of it. It is a spell, not an item, so it takes no bag space, and you still need no gold for a mount when everyone else is saving for theirs.",
+    see = { "charger" } },
+  charger = { facts = { { "Who", "paladins" }, { "When", "level 60" }, { "Starts", "with your trainer in the cathedral" }, { "Ends", "in Scholomance" } },
+    more = "A long quest line. You gather costly materials, have barding made, feed a spirit horse in Dire Maul West, and finally judge the dead in the cellar of Scholomance, where a death knight comes for the horse. It costs a good deal of gold, though less than buying an epic mount, and you will want a group for the two dungeons.",
+    see = { "warhorse", "scholo", "dmw" } },
+  dreadsteed = { facts = { { "Who", "warlocks" }, { "When", "level 60" }, { "Ends", "in Dire Maul West" } },
+    more = "The warlock's answer to the paladin's Charger. Materials from all over, a visit to Scholomance, and a ritual in Immol'thar's chamber in Dire Maul West that a group has to defend while it runs.",
+    see = { "charger", "dmw", "scholo" } },
   di = { more = "You die, and the player you chose is made untouchable and dropped out of the fight. Used on a healer when a wipe is certain, so they can raise everyone after.", see = { "wipe", "loh" } },
 }
 local book
@@ -21391,14 +21470,23 @@ O.commands.book = function(arg)
   if not book then local ok, err = pcall(BuildBook) if not ok then Owl.Oops("encyclopedia", err) return end end
   if arg == "" and book:IsShown() then book:Hide() return end
   BuildList()
-  if arg ~= "" then
+  local chapter = (arg == "mounts") and "Rare mounts" or nil
+  for _, name in ipairs(CATS) do if name:lower() == arg then chapter = name end end
+  if chapter then
+    state.cat, state.query, state.offset = chapter, "", 0
+    BuildList()
+    if chapter ~= "All" and not (WORD[state.sel] and WORD[state.sel].group == chapter) then state.sel = state.list[1] or state.sel end
+    if chapter == "Rare mounts" then state.sel = "deathcharger" end
+  elseif arg ~= "" then
     local e, key = Lookup(arg)
     if e and WORD[key] then state.cat, state.query = "All", "" BuildList() state.sel = key end
   end
   book:Show()
   Open(state.sel)
 end
+O.commands.mounts = function() O.commands.book("mounts") end
 O.commands.encyclopedia = O.commands.book
+Owl.bookChapters = CATS
 D.stats.detail = 0
 for _ in pairs(DETAIL) do D.stats.detail = D.stats.detail + 1 end
 D.DETAIL = DETAIL
@@ -22230,7 +22318,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 112, 112
+local BUILD, MEDIA_BUILD = 113, 112
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -22340,6 +22428,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "A rare mount guide in the encyclopedia: where each one drops, the odds, and how people farm it. /owl mounts.",
   "He now says when an update is out (a friend's owl has a newer one) and whether it needs /reload or a full restart. /owl version.",
   "The weekly flock challenge is far harder now: thousands of kills, a thousand gold, sixty bosses.",
   "For the level cap: an Endgame tab and all-time Records on the flock board, a crown for last week's winner, a rival (/owl rival), a boss log (/owl bosses), a raid checklist (/owl prep mc) and a loot wishlist (/owl want).",
