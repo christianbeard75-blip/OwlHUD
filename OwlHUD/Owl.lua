@@ -14165,7 +14165,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version" } },
@@ -22467,7 +22467,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 115, 115
+local BUILD, MEDIA_BUILD = 116, 116
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -22551,6 +22551,7 @@ O.commands.version = function()
 end
 O.commands.update = O.commands.version
 if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Side bars", { { "Health bars: curved, or straight", "barstyle", function() return OwlHUDDB.sidesStyle == "straight" and "straight" or "curved" end } } }
   Owl.moreSets[#Owl.moreSets + 1] = { "Updates", {
     { "Version and updates: check", "version", function()
       local newer = type(OwlHUDDB.newer) == "table" and (Num(OwlHUDDB.newer.b) or 0) > BUILD
@@ -22577,6 +22578,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Your health, mana and target bars now curve round your character as thorned arcs. /owl barstyle puts them straight again.",
   "The Roost has a new look: a thorned gold frame, the week as a clock, and a picture for every page. /owl roostlook goes back.",
   "A rare mount guide in the encyclopedia: where each one drops, the odds, and how people farm it. /owl mounts.",
   "He now says when an update is out (a friend's owl has a newer one) and whether it needs /reload or a full restart. /owl version.",

@@ -283,6 +283,88 @@ local targetHP = VBar(12, 1, 0.45, 0.2, "GameFontNormalLarge")
 targetHP:SetPoint("BOTTOMRIGHT", sides, "BOTTOMRIGHT", -24, 0)
 targetHP.text:SetPoint("BOTTOM", targetHP, "TOP", 0, 4)
 
+-- Two looks. Straight: the plain bars above. Arcs (the default): thorned crescents that curve round the character.
+-- A bar cannot bend, so each is a tall plain bar clipped to the shape of its arc by a mask: it still fills from the
+-- bottom, and the game still does the filling (health is a secret number in a fight).
+local SIDE_MEDIA = "Interface\\AddOns\\OwlHUD\\Media\\"
+local arcs = { on = false }
+local function ArcParts()
+  if arcs.built then return true end
+  if not (myHP.CreateMaskTexture and myHP.GetStatusBarTexture) then return false end
+  local function Mask(bar, file)
+    local m = bar:CreateMaskTexture()
+    m:SetTexture(SIDE_MEDIA .. file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    m:SetSize(108, 216)
+    m:SetPoint("CENTER", bar, "CENTER", 0, 0)
+    return m
+  end
+  local function Back(bar, file)
+    local t = bar:CreateTexture(nil, "BACKGROUND")
+    t:SetTexture(SIDE_MEDIA .. file)
+    t:SetSize(108, 216)
+    t:SetPoint("CENTER", bar, "CENTER", 0, 0)
+    t:Hide()
+    return t
+  end
+  local ok = pcall(function()
+    arcs.hp, arcs.mana, arcs.target = Mask(myHP, "sides_arc_hp.tga"), Mask(myMana, "sides_arc_mana.tga"), Mask(targetHP, "sides_arc_hpT.tga")
+    arcs.back, arcs.backT = Back(myHP, "sides_arc_back.tga"), Back(targetHP, "sides_arc_backT.tga")
+  end)
+  arcs.built = ok
+  return ok
+end
+local function SidesStyle()
+  local want = OwlHUDDB.sidesStyle ~= "straight"
+  if want and not ArcParts() then want = false end
+  if want == arcs.on then return want end
+  local pairs3 = { { myHP, arcs.hp }, { myMana, arcs.mana }, { targetHP, arcs.target } }
+  if want then
+    myHP:ClearAllPoints() myHP:SetSize(108, 196) myHP:SetPoint("CENTER", sides, "BOTTOMLEFT", 67, 50)
+    myMana:ClearAllPoints() myMana:SetSize(108, 161) myMana:SetPoint("CENTER", myHP, "CENTER", 0, 0)
+    targetHP:ClearAllPoints() targetHP:SetSize(108, 196) targetHP:SetPoint("CENTER", sides, "BOTTOMRIGHT", -67, 50)
+    for _, p in ipairs(pairs3) do
+      p[1].bg:Hide()
+      local tex = p[1]:GetStatusBarTexture()
+      if tex and tex.AddMaskTexture then pcall(tex.AddMaskTexture, tex, p[2]) end
+    end
+    arcs.back:Show() arcs.backT:Show()
+    myHP.text:ClearAllPoints() myHP.text:SetPoint("BOTTOM", myHP, "TOP", 14, 14)
+    myMana.text:ClearAllPoints() myMana.text:SetPoint("LEFT", myMana, "CENTER", -2, 0)
+    targetHP.text:ClearAllPoints() targetHP.text:SetPoint("BOTTOM", targetHP, "TOP", -14, 14)
+    if targetHP.level then targetHP.level:ClearAllPoints() targetHP.level:SetPoint("TOP", targetHP, "BOTTOM", -14, -14) end
+  else
+    if arcs.built then
+      for _, p in ipairs(pairs3) do
+        local tex = p[1]:GetStatusBarTexture()
+        if tex and tex.RemoveMaskTexture then pcall(tex.RemoveMaskTexture, tex, p[2]) end
+      end
+      arcs.back:Hide() arcs.backT:Hide()
+    end
+    for _, p in ipairs(pairs3) do p[1].bg:Show() end
+    myHP:ClearAllPoints() myHP:SetSize(12, 100) myHP:SetPoint("BOTTOMLEFT", sides, "BOTTOMLEFT", 24, 0)
+    myMana:ClearAllPoints() myMana:SetSize(6, 100) myMana:SetPoint("BOTTOMLEFT", myHP, "BOTTOMRIGHT", 5, 0)
+    targetHP:ClearAllPoints() targetHP:SetSize(12, 100) targetHP:SetPoint("BOTTOMRIGHT", sides, "BOTTOMRIGHT", -24, 0)
+    myHP.text:ClearAllPoints() myHP.text:SetPoint("BOTTOM", myHP, "TOP", 0, 4)
+    myMana.text:ClearAllPoints() myMana.text:SetPoint("TOP", myMana, "BOTTOM", 0, -3)
+    targetHP.text:ClearAllPoints() targetHP.text:SetPoint("BOTTOM", targetHP, "TOP", 0, 4)
+    if targetHP.level then targetHP.level:ClearAllPoints() targetHP.level:SetPoint("TOP", targetHP, "BOTTOM", 0, -3) end
+  end
+  arcs.on = want
+  return want
+end
+O.sidesStyle = SidesStyle
+O.On("PLAYER_LOGIN", function() local ok, err = pcall(SidesStyle) if not ok then O.Print("|cffff4040side bars: the curved look would not go on:|r " .. tostring(err)) end end)
+O.commands.barstyle = function()
+  OwlHUDDB.sidesStyle = (OwlHUDDB.sidesStyle ~= "straight") and "straight" or "arcs"
+  local ok, got = pcall(SidesStyle)
+  if OwlHUDDB.sidesStyle == "arcs" and not (ok and got) then
+    OwlHUDDB.sidesStyle = "straight"
+    O.Print("this game will not let me bend the bars, so they stay straight.")
+    return
+  end
+  O.Print("side bars: " .. (OwlHUDDB.sidesStyle == "arcs" and "|cffffd870curved|r, round your character" or "straight") .. ".")
+end
+
 local function Percent(fn, ...)
   if not (fn and CurveConstants and CurveConstants.ScaleTo100) then return nil end
   local ok, value = pcall(fn, ...)
