@@ -13008,10 +13008,87 @@ O.On("PLAYER_ENTERING_WORLD", function() local now = Owl.Money and Owl.Money() i
 O.On("PLAYER_DEAD", function() local w = Week() w.deaths = (Num(w.deaths) or 0) + 1 end)
 O.On("PLAYER_LEVEL_UP", function() local w = Week() w.levels = (Num(w.levels) or 0) + 1 end)
 -- kills are counted from the game's own "dies, you gain experience" line: this game does not let him read the combat log
+local K = { seen = {}, done = {}, pending = {}, xp = {}, plates = {}, t = 0, stats = { xp = 0, watched = 0, paired = 0 } }
+Owl.killWatch = K
 O.On("CHAT_MSG_COMBAT_XP_GAIN", function(msg)
   msg = Plain(msg)
-  if type(msg) == "string" and msg:find("dies", 1, true) then local w = Week() w.kills = (Num(w.kills) or 0) + 1 end
+  if type(msg) == "string" and msg:find("dies", 1, true) then
+    local w = Week() w.kills = (Num(w.kills) or 0) + 1
+    K.xp[#K.xp + 1] = Now()
+    K.stats.xp = K.stats.xp + 1
+  end
 end)
+-- A kill that gives no experience has no such line: everything at the level cap, and grey enemies below it. Those are
+-- counted by watching the enemies in front of you (your target and every nameplate): one that was in your fight and
+-- then dies is a kill. A death that an experience line already counted is not counted twice.
+do
+  local function Key(unit)
+    local guid = Str(Plain(Q("UnitGUID", unit)))
+    if guid and guid ~= "" then return guid end
+    local name = Str(Plain(Q("UnitName", unit)))
+    return name and (unit .. ":" .. name) or nil
+  end
+  local function Mine(unit)
+    if Plain(Q("UnitIsTapDenied", unit)) then return false end
+    if not Plain(Q("UnitAffectingCombat", unit)) then return false end
+    if Plain(Q("UnitThreatSituation", "player", unit)) ~= nil then return true end
+    local at = unit .. "target"
+    if Plain(Q("UnitExists", at)) and (Plain(Q("UnitIsUnit", at, "player")) or Plain(Q("UnitIsUnit", at, "pet")) or Plain(Q("UnitInParty", at))) then return true end
+    return unit == "target" and Plain(Q("UnitAffectingCombat", "player")) and true or false
+  end
+  local function Look(unit)
+    if not Plain(Q("UnitExists", unit)) or not Plain(Q("UnitCanAttack", "player", unit)) or Plain(Q("UnitIsPlayer", unit)) then return end
+    local key = Key(unit)
+    if not key or K.done[key] then return end
+    if Plain(Q("UnitIsDead", unit)) then
+      if K.seen[key] then
+        K.seen[key] = nil
+        K.done[key] = Now()
+        K.pending[#K.pending + 1] = Now()
+      end
+      return
+    end
+    if K.seen[key] then return end
+    local kind = Str(Plain(Q("UnitCreatureType", unit)))
+    if kind == "Critter" or kind == "Totem" then return end
+    if Mine(unit) then K.seen[key] = Now() end
+  end
+  local function Sweep()
+    Look("target")
+    for unit in pairs(K.plates) do Look(unit) end
+    local now = Now()
+    -- a death waits a moment for its experience line; with one, the line has already counted it
+    for i = #K.pending, 1, -1 do
+      local at = K.pending[i]
+      if now - at >= 1.5 then
+        table.remove(K.pending, i)
+        local paired = false
+        for j = 1, #K.xp do if math.abs(K.xp[j] - at) <= 3 then table.remove(K.xp, j) paired = true break end end
+        if paired then K.stats.paired = K.stats.paired + 1
+        else local w = Week() w.kills = (Num(w.kills) or 0) + 1 K.stats.watched = K.stats.watched + 1 end
+      end
+    end
+    for j = #K.xp, 1, -1 do if now - K.xp[j] > 6 then table.remove(K.xp, j) end end
+    for key, at in pairs(K.done) do if now - at > 600 then K.done[key] = nil end end
+    for key, at in pairs(K.seen) do if now - at > 900 then K.seen[key] = nil end end
+  end
+  O.On("NAME_PLATE_UNIT_ADDED", function(unit) unit = Plain(unit) if type(unit) == "string" then K.plates[unit] = true end end)
+  O.On("NAME_PLATE_UNIT_REMOVED", function(unit) unit = Plain(unit) if type(unit) == "string" then pcall(Look, unit) K.plates[unit] = nil end end)
+  O.On("UNIT_HEALTH", function(unit) unit = Plain(unit) if type(unit) == "string" and (unit == "target" or K.plates[unit]) then pcall(Look, unit) end end)
+  local watcher = CreateFrame("Frame")
+  watcher:SetScript("OnUpdate", function(_, e)
+    K.t = K.t + (Num(e) or 0)
+    if K.t < 0.25 then return end
+    K.t = 0
+    local ok, err = pcall(Sweep)
+    if not ok then K.err = err end
+  end)
+  Owl.probe = Owl.probe or {}
+  Owl.probe.kills = function()
+    local seen = 0 for _ in pairs(K.seen) do seen = seen + 1 end
+    return "week=" .. tostring(Week().kills) .. " fromXP=" .. K.stats.xp .. " watched=" .. K.stats.watched .. " paired=" .. K.stats.paired .. " inFight=" .. seen .. " err=" .. tostring(K.err)
+  end
+end
 Owl.onRunDone = function() local w = Week() w.runs = (Num(w.runs) or 0) + 1 end
 -- more to compare: quests handed in, honour kills, things gathered, time played and ground covered, all this week
 local function Bump(key, by) local w = Week() w[key] = (Num(w[key]) or 0) + (by or 1) end
@@ -21525,6 +21602,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The flock board now counts kills that give no experience: everything at level 60, and grey enemies.",
   "Owl post no longer waits on the friends list: letters go at once and waiting ones are retried every minute.",
   "The target mark now shows on friendly targets too, with its own look. /owl friendmark, /owl friendmarkstyle.",
   "A skull badge over enemy players with their level and class, whatever colour their name is. Off unless you want it: /owl foemark.",
