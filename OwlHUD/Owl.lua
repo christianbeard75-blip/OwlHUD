@@ -13264,13 +13264,16 @@ end
 local function TellAll() for who in pairs(friends) do Tell(who, true) end end
 
 -- ---------- the challenge of the week: the same one for everybody, worked out from the week itself ----------
+-- meant to be hard: a week in which the whole flock has to turn up to finish one
 local CHALLENGES = {
-  { key = "kills", goal = 400, text = "Defeat 400 enemies between you" },
-  { key = "runs", goal = 5, text = "Finish 5 dungeon runs between you" },
-  { key = "gold", goal = 1000000, text = "Earn 100 gold between you", money = true },
-  { key = "levels", goal = 6, text = "Gain 6 levels between you" },
-  { key = "kills", goal = 700, text = "Defeat 700 enemies between you" },
-  { key = "gold", goal = 2000000, text = "Earn 200 gold between you", money = true },
+  { key = "kills", goal = 5000, text = "Defeat 5,000 enemies between you" },
+  { key = "runs", goal = 25, text = "Finish 25 dungeon runs between you" },
+  { key = "gold", goal = 10000000, text = "Earn 1,000 gold between you", money = true },
+  { key = "quests", goal = 200, text = "Hand in 200 quests between you" },
+  { key = "bosses", goal = 60, text = "Put down 60 bosses between you" },
+  { key = "kills", goal = 7500, text = "Defeat 7,500 enemies between you" },
+  { key = "gold", goal = 15000000, text = "Earn 1,500 gold between you", money = true },
+  { key = "pvp", goal = 150, text = "Win 150 honour kills between you" },
 }
 local function Challenge() return CHALLENGES[WeekId() % #CHALLENGES + 1] end
 -- level, bond and lands are how things stand; every other number is this week's and starts again on Tuesday
@@ -22233,6 +22236,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The weekly flock challenge is far harder now: thousands of kills, a thousand gold, sixty bosses.",
   "For the level cap: an Endgame tab and all-time Records on the flock board, a crown for last week's winner, a rival (/owl rival), a boss log (/owl bosses), a raid checklist (/owl prep mc) and a loot wishlist (/owl want).",
   "The flock board now counts kills that give no experience: everything at level 60, and grey enemies.",
   "Owl post no longer waits on the friends list: letters go at once and waiting ones are retried every minute.",
