@@ -13648,6 +13648,32 @@ local BLUE = { 0.96, 0.80, 0.44 }
 local roost, pages, tabs, current, flipT, flipDir = nil, {}, {}, 1, nil, 1
 local PAGE_NAMES = { "Owls", "Flock", "Post", "Trophies", "Crafts", "Ask", "Settings", "Market", "Book" }
 local TAB_W, TAB_STEP = 76, 79
+-- The new look (the default): a thorned gold frame, the week as a clock, a picture for every page down the side.
+-- The pages themselves sit where PAGE_X, PAGE_Y put them. /owl roostlook goes back to the plain window.
+local PAGE_X, PAGE_Y = 0, -80
+local SHELL_W, SHELL_H = 1090, 545
+local PAGE_TITLES = { "The Owls", "The Flock", "Owl Post", "Trophies", "Crafts", "Ask the Owl", "Settings", "The Market", "The Book" }
+local QUIPS = {
+  { "Every owl that has met yours, and what they are wearing.", "Mine is the handsome one.", "Hoot at one. Go on." },
+  { "The whole flock, counted and ranked. No pressure.", "Somebody has to be last. It need not be you.", "The board is wiped clean on Tuesday." },
+  { "Letters between owls. I read none of them. Mostly.", "I carry these myself, you know.", "A letter waits until its reader is awake." },
+  { "Everything you have earned, polished weekly.", "I keep these where the moths cannot reach." },
+  { "What you can make, and what it is worth.", "Mind the hammer." },
+  { "Ask, and I will tell you what I know.", "I know a great deal. Ask nicely." },
+  { "Every switch I have, sorted so you can find it.", "Change what you like. I will pretend not to mind." },
+  { "Prices, as the auction house last told them.", "Buy low. Sell before Paul does." },
+  { "Every word they shout in chat, explained.", "The mounts are in the last chapter." },
+}
+local function WeekLeft()
+  local into = (Clock() - 4 * 86400) % 604800
+  return 604800 - into, into / 604800
+end
+local function PadInUse()
+  if tostring(Plain(Q("GetCVar", "GamePadEnable"))) == "1" then return true end
+  local gp = _G.C_GamePad
+  if type(gp) == "table" and type(gp.IsEnabled) == "function" then local ok, on = pcall(gp.IsEnabled) return ok and Plain(on) and true or false end
+  return false
+end
 local postTo = nil
 
 local function Text(parent, font, r, g, b)
@@ -14111,7 +14137,7 @@ local function BuildSettings(page)
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
-    { "Menus", { "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
+    { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
     { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
@@ -14928,8 +14954,10 @@ local BUILDERS = { BuildOwls, BuildFlock, BuildPost, BuildTrophies, BuildCrafts,
 
 -- ---------- the window ----------
 local function Build()
+  local shell = OwlHUDDB.roostShell ~= false
   roost = CreateFrame("Frame", "OwlHUDRoost", UIParent)
-  roost:SetSize(W, H)
+  roost.shellOn = shell
+  roost:SetSize(shell and SHELL_W or W, shell and SHELL_H or H)
   roost:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
   if roost.SetFrameStrata then roost:SetFrameStrata("DIALOG") end
   if roost.EnableMouse then roost:EnableMouse(true) end
@@ -14945,31 +14973,90 @@ local function Build()
   -- the cursor: a soft light that slides under the page you are on
   roost.cursor = CreateFrame("Frame", nil, roost)
   roost.cursor:SetSize(TAB_W, 24)
-  roost.cursor.panel = stage.Panel(roost.cursor, "BACKGROUND")
-  roost.cursor.panel.Color(0.92, 0.62, 0.18, 0.5)
   roost.cursorX, roost.cursorTo = 0, 0
+  if shell then
+    PAGE_X, PAGE_Y = 302, -116
+    roost.owlPlain = true                          -- the windows' usual dress stays off this one
+    roost.panel.Color(0, 0, 0, 0)
+    roost.shell = roost:CreateTexture(nil, "BACKGROUND")
+    roost.shell:SetAllPoints()
+    roost.shell:SetTexture(MEDIA .. "roost_shell.tga")
+    roost.rule:Hide()
+    roost.title:ClearAllPoints()
+    roost.title:SetPoint("TOPLEFT", roost, "TOPLEFT", 320, -54)
+    pcall(roost.title.SetFont, roost.title, "Fonts\\MORPHEUS.TTF", 34, "")
+    -- the week, as a clock: the dagger points at now, and goes once round between one Tuesday and the next
+    roost.clock = roost:CreateTexture(nil, "ARTWORK")
+    roost.clock:SetTexture(MEDIA .. "roost_clock.tga")
+    roost.clock:SetSize(196, 196)
+    roost.clock:SetPoint("CENTER", roost, "TOPLEFT", 154, -124)
+    roost.hand = roost:CreateTexture(nil, "OVERLAY")
+    roost.hand:SetTexture(MEDIA .. "roost_hand.tga")
+    roost.hand:SetSize(196, 196)
+    roost.hand:SetPoint("CENTER", roost.clock, "CENTER", 0, 0)
+    roost.left = Text(roost, "GameFontNormalLarge", 0.39, 0.89, 0.81)
+    roost.left:SetPoint("CENTER", roost, "TOPLEFT", 154, -216)
+    pcall(roost.left.SetFont, roost.left, "Fonts\\MORPHEUS.TTF", 19, "")
+    roost.leftSub = Text(roost, "GameFontDisableSmall", 0.66, 0.61, 0.78)
+    roost.leftSub:SetPoint("CENTER", roost, "TOPLEFT", 154, -234)
+    roost.leftSub:SetText("until the board is wiped clean")
+    roost.cursor:SetSize(78, 78)
+    roost.cursor.glow = roost.cursor:CreateTexture(nil, "ARTWORK")
+    roost.cursor.glow:SetAllPoints()
+    roost.cursor.glow:SetTexture(MEDIA .. "roost_oct_on.tga")
+    -- his word on the page, top right, with the owl himself beside it
+    roost.owl = OwlPicture(roost, 62, true)
+    roost.owl:SetPoint("TOPRIGHT", roost, "TOPRIGHT", -44, -40)
+    roost.quip = Text(roost, "GameFontHighlight", 0.93, 0.89, 0.99)
+    roost.quip:SetPoint("RIGHT", roost.owl, "LEFT", -12, 0)
+    roost.quip:SetWidth(330)
+    if roost.quip.SetJustifyH then roost.quip:SetJustifyH("RIGHT") end
+  else
+    roost.cursor.panel = stage.Panel(roost.cursor, "BACKGROUND")
+    roost.cursor.panel.Color(0.92, 0.62, 0.18, 0.5)
+  end
   for i, name in ipairs(PAGE_NAMES) do
     local t = CreateFrame("Button", nil, roost)
-    t:SetSize(TAB_W, 24)
-    t:SetPoint("TOPLEFT", roost, "TOPLEFT", 26 + (i - 1) * TAB_STEP, -44)
-    t.label = Text(t, "GameFontNormal", 1, 1, 1)
-    t.label:SetPoint("CENTER", t, "CENTER", 0, 0)
+    if shell then
+      t:SetSize(62, 62)
+      t:SetPoint("CENTER", roost, "TOPLEFT", 74 + ((i - 1) % 3) * 80, -290 - math.floor((i - 1) / 3) * 82)
+      if t.SetFrameLevel and roost.cursor.GetFrameLevel then pcall(t.SetFrameLevel, t, (Num(roost.cursor:GetFrameLevel()) or 1) + 2) end
+      t.oct = t:CreateTexture(nil, "BACKGROUND")
+      t.oct:SetAllPoints()
+      t.oct:SetTexture(MEDIA .. "roost_oct.tga")
+      t.icon = t:CreateTexture(nil, "ARTWORK")
+      t.icon:SetSize(40, 40)
+      t.icon:SetPoint("CENTER", t, "CENTER", 0, 0)
+      t.icon:SetTexture(MEDIA .. "roost_icon_" .. i .. ".tga")
+      t.label = Text(t, "GameFontHighlightSmall", 1, 1, 1)
+      t.label:SetPoint("TOP", t, "BOTTOM", 0, 2)
+      if t.label.SetJustifyH then t.label:SetJustifyH("CENTER") end
+    else
+      t:SetSize(TAB_W, 24)
+      t:SetPoint("TOPLEFT", roost, "TOPLEFT", 26 + (i - 1) * TAB_STEP, -44)
+      t.label = Text(t, "GameFontNormal", 1, 1, 1)
+      t.label:SetPoint("CENTER", t, "CENTER", 0, 0)
+    end
     t.label:SetText(name)
     t:SetScript("OnClick", function() roost.Go(i) end)
-    t:SetScript("OnEnter", function(self) self.label:SetTextColor(1, 0.85, 0.4) end)
-    t:SetScript("OnLeave", function(self) local on = (i == current) self.label:SetTextColor(on and 1 or 0.64, on and 0.9 or 0.58, on and 0.6 or 0.5) end)
+    t:SetScript("OnEnter", function(self) self.label:SetTextColor(1, 0.85, 0.4) if self.icon then self.icon:SetSize(46, 46) end end)
+    t:SetScript("OnLeave", function(self)
+      local on = (i == current)
+      self.label:SetTextColor(on and 1 or 0.64, on and 0.9 or 0.58, on and 0.6 or 0.5)
+      if self.icon then self.icon:SetSize(on and 44 or 40, on and 44 or 40) end
+    end)
     tabs[i] = t
     local page = CreateFrame("Frame", nil, roost)
-    page:SetPoint("TOPLEFT", roost, "TOPLEFT", 0, -80)
+    page:SetPoint("TOPLEFT", roost, "TOPLEFT", PAGE_X, PAGE_Y)
     page:SetSize(W, H - 124)
     page:Hide()
     pages[i] = page
   end
   roost.hint = Text(roost, "GameFontDisableSmall")
-  roost.hint:SetPoint("BOTTOMLEFT", roost, "BOTTOMLEFT", 30, 16)
+  roost.hint:SetPoint("BOTTOMLEFT", roost, "BOTTOMLEFT", shell and 320 or 30, shell and 38 or 16)
   roost.hint:SetText("Click a tab to turn the page.  Esc closes.")
   roost.close = Button(roost, "Close", 70, function() roost:Hide() end)
-  roost.close:SetPoint("BOTTOMRIGHT", roost, "BOTTOMRIGHT", -24, 12)
+  roost.close:SetPoint("BOTTOMRIGHT", roost, "BOTTOMRIGHT", shell and -48 or -24, shell and 32 or 12)
   roost.outfits = Button(roost, "Wardrobe", 80, function() roost:Hide() if O.commands.wardrobe then O.commands.wardrobe("") end end)
   roost.outfits:SetPoint("RIGHT", roost.close, "LEFT", -8, 0)
   roost.Go = function(i)
@@ -14979,7 +15066,19 @@ local function Build()
     for k, page in ipairs(pages) do if k == i then page:Show() else page:Hide() end end
     current, flipT = i, 0
     roost.cursorTo = (i - 1) * TAB_STEP
-    for k, t in ipairs(tabs) do t.label:SetTextColor(k == i and 1 or 0.64, k == i and 0.9 or 0.58, k == i and 0.6 or 0.5) end
+    for k, t in ipairs(tabs) do
+      t.label:SetTextColor(k == i and 1 or 0.64, k == i and 0.9 or 0.58, k == i and 0.6 or 0.5)
+      if t.icon then t.icon:SetSize(k == i and 44 or 40, k == i and 44 or 40) end
+    end
+    if roost.shellOn then
+      roost.title:SetText(PAGE_TITLES[i] or PAGE_NAMES[i])
+      local lines = QUIPS[i] or {}
+      roost.quip:SetText(lines[math.random(math.max(1, #lines))] or "")
+      if roost.owl and roost.owl.Wear then pcall(roost.owl.Wear, cos.Worn and cos.Worn() or {}) end
+      roost.hint:SetText(PadInUse() and "Point at a picture and press your select button to turn the page.  B or Esc closes."
+        or "Click a picture to turn the page.  The wheel scrolls a page that has more.  Esc closes.")
+      roost.clockAt = 99
+    end
     pages[i].Fill()
     roost.fillAt = 0
   end
@@ -14999,13 +15098,26 @@ local function Build()
       if roost.openT then
         roost.openT = roost.openT + e
         local p = math.min(roost.openT / 0.16, 1)
-        if roost.SetScale then roost:SetScale(0.85 + 0.15 * p * (2 - p)) end
+        if roost.SetScale then roost:SetScale((roost.baseScale or 1) * (0.85 + 0.15 * p * (2 - p))) end
         if roost.SetAlpha then roost:SetAlpha(p) end
         if p >= 1 then roost.openT = nil end
       end
       roost.cursorX = roost.cursorX + (roost.cursorTo - roost.cursorX) * math.min(1, e * 14)
       roost.cursor:ClearAllPoints()
-      roost.cursor:SetPoint("TOPLEFT", roost, "TOPLEFT", 26 + roost.cursorX, -44)
+      if roost.shellOn then
+        roost.cursor:SetPoint("CENTER", tabs[current], "CENTER", 0, 0)
+        roost.clockAt = (roost.clockAt or 99) + e
+        if roost.clockAt >= 5 then
+          roost.clockAt = 0
+          local left, part = WeekLeft()
+          if roost.hand.SetRotation then pcall(roost.hand.SetRotation, roost.hand, -part * 2 * math.pi) end
+          local days, hours = math.floor(left / 86400), math.floor(left / 3600)
+          roost.left:SetText(days >= 2 and (days .. " days remain") or (hours >= 2 and (hours .. " hours remain") or "the last hour"))
+        end
+        if roost.owl and roost.owl.Live then roost.owl.Live(e) end
+      else
+        roost.cursor:SetPoint("TOPLEFT", roost, "TOPLEFT", 26 + roost.cursorX, -44)
+      end
       if roost.cursor.SetAlpha then roost.cursor:SetAlpha(0.7 + 0.3 * math.sin(roost.t * 4)) end
       local page = pages[current]
       if flipT then
@@ -15013,7 +15125,7 @@ local function Build()
         local p = math.min(flipT / 0.2, 1)
         local ease = p * (2 - p)
         page:ClearAllPoints()
-        page:SetPoint("TOPLEFT", roost, "TOPLEFT", (1 - ease) * 40 * flipDir, -80)
+        page:SetPoint("TOPLEFT", roost, "TOPLEFT", PAGE_X + (1 - ease) * 40 * flipDir, PAGE_Y)
         if page.SetAlpha then page:SetAlpha(ease) end
         if p >= 1 then flipT = nil end
       end
@@ -15030,12 +15142,22 @@ local function Toggle(pageNumber)
   if not roost then Build() end
   if roost:IsShown() and not pageNumber then roost:Hide() return end
   roost.openT = 0
+  -- the new window is a wide one: on a narrow screen it is shrunk to fit
+  local sw = Num(Plain(Q("GetScreenWidth"))) or (UIParent.GetWidth and Num(UIParent:GetWidth())) or 0
+  roost.baseScale = (roost.shellOn and sw > 200 and sw < SHELL_W + 40) and math.max(0.6, (sw - 40) / SHELL_W) or 1
   roost:Show()
   roost.Go(pageNumber or current)
 end
 O.commands.roost = function(arg)
   local want = ({ owls = 1, flock = 2, board = 2, post = 3, letters = 3, trophies = 4, awards = 4, crafts = 5, ask = 6, settings = 7, options = 7, market = 8, prices = 8, book = 9, encyclopedia = 9 })[arg or ""]
   Toggle(want)
+end
+O.commands.roostlook = function()
+  OwlHUDDB.roostShell = OwlHUDDB.roostShell == false
+  O.Print("the Roost's look: " .. (OwlHUDDB.roostShell and "|cffffd870the new one|r, with the clock and the pictures" or "the plain window, as it was") .. ".  Type /reload for it to change.")
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "The Roost's look", { { "The Roost: new look, or plain", "roostlook", function() return OwlHUDDB.roostShell ~= false and "new" or "plain" end } } }
 end
 O.commands.board = function() Toggle(2) end
 O.commands.flock = O.commands.board
@@ -18640,7 +18762,7 @@ ticker:SetScript("OnUpdate", function(_, e)
   local on = OwlHUDDB.menuDress ~= false
   for _, name in ipairs(WINDOWS) do
     local f = _G[name]
-    if type(f) == "table" and f.CreateTexture and f.IsShown and f:IsShown() then
+    if type(f) == "table" and f.CreateTexture and f.IsShown and f:IsShown() and not f.owlPlain then
       local ok, err = pcall(function()
         if on then Dress(f) end
         if f.owlDress then
@@ -22318,7 +22440,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 113, 112
+local BUILD, MEDIA_BUILD = 114, 114
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -22428,6 +22550,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The Roost has a new look: a thorned gold frame, the week as a clock, and a picture for every page. /owl roostlook goes back.",
   "A rare mount guide in the encyclopedia: where each one drops, the odds, and how people farm it. /owl mounts.",
   "He now says when an update is out (a friend's owl has a newer one) and whether it needs /reload or a full restart. /owl version.",
   "The weekly flock challenge is far harder now: thousands of kills, a thousand gold, sixty bosses.",
