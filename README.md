@@ -153,3 +153,12 @@ The game only lets an addon see players it is already showing you (about 40 yard
 ## Something wrong?
 
 Type `/owl report`, then `/reload`, and tell whoever sent you this page. The report says exactly what happened.
+
+## Updating
+
+Download the newest copy, replace the `OwlHUD` folder in `Interface\AddOns`, then:
+
+- most updates only need `/reload` in game;
+- an update that adds pictures or sounds needs the game **fully closed and started again**.
+
+You do not have to guess: after an update the owl tells you if a restart is owed, and when a friend's owl has a newer build than yours he says an update is out and which of the two it will need. `/owl version` shows the same at any time.

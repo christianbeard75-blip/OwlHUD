@@ -14114,7 +14114,7 @@ local function BuildSettings(page)
     { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
-    { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep" } },
+    { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version" } },
     { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
     { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle", "rt", "whistle" } },
     { "Paladin", { "cues", "ding" }, class = "PALADIN" },
@@ -22221,6 +22221,110 @@ end
 end
 end
 
+-- =====================================================================================
+-- Updates: is a newer OwlHUD about, and does the one just installed need the game started again?
+--   BUILD goes up by one with every update that is sent out.
+--   MEDIA_BUILD is the last build that brought new pictures or sounds. The game only finds new files when it starts,
+--   so each such build ships a tiny silent sound, Media\marks\m<MEDIA_BUILD>.ogg: if the game cannot play it, the game
+--   has not been started since the update and /reload was not enough.
+-- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
+-- =====================================================================================
+do
+local BUILD, MEDIA_BUILD = 112, 112
+local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
+Owl.update = U
+local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
+local function SoundOn()
+  return tostring(Plain(Q("GetCVar", "Sound_EnableAllSound"))) == "1" and tostring(Plain(Q("GetCVar", "Sound_EnableSFX"))) == "1"
+end
+-- true: started before the update. false: fine. nil: cannot tell (the game's sound is switched off)
+local function Stale()
+  if type(PlaySoundFile) ~= "function" or not SoundOn() then return nil end
+  local ok, played, h = pcall(PlaySoundFile, MEDIA .. "marks\\m" .. MEDIA_BUILD .. ".ogg", "SFX")
+  if ok and played then
+    if h and type(StopSound) == "function" then pcall(StopSound, h, 0) end
+    return false
+  end
+  return true
+end
+U.Stale = Stale
+local RESTART = "Exit the game fully and start it again. /reload is not enough for this one."
+local function Check()
+  local was = Num(OwlHUDDB.buildSeen) or 0
+  OwlHUDDB.buildSeen = BUILD
+  local newer = type(OwlHUDDB.newer) == "table" and OwlHUDDB.newer or nil
+  if newer and (Num(newer.b) or 0) <= BUILD then OwlHUDDB.newer, newer = nil, nil end
+  U.stale = Stale()
+  if U.stale then
+    -- said at most three times for one update, in case the game is simply refusing the test
+    local nag = type(OwlHUDDB.restartNag) == "table" and OwlHUDDB.restartNag.m == MEDIA_BUILD and OwlHUDDB.restartNag or { m = MEDIA_BUILD, n = 0 }
+    OwlHUDDB.restartNag = nag
+    if nag.n < 3 then
+      nag.n = nag.n + 1
+      Notice("OwlHUD needs the game restarted", { "This update brought new pictures or sounds.", RESTART }, 16)
+      O.Print("|cffff8040this update needs a full restart.|r  New pictures or sounds came with it, and the game only finds new files when it starts.  " .. RESTART)
+    end
+  elseif was > 0 and was < BUILD then
+    O.Print("updated to build " .. BUILD .. ". Nothing more to do.")
+  end
+  if newer then
+    local how = (Num(newer.m) or 0) > BUILD and "exit the game fully and start it again" or "type /reload"
+    O.Print("|cffffd870an update is out|r: " .. tostring(newer.who) .. " has build " .. tostring(newer.b) .. ", you have " .. BUILD .. ".  Download it, then " .. how .. ".")
+  end
+end
+O.On("PLAYER_LOGIN", function() if C_Timer and C_Timer.After then C_Timer.After(6, function() O.Try("update check", Check) end) else O.Try("update check", Check) end end)
+local function Tell(who)
+  if type(who) ~= "string" or who == Me() then return end
+  if U.sentAt[who] and Now() - U.sentAt[who] < 600 then return end
+  U.sentAt[who] = Now()
+  if Owl.Wsp then Owl.Wsp(who, "BLD|" .. Name() .. "|" .. BUILD .. "," .. MEDIA_BUILD) end
+end
+local netBefore = Owl.onNet
+Owl.onNet = function(kind, sender, owl, extra)
+  if netBefore then local okNet, errNet = pcall(netBefore, kind, sender, owl, extra) if not okNet then Owl.Oops("message " .. tostring(kind), errNet) end end
+  if kind == "HELLO" or kind == "HI" or kind == "FLK" then Tell(sender)
+  elseif kind == "BLD" and type(extra) == "string" then
+    local b, m = extra:match("^(%d+),(%d+)")
+    b, m = tonumber(b), tonumber(m)
+    if not b then return end
+    Tell(sender)
+    if b > BUILD and b < BUILD + 5000 then
+      local known = type(OwlHUDDB.newer) == "table" and Num(OwlHUDDB.newer.b) or 0
+      if b > known then OwlHUDDB.newer = { b = b, m = m or 0, who = sender } end
+      if not U.told[b] then
+        U.told[b] = true
+        local restart = (m or 0) > BUILD
+        Notice("An OwlHUD update is out", { sender .. " has build " .. b .. ". You have " .. BUILD .. ".",
+          "After you download it: " .. (restart and "exit the game fully and start it again." or "type /reload.") }, 14)
+        O.Print("|cffffd870an update is out|r: " .. sender .. " has build " .. b .. ", you have " .. BUILD .. ".  Download it, then " .. (restart and "exit the game fully and start it again" or "type /reload") .. ".")
+      end
+    end
+  end
+end
+O.commands.version = function()
+  O.Print("|cffffd100OwlHUD|r " .. tostring(O.VERSION_TEXT or "") .. ", build " .. BUILD .. ".")
+  local stale = Stale()
+  print("  " .. (stale == true and ("|cffff8040Needs a full restart|r to finish this update.  " .. RESTART)
+    or stale == false and "|cff40ff40Fully loaded.|r  The game has been started since the last update that added files."
+    or "|cff909090Cannot tell whether a restart is owed: the game's sound is switched off, and that is how I test.|r"))
+  local newer = type(OwlHUDDB.newer) == "table" and OwlHUDDB.newer or nil
+  if newer and (Num(newer.b) or 0) > BUILD then
+    print("  |cffffd870An update is out|r: " .. tostring(newer.who) .. " has build " .. tostring(newer.b) .. ".  After downloading: " .. ((Num(newer.m) or 0) > BUILD and "exit the game fully and start it again." or "type /reload."))
+  else print("  Nobody in your flock has a newer build than you.") end
+end
+O.commands.update = O.commands.version
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Updates", {
+    { "Version and updates: check", "version", function()
+      local newer = type(OwlHUDDB.newer) == "table" and (Num(OwlHUDDB.newer.b) or 0) > BUILD
+      return newer and "update out" or (U.stale and "restart needed" or ("build " .. BUILD))
+    end },
+  } }
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.update = function() return "build=" .. BUILD .. " media=" .. MEDIA_BUILD .. " stale=" .. tostring(U.stale) .. " newer=" .. tostring(type(OwlHUDDB.newer) == "table" and OwlHUDDB.newer.b or nil) end
+end
+
 -- once only: the old zone chime made some people switch the music off. That chime is gone, so the songs, the flight song
 -- and the zone sound are switched back on a single time. Anything turned off after this stays off.
 do
@@ -22236,6 +22340,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He now says when an update is out (a friend's owl has a newer one) and whether it needs /reload or a full restart. /owl version.",
   "The weekly flock challenge is far harder now: thousands of kills, a thousand gold, sixty bosses.",
   "For the level cap: an Endgame tab and all-time Records on the flock board, a crown for last week's winner, a rival (/owl rival), a boss log (/owl bosses), a raid checklist (/owl prep mc) and a loot wishlist (/owl want).",
   "The flock board now counts kills that give no experience: everything at level 60, and grey enemies.",
