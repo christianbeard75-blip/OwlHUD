@@ -32,6 +32,7 @@ paths.config = path.join(paths.data, 'config.json');
 paths.state = path.join(paths.data, 'state.json');
 paths.log = path.join(paths.data, 'bridge.log');
 paths.lock = path.join(paths.data, 'bridge.lock');
+paths.key = path.join(paths.data, 'elevenlabs-key.txt');
 
 const DEFAULTS = {
   agent: 'claude',        // which AI answers. Only "claude" (Claude Code, signed in with a Claude plan) for now.
@@ -43,6 +44,9 @@ const DEFAULTS = {
   voice: 'David',         // which Windows voice reads the answers out ("David", "Zira", or any other installed). The game switches speaking on and off: /owl ai voice
   voiceRate: 1,           // how fast he talks: -10 (slow) to 10 (fast)
   voiceVolume: 100,       // 0 to 100
+  elevenVoice: '',        // with an ElevenLabs key (elevenlabs-key.txt): the name of the ElevenLabs voice he speaks in. Empty: the first in your list. "node owl-bridge.js voices" lists them.
+  elevenModel: 'eleven_flash_v2_5',   // the ElevenLabs speech model: flash is the quick one
+  sttModel: 'scribe_v2',  // the ElevenLabs model that turns your speech into words
 };
 
 function log(...parts) {
@@ -214,7 +218,8 @@ function inboxText(replies) {
   for (const r of replies) {
     if (!/^[a-z0-9]{4,12}$/.test(r.token)) continue;
     const pins = (r.pins || []).map((p) => '{ zone = ' + luaString(p.zone) + ', x = ' + Number(p.x).toFixed(1) + ', y = ' + Number(p.y).toFixed(1) + ', label = ' + luaString(p.label) + ' }');
-    rows.push('  ["' + r.token + '"] = { id = ' + (r.id | 0) + ', status = ' + luaString(r.status) + ', text = ' + luaString(r.text || '') + ', pins = { ' + pins.join(', ') + ' } },');
+    rows.push('  ["' + r.token + '"] = { id = ' + (r.id | 0) + ', status = ' + luaString(r.status) + ', text = ' + luaString(r.text || '') + ', pins = { ' + pins.join(', ') + ' }'
+      + (r.heard ? ', heard = ' + luaString(r.heard) : '') + (r.local ? ', locl = true' : '') + ' },');
   }
   return 'OwlHUD_Mail = { v = 1, stamp = ' + Math.floor(Date.now() / 1000) + ', replies = {\n' + rows.join('\n') + '\n} }\n';
 }
@@ -314,6 +319,93 @@ function askClaude(q, history, cfg) {
   });
 }
 const AGENTS = { claude: askClaude };
+// ---- ElevenLabs, if you have a key: a far better voice, and ears. The key is read from elevenlabs-key.txt and goes
+// nowhere but to api.elevenlabs.io. Without it he speaks in a Windows voice and cannot hear you.
+function elevenKey() {
+  try { const k = fs.readFileSync(paths.key, 'utf8').replace(/^﻿/, '').trim().split(/\s+/)[0] || ''; return /^[\w-]{20,}$/.test(k) ? k : ''; }
+  catch (e) { return ''; }
+}
+const ELEVEN = 'https://api.elevenlabs.io/v1';
+let voiceCache = null;
+async function elevenVoices(key) {
+  const r = await fetch(ELEVEN + '/voices', { headers: { 'xi-api-key': key } });
+  if (!r.ok) throw new Error('ElevenLabs said ' + r.status + ' to listing voices');
+  const j = await r.json();
+  return (j.voices || []).map((v) => ({ id: v.voice_id, name: v.name }));
+}
+async function elevenVoiceId(key, cfg) {
+  const want = String(cfg.elevenVoice || '').trim();
+  if (voiceCache && voiceCache.want === want) return voiceCache.id;
+  const voices = await elevenVoices(key);
+  let v = want ? (voices.find((x) => x.id === want) || voices.find((x) => x.name.toLowerCase() === want.toLowerCase()) || voices.find((x) => x.name.toLowerCase().includes(want.toLowerCase()))) : null;
+  if (!v && /^[A-Za-z0-9]{18,24}$/.test(want)) v = { id: want, name: want };
+  if (!v) v = voices[0];
+  if (!v) throw new Error('your ElevenLabs account has no voices');
+  voiceCache = { want, id: v.id, name: v.name };
+  log('his voice: ' + v.name + ' (ElevenLabs)');
+  return v.id;
+}
+async function elevenSpeech(words, key, cfg) {
+  const id = await elevenVoiceId(key, cfg);
+  const r = await fetch(ELEVEN + '/text-to-speech/' + encodeURIComponent(id) + '?output_format=mp3_44100_128', {
+    method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify({ text: words, model_id: cfg.elevenModel || 'eleven_flash_v2_5' }),
+  });
+  if (!r.ok) throw new Error('ElevenLabs said ' + r.status + ' to speaking: ' + (await r.text()).slice(0, 160));
+  const file = path.join(os.tmpdir(), 'owl-voice-' + Date.now() + '.mp3');
+  fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+  return file;
+}
+function runPs(script, args, onLine) {
+  return new Promise((resolve) => {
+    let out = '', err = '';
+    let child;
+    try { child = cp.spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, script)].concat(args), { windowsHide: true }); }
+    catch (e) { return resolve({ code: -1, out: '', err: e.message }); }
+    if (onLine) onLine(child);
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('error', (e) => resolve({ code: -1, out, err: e.message }));
+    child.on('close', (code) => resolve({ code, out, err }));
+  });
+}
+// listen to the microphone until you stop talking, and turn it into words
+async function hear(cfg) {
+  const key = elevenKey();
+  if (!key) return { ok: false, text: 'I cannot hear you yet. Put your ElevenLabs key in the file elevenlabs-key.txt, in the OwlHUD Bridge folder on the PC, and try again.' };
+  hush();
+  const wav = path.join(os.tmpdir(), 'owl-heard-' + Date.now() + '.wav');
+  try {
+    const rec = await runPs('listen.ps1', ['-Out', wav]);
+    if (rec.code !== 0 || !fs.existsSync(wav)) { log('the microphone:', (rec.err || rec.out).trim().slice(0, 240)); return { ok: false, text: 'I could not use the microphone. The Owl Bridge window on the PC says why.' }; }
+    log('heard: ' + rec.out.trim());
+    if (/spoke=False/.test(rec.out)) return { ok: false, text: 'I did not hear anything. Press talk, wait for the beep, then speak.' };
+    const send = async (model) => {
+      const form = new FormData();
+      form.append('model_id', model);
+      form.append('language_code', 'en');
+      form.append('tag_audio_events', 'false');
+      form.append('file', new Blob([fs.readFileSync(wav)], { type: 'audio/wav' }), 'heard.wav');
+      return fetch(ELEVEN + '/speech-to-text', { method: 'POST', headers: { 'xi-api-key': key }, body: form });
+    };
+    let r = await send(cfg.sttModel || 'scribe_v2');
+    if (!r.ok && r.status >= 400 && r.status < 500 && r.status !== 401 && (cfg.sttModel || 'scribe_v2') !== 'scribe_v1') r = await send('scribe_v1');
+    if (r.status === 401) return { ok: false, text: 'ElevenLabs did not accept the key in elevenlabs-key.txt. Check it and try again.' };
+    if (!r.ok) { log('ElevenLabs said ' + r.status + ' to listening: ' + (await r.text()).slice(0, 200)); return { ok: false, text: 'ElevenLabs could not turn that into words just now. The Owl Bridge window says why.' }; }
+    const text = String((await r.json()).text || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!text) return { ok: false, text: 'I heard you, but could not make out any words.' };
+    return { ok: true, text: text.slice(0, 300) };
+  } catch (e) {
+    log('listening failed:', e.message);
+    return { ok: false, text: 'Listening failed: ' + e.message };
+  } finally { try { fs.unlinkSync(wav); } catch (e) { /* gone */ } }
+}
+// words the game acts on by itself, with no AI: the same lists as in the addon
+const LOCAL_WORDS = ['lead me there', 'lead me', 'track it', 'track that', 'take me there', 'guide me there', 'guide me', 'show me the way', 'lead the way', 'point the way', 'start the arrow', 'arrow',
+  'stop', 'stop tracking', 'stop leading', 'stop the arrow', 'untrack', 'arrow off', 'im here', 'i am here', 'thanks im here', 'found it'];
+function isLocal(text) {
+  return LOCAL_WORDS.includes(String(text || '').toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim());
+}
 // read an answer out loud. A new answer cuts off one still being read.
 let speaking = null;
 function hush() { if (speaking) { try { speaking.kill(); } catch (e) { /* gone */ } speaking = null; } }
@@ -323,6 +415,20 @@ function speak(text, cfg) {
   // numbers like 26.4, 92.1 read badly; and nothing but plain words should reach the voice
   const words = String(text || '').replace(/(\d+)\.\d+/g, '$1').replace(/[|<>\[\]{}*_#`~^\\]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!words) return false;
+  const key = elevenKey();
+  if (key && cfg.voiceEngine !== 'windows' && !cfg._noEleven) {
+    const mine = {};
+    speaking = mine;
+    mine.kill = () => { mine.dead = true; if (mine.child) { try { mine.child.kill(); } catch (e) { /* gone */ } } };
+    elevenSpeech(words, key, cfg).then((file) => {
+      if (mine.dead) { try { fs.unlinkSync(file); } catch (e) { /* gone */ } return; }
+      return runPs('play.ps1', ['-File', file], (child) => { mine.child = child; }).then(() => { try { fs.unlinkSync(file); } catch (e) { /* gone */ } if (speaking === mine) speaking = null; });
+    }).catch((e) => {
+      log('ElevenLabs voice failed, using the Windows voice:', e.message);
+      if (!mine.dead) speak(text, Object.assign({}, cfg, { _noEleven: true }));
+    });
+    return true;
+  }
   try {
     const child = cp.spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'speak.ps1'),
       '-Voice', String(cfg.voice || ''), '-Rate', String(cfg.voiceRate | 0), '-Volume', String(cfg.voiceVolume == null ? 100 : cfg.voiceVolume | 0)], { windowsHide: true });
@@ -393,18 +499,25 @@ function createBridge(cfg, opts) {
     seen.set(q.token, reply);
     replies.push(reply);
     while (replies.length > 12) seen.delete(replies.shift().token);
-    log('question ' + pad3(frame.id) + ' from ' + q.owl + ': ' + q.question);
+    const listen = q.flags.includes('l');
+    log(listen ? 'listening for ' + q.owl + ' (' + pad3(frame.id) + ')...' : 'question ' + pad3(frame.id) + ' from ' + q.owl + ': ' + q.question);
     chain = chain.then(async () => {
       const began = Date.now();
       let r;
       try {
-        r = ask ? await ask(q, history.slice(-3), cfg) : { ok: false, text: 'The bridge is set to an AI it does not know ("' + cfg.agent + '"). Set "agent" to "claude" in config.json.' };
+        if (listen) {
+          const h = await (opts.hear || hear)(cfg);
+          if (h.ok) { q.question = h.text; reply.heard = h.text; log('you said: ' + h.text); }
+          else r = { ok: false, text: h.text };
+          if (h.ok && isLocal(h.text)) { reply.local = true; r = { ok: true, text: '' }; }
+        }
+        if (!r) r = ask ? await ask(q, history.slice(-3), cfg) : { ok: false, text: 'The bridge is set to an AI it does not know ("' + cfg.agent + '"). Set "agent" to "claude" in config.json.' };
       } catch (e) { r = { ok: false, text: 'Something broke in the bridge: ' + e.message }; }
       const taken = takePins(r.text);
       reply.status = r.ok ? 'done' : 'error';
       reply.text = tidy(taken.text, cfg);
       reply.pins = r.ok ? taken.pins : [];
-      if (r.ok) { history.push({ q: q.question, a: reply.text }); while (history.length > 6) history.shift(); }
+      if (r.ok && !reply.local) { history.push({ q: q.question, a: reply.text }); while (history.length > 6) history.shift(); }
       publish(replies);
       raise('sig', frame.id);
       if (q.flags.includes('v') && reply.text) (opts.speak || speak)(reply.text, cfg);
@@ -463,6 +576,13 @@ async function main() {
     console.log(made ? 'Made ' + made + ' files. Exit the game fully and start it again so it finds them.' : 'Everything is already in place.');
     return;
   }
+  if (cmd === 'voices') {
+    const key = elevenKey();
+    if (!key) { console.log('No ElevenLabs key yet. Put it in ' + paths.key); return; }
+    for (const v of await elevenVoices(key)) console.log(v.name);
+    return;
+  }
+  if (cmd === 'hear') { console.log(JSON.stringify(await hear(cfg))); return; }
   if (cmd === 'say') {
     speak(process.argv.slice(3).join(' ') || 'Hello. I am your owl, and this is my voice.', cfg);
     return;
@@ -482,6 +602,7 @@ async function main() {
   console.log('');
   const made = setup();
   if (made) log('first run: made ' + made + ' mailbox and signal files. EXIT THE GAME FULLY AND START IT AGAIN so it finds them.');
+  log(elevenKey() ? 'ElevenLabs key found: he speaks in an ElevenLabs voice and can hear you.' : 'no ElevenLabs key (elevenlabs-key.txt): he speaks in a Windows voice and cannot hear you.');
   log('answers come from: ' + cfg.agent + ' (' + cfg.model + ')' + (findClaude(cfg) ? '' : '   NOTE: Claude Code was not found on this PC'));
   process.on('SIGINT', () => process.exit(0));
   startEye(createBridge(cfg));
@@ -505,9 +626,10 @@ function selftest() {
   const tp = takePins('Hogger is at 25, 78.\nPIN: Elwynn Forest | 25.4 | 78 | Hogger\n**PIN:** Stormwind City | 56 | 57.25 | Trainer "x"\nPIN: Bad | 250 | 3 | no');
   check('pins', tp.text === 'Hogger is at 25, 78.' && tp.pins.length === 2 && tp.pins[0].zone === 'Elwynn Forest' && tp.pins[0].x === 25.4 && tp.pins[1].label === 'Trainer x' && tp.pins[1].y === 57.3);
   check('pins in the mailbox', inboxText([{ token: 'abcd', id: 1, status: 'done', text: 'x', pins: tp.pins }]).includes('pins = { { zone = "Elwynn Forest", x = 25.4, y = 78.0, label = "Hogger" }, {'));
+  check('local words', isLocal('Lead me there!') && isLocal(' Stop. ') && !isLocal('where is the stop'));
   console.log(bad ? bad + ' FAILED' : 'all good');
   process.exitCode = bad ? 1 : 0;
 }
 
-module.exports = { speak, hush, takePins, decodeCells, encodeCells, parsePayload, luaString, inboxText, setup, publish, raise, lowerAll, createBridge, tidy, silentWav, signalFile, mailName, paths, DEFAULTS, SLOTS, IDS };
+module.exports = { isLocal, elevenKey, speak, hush, takePins, decodeCells, encodeCells, parsePayload, luaString, inboxText, setup, publish, raise, lowerAll, createBridge, tidy, silentWav, signalFile, mailName, paths, DEFAULTS, SLOTS, IDS };
 if (require.main === module) main().catch((e) => { log('stopped:', e && e.stack || e); process.exitCode = 1; });

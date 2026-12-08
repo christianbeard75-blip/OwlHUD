@@ -14074,7 +14074,10 @@ local function BuildAsk(page)
   page.box = CreateFrame("EditBox", nil, page.back)
   page.box:SetHeight(24)
   page.box:SetPoint("BOTTOMLEFT", page.back, "BOTTOMLEFT", 8, 6)
-  page.box:SetPoint("BOTTOMRIGHT", page.back, "BOTTOMRIGHT", -8, 6)
+  page.box:SetPoint("BOTTOMRIGHT", page.back, "BOTTOMRIGHT", -70, 6)
+  page.talk = Button(page.back, "Talk", 56, function() if Owl.ai then O.Try("talk", Owl.ai.Listen) end end)
+  page.talk:SetSize(56, 24)
+  page.talk:SetPoint("BOTTOMRIGHT", page.back, "BOTTOMRIGHT", -8, 6)
   if page.box.SetFontObject then page.box:SetFontObject("GameFontHighlight") end
   if page.box.SetAutoFocus then page.box:SetAutoFocus(false) end
   if page.box.SetMaxLetters then page.box:SetMaxLetters(300) end
@@ -22627,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 121, 117
+local BUILD, MEDIA_BUILD = 122, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23424,6 +23427,37 @@ function A.Lead()
   local _, _, note = A.Way()
   O.Print("|cff63e3cfLeading you to|r " .. tostring(place.label) .. " (" .. tostring(place.zone) .. ", " .. floor(place.x * 100) .. ", " .. floor(place.y * 100) .. ")." .. (note and ("  " .. note) or "") .. "  Say \"stop\" or right-click the arrow to end it.")
 end
+-- a key (or controller button) that makes him listen: /owl talk key F8
+function A.Bind()
+  local key = Str(OwlHUDDB.aiTalkKey)
+  if not A.talkButton then
+    A.talkButton = CreateFrame("Button", "OwlHUDTalkButton", UIParent)
+    A.talkButton:SetScript("OnClick", function() O.Try("talk", A.Listen) end)
+  end
+  if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then A.bindLater = true return false end
+  A.bindLater = nil
+  if type(ClearOverrideBindings) == "function" then pcall(ClearOverrideBindings, A.talkButton) end
+  if key and type(SetOverrideBindingClick) == "function" then
+    local ok = pcall(SetOverrideBindingClick, A.talkButton, true, key, "OwlHUDTalkButton")
+    return ok
+  end
+  return key == nil
+end
+O.On("PLAYER_LOGIN", function() if Str(OwlHUDDB.aiTalkKey) then O.Try("talk key", A.Bind) end end)
+O.On("PLAYER_REGEN_ENABLED", function() if A.bindLater then O.Try("talk key", A.Bind) end end)
+O.commands.talk = function(arg, raw)
+  local text = tostring(raw or arg or "")
+  local key = text:match("^%s*[Kk][Ee][Yy]%s*(%S*)")
+  if key then
+    if key == "" then O.Print("the talk key is " .. (Str(OwlHUDDB.aiTalkKey) or "not set") .. ".  Set one: /owl talk key F8   (a controller button works too, such as PADRSHOULDER).  /owl talk key off removes it.") return end
+    if key:lower() == "off" or key:lower() == "none" then OwlHUDDB.aiTalkKey = nil A.Bind() O.Print("the talk key is removed.") return end
+    OwlHUDDB.aiTalkKey = key:upper()
+    local ok = A.Bind()
+    O.Print(ok and ("press |cffffd870" .. OwlHUDDB.aiTalkKey .. "|r, wait for the beep, and speak to me.") or (A.bindLater and "I will set that key when the fight is over." or "the game would not take that key. Is it the right name for it?"))
+    return
+  end
+  A.Listen()
+end
 O.commands.lead = function(arg)
   local w = tostring(arg or ""):lower()
   if w:find("stop") or w:find("off") or (w == "" and A.guide) then A.StopLead(true) else A.Lead() end
@@ -23471,8 +23505,26 @@ function A.Fail(p, line)
   A.Show("|cff8cccffYou:|r " .. A.Clean(p.text) .. "\n\n|cffff8040" .. line .. "|r")
   O.Print("|cffff8040" .. line .. "|r")
 end
+function A.Listening(p)
+  A.Show("|cff63e3cf" .. Name() .. " is listening. Speak now.|r")
+  if UIErrorsFrame and UIErrorsFrame.AddMessage then pcall(UIErrorsFrame.AddMessage, UIErrorsFrame, Name() .. " is listening. Speak now.", 0.39, 0.89, 0.81) end
+end
 function A.Deliver(p, r)
   A.Done(p)
+  if p.listen then
+    local heard = type(r.heard) == "string" and r.heard or nil
+    if heard then
+      p.text = heard
+      local said = (" " .. heard:lower():gsub("[%p]", ""):gsub("%s+", " ") .. " ")
+      p.lead = (said:find(" lead me ") or said:find(" take me ") or said:find(" guide me ") or said:find(" track ") or said:find(" show me the way ")) and true or nil
+      if r.locl then            -- "lead me there", "stop": the game does these itself
+        O.Print("|cff8cccffYou said:|r " .. A.Clean(heard))
+        A.Ask(heard)
+        return
+      end
+      O.Print("|cff8cccffYou said:|r " .. A.Clean(heard))
+    else p.text = "(you spoke)" end
+  end
   local text = A.Clean(r.text)
   if text == "" then text = "(He had nothing to say.)" end
   local bad = r.status ~= "done"
@@ -23514,9 +23566,11 @@ function A.Tick()
     if p.signals and A.Rings(("ack\\%03d.wav"):format(p.id)) then
       p.strip, p.heard = "read", true
       A.strip:Hide()
-    elseif not p.signals and t > 6 then
+      if p.listen then A.Listening(p) end
+    elseif not p.signals and t > (p.listen and 2 or 6) then
       p.strip = "timed"
       A.strip:Hide()
+      if p.listen then A.Listening(p) end
     elseif t > 14 then
       p.strip = "unread"
       A.strip:Hide()
@@ -23555,13 +23609,20 @@ function A.Ask(text)
   for _, words in ipairs({ " lead me there ", " lead me ", " track it ", " track that ", " take me there ", " guide me there ", " guide me ", " show me the way ", " lead the way ", " point the way ", " start the arrow ", " arrow " }) do
     if said == words then A.Lead() return end
   end
-  if A.guide then
+  do
     for _, words in ipairs({ " stop ", " stop tracking ", " stop leading ", " stop the arrow ", " untrack ", " arrow off ", " im here ", " i am here ", " thanks im here ", " found it " }) do
       if said == words then A.StopLead(true) return end
     end
   end
+  A.Send(text, said)
+end
+-- he listens instead: the bridge records the microphone, turns it into words, and answers those
+function A.Listen()
+  A.Send("", "", true)
+end
+function A.Send(text, said, listen)
   if A.pending then
-    A.Tell("One at a time: I am still thinking about \"" .. A.Clean(A.pending.text) .. "\".  /owl ai cancel drops it.")
+    A.Tell("One at a time: I am still " .. (A.pending.listen and "listening" or ("thinking about \"" .. A.Clean(A.pending.text) .. "\"")) .. ".  /owl ai cancel drops it.")
     return
   end
   if not A.Installed() then
@@ -23569,20 +23630,20 @@ function A.Ask(text)
     return
   end
   local id, hears = A.NextId()
-  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1 }
+  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1, listen = listen }
   -- "lead me to Hogger", "track the mining trainer": the arrow starts as soon as he knows where
   p.lead = (said:find(" lead me ") or said:find(" take me ") or said:find(" guide me ") or said:find(" track ") or said:find(" show me the way ")) and true or nil
   p.plan = hears and NET or BLIND
   p.due = p.plan[1]
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
   local context = A.Context()
-  local flags = OwlHUDDB.aiVoice ~= false and "v" or ""          -- v: read the answer out loud on the PC
+  local flags = (OwlHUDDB.aiVoice ~= false and "v" or "") .. (listen and "l" or "")          -- v: read the answer out loud on the PC. l: listen to the microphone for the question
   local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 2 - #flags
   if #context > room then context = context:sub(1, math.max(0, room)) end
   A.pending = p
   A.stats.asked = A.stats.asked + 1
   A.Paint(A.Frame(id, head .. "\031" .. context .. "\031" .. flags))
-  A.Show("|cff8cccffYou:|r " .. A.Clean(text) .. "\n\n|cff909090" .. Name() .. " is thinking...|r")
+  A.Show(listen and ("|cff909090" .. Name() .. " is turning to listen...|r") or ("|cff8cccffYou:|r " .. A.Clean(text) .. "\n\n|cff909090" .. Name() .. " is thinking...|r"))
   if not A.ticker then
     A.ticker = CreateFrame("Frame")
     A.ticker.wait = 0
@@ -23606,6 +23667,7 @@ function A.Status()
     or (A.deaf and "|cffffd870not heard last time, so he checks on a timer instead (a little slower)|r"
     or "|cffffd870he cannot hear it (is the game's sound off?), so he checks on a timer instead (a little slower)|r"))
   lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "level, class, where you are, gold, target and quest names") .. "  (/owl aicontext)"
+  lines[#lines + 1] = "  Talking to him: /owl talk" .. (Str(OwlHUDDB.aiTalkKey) and (", or press " .. OwlHUDDB.aiTalkKey) or "  (/owl talk key F8 puts it on a key)") .. ". Needs an ElevenLabs key on the PC."
   lines[#lines + 1] = "  Reading answers out loud: " .. (OwlHUDDB.aiVoice ~= false and "on" or "off") .. "  (/owl ai voice)"
   lines[#lines + 1] = "  This session: " .. A.stats.asked .. " asked, " .. A.stats.answered .. " answered, " .. A.stats.lost .. " lost." .. (A.pending and "  Thinking about one now." or "")
   lines[#lines + 1] = "  The game must be windowed or borderless for the bridge to read the question off the screen."
@@ -23617,10 +23679,12 @@ O.commands.ai = function(arg, raw)
   local word = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
   if word == "" or word == "help" then
     O.Print("ask me anything: |cffffd870/owl ai where do I train mining?|r  An AI on your PC answers, through the Owl Bridge.")
+    print("   /owl talk makes me listen: wait for the beep, then speak. /owl talk key F8 puts that on a key.")
     print("   /owl ai voice switches reading the answers out loud on and off.")
     print("   /owl ai status says what is working.  /owl ai again repeats my last answer.  /owl ai cancel drops a question.")
     print("   Or open the Roost, Ask page, and type in the box at the bottom.")
   elseif word == "status" then A.Status()
+  elseif word == "talk" or word == "listen" then A.Listen()
   elseif word == "voice" or word == "voice on" or word == "voice off" or word == "speak" or word == "quiet" or word == "mute" then
     if word == "voice on" or word == "speak" then OwlHUDDB.aiVoice = true
     elseif word == "voice off" or word == "quiet" or word == "mute" then OwlHUDDB.aiVoice = false
@@ -23670,6 +23734,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Talk to him: /owl talk (or a key: /owl talk key F8), wait for the beep, and speak. With an ElevenLabs key on the PC he hears you and answers in an ElevenLabs voice.",
   "He has a voice: his AI answers are read out loud on your PC. /owl ai voice switches it off and on.",
   "He can lead you: after he names a place, say \"lead me there\" or \"track it\" (or /owl lead) for an arrow and the distance. \"Stop\", a right-click, or arriving ends it.",
   "When you ask him where something is, he now knows where you stand, looks the spot up, and pins it on your world map.",

@@ -18,6 +18,14 @@ Asking
   Or open the Roost, Ask page, and type in the box at the bottom.
   /owl ai status tells you what is working.
 
+Voice
+  He reads his answers out loud in a Windows voice.  /owl ai voice switches that off and on.
+  With an ElevenLabs key he speaks in an ElevenLabs voice and can hear you:
+    put the key, alone, in a file called elevenlabs-key.txt in this folder (it is never uploaded anywhere but ElevenLabs),
+    then in game  /owl talk  (or  /owl talk key F8  to put it on a key), wait for the beep, and speak.
+  Your microphone is only recorded while he is listening, and the recording is deleted once it has been turned into words.
+  "elevenVoice" in config.json picks the voice by name;  node owl-bridge.js voices  lists yours.
+
 How it works
   The addon paints your question as a strip of coloured squares in the top-left corner of the screen for a moment.
   This program reads those squares off the screen, asks the AI, and writes the answer into the mail addons,
