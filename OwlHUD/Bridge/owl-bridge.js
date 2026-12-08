@@ -40,6 +40,9 @@ const DEFAULTS = {
   maxWords: 110,          // how long an answer may be
   timeoutSec: 90,         // give up on an answer after this long
   webSearch: true,        // lets the AI look a thing up on the web when it is not sure (exact spots, drop rates). Those answers take longer.
+  voice: 'David',         // which Windows voice reads the answers out ("David", "Zira", or any other installed). The game switches speaking on and off: /owl ai voice
+  voiceRate: 1,           // how fast he talks: -10 (slow) to 10 (fast)
+  voiceVolume: 100,       // 0 to 100
 };
 
 function log(...parts) {
@@ -117,7 +120,7 @@ function parsePayload(buf) {
   const f = buf.toString('utf8').split('\x1f');
   if (f[0] !== '1' || f.length < 4) return null;
   if (!/^[a-z0-9]{4,12}$/.test(f[1])) return null;
-  return { token: f[1], owl: (f[2] || 'Owl').slice(0, 40), question: (f[3] || '').trim().slice(0, 400), context: (f[4] || '').slice(0, 3000) };
+  return { token: f[1], owl: (f[2] || 'Owl').slice(0, 40), question: (f[3] || '').trim().slice(0, 400), context: (f[4] || '').slice(0, 3000), flags: (f[5] || '').slice(0, 20) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -311,6 +314,27 @@ function askClaude(q, history, cfg) {
   });
 }
 const AGENTS = { claude: askClaude };
+// read an answer out loud. A new answer cuts off one still being read.
+let speaking = null;
+function hush() { if (speaking) { try { speaking.kill(); } catch (e) { /* gone */ } speaking = null; } }
+function speak(text, cfg) {
+  hush();
+  if (process.platform !== 'win32') return false;
+  // numbers like 26.4, 92.1 read badly; and nothing but plain words should reach the voice
+  const words = String(text || '').replace(/(\d+)\.\d+/g, '$1').replace(/[|<>\[\]{}*_#`~^\\]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!words) return false;
+  try {
+    const child = cp.spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'speak.ps1'),
+      '-Voice', String(cfg.voice || ''), '-Rate', String(cfg.voiceRate | 0), '-Volume', String(cfg.voiceVolume == null ? 100 : cfg.voiceVolume | 0)], { windowsHide: true });
+    speaking = child;
+    child.on('close', () => { if (speaking === child) speaking = null; });
+    child.on('error', (e) => log('could not speak:', e.message));
+    child.stderr.on('data', (d) => log('the voice says:', String(d).trim().slice(0, 200)));
+    child.stdin.write(words, 'utf8');
+    child.stdin.end();
+    return true;
+  } catch (e) { log('could not speak:', e.message); return false; }
+}
 // "PIN: Elwynn Forest | 42.1 | 65.9 | Goldshire inn" lines at the end of an answer become pins on the player's map
 function takePins(text) {
   const pins = [];
@@ -383,6 +407,7 @@ function createBridge(cfg, opts) {
       if (r.ok) { history.push({ q: q.question, a: reply.text }); while (history.length > 6) history.shift(); }
       publish(replies);
       raise('sig', frame.id);
+      if (q.flags.includes('v') && reply.text) (opts.speak || speak)(reply.text, cfg);
       log((r.ok ? 'answered ' : 'could not answer ') + pad3(frame.id) + ' in ' + ((Date.now() - began) / 1000).toFixed(1) + 's: ' + reply.text.slice(0, 120).replace(/\s+/g, ' '));
     });
     return reply;
@@ -438,6 +463,10 @@ async function main() {
     console.log(made ? 'Made ' + made + ' files. Exit the game fully and start it again so it finds them.' : 'Everything is already in place.');
     return;
   }
+  if (cmd === 'say') {
+    speak(process.argv.slice(3).join(' ') || 'Hello. I am your owl, and this is my voice.', cfg);
+    return;
+  }
   if (cmd === 'test') {
     const question = process.argv.slice(3).join(' ') || 'Where is Hogger?';
     const began = Date.now();
@@ -480,5 +509,5 @@ function selftest() {
   process.exitCode = bad ? 1 : 0;
 }
 
-module.exports = { takePins, decodeCells, encodeCells, parsePayload, luaString, inboxText, setup, publish, raise, lowerAll, createBridge, tidy, silentWav, signalFile, mailName, paths, DEFAULTS, SLOTS, IDS };
+module.exports = { speak, hush, takePins, decodeCells, encodeCells, parsePayload, luaString, inboxText, setup, publish, raise, lowerAll, createBridge, tidy, silentWav, signalFile, mailName, paths, DEFAULTS, SLOTS, IDS };
 if (require.main === module) main().catch((e) => { log('stopped:', e && e.stack || e); process.exitCode = 1; });

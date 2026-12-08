@@ -14191,7 +14191,7 @@ local function BuildSettings(page)
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
-    { "Asking the AI", { "aistatus", "aicontext" } },
+    { "Asking the AI", { "aistatus", "aicontext", "aivoice" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -22627,7 +22627,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 120, 117
+local BUILD, MEDIA_BUILD = 121, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23576,11 +23576,12 @@ function A.Ask(text)
   p.due = p.plan[1]
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
   local context = A.Context()
-  local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 1
+  local flags = OwlHUDDB.aiVoice ~= false and "v" or ""          -- v: read the answer out loud on the PC
+  local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 2 - #flags
   if #context > room then context = context:sub(1, math.max(0, room)) end
   A.pending = p
   A.stats.asked = A.stats.asked + 1
-  A.Paint(A.Frame(id, head .. "\031" .. context))
+  A.Paint(A.Frame(id, head .. "\031" .. context .. "\031" .. flags))
   A.Show("|cff8cccffYou:|r " .. A.Clean(text) .. "\n\n|cff909090" .. Name() .. " is thinking...|r")
   if not A.ticker then
     A.ticker = CreateFrame("Frame")
@@ -23605,6 +23606,7 @@ function A.Status()
     or (A.deaf and "|cffffd870not heard last time, so he checks on a timer instead (a little slower)|r"
     or "|cffffd870he cannot hear it (is the game's sound off?), so he checks on a timer instead (a little slower)|r"))
   lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "level, class, where you are, gold, target and quest names") .. "  (/owl aicontext)"
+  lines[#lines + 1] = "  Reading answers out loud: " .. (OwlHUDDB.aiVoice ~= false and "on" or "off") .. "  (/owl ai voice)"
   lines[#lines + 1] = "  This session: " .. A.stats.asked .. " asked, " .. A.stats.answered .. " answered, " .. A.stats.lost .. " lost." .. (A.pending and "  Thinking about one now." or "")
   lines[#lines + 1] = "  The game must be windowed or borderless for the bridge to read the question off the screen."
   for _, line in ipairs(lines) do print(line) end
@@ -23615,9 +23617,15 @@ O.commands.ai = function(arg, raw)
   local word = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
   if word == "" or word == "help" then
     O.Print("ask me anything: |cffffd870/owl ai where do I train mining?|r  An AI on your PC answers, through the Owl Bridge.")
+    print("   /owl ai voice switches reading the answers out loud on and off.")
     print("   /owl ai status says what is working.  /owl ai again repeats my last answer.  /owl ai cancel drops a question.")
     print("   Or open the Roost, Ask page, and type in the box at the bottom.")
   elseif word == "status" then A.Status()
+  elseif word == "voice" or word == "voice on" or word == "voice off" or word == "speak" or word == "quiet" or word == "mute" then
+    if word == "voice on" or word == "speak" then OwlHUDDB.aiVoice = true
+    elseif word == "voice off" or word == "quiet" or word == "mute" then OwlHUDDB.aiVoice = false
+    else OwlHUDDB.aiVoice = OwlHUDDB.aiVoice == false end
+    O.Print("reading my answers out loud: " .. (OwlHUDDB.aiVoice and "|cff40ff40on|r  (the voice comes from the Owl Bridge on your PC, not from the game)" or "|cffff4040off|r"))
   elseif word == "cancel" then
     if A.pending then A.Done(A.pending) A.Tell("Dropped. Ask me again when you like.") else O.Print("I was not thinking about anything.") end
   elseif word == "again" then
@@ -23628,6 +23636,7 @@ O.commands.ai = function(arg, raw)
   else A.Ask(text) end
 end
 O.commands.aistatus = function() A.Status() end
+O.commands.aivoice = function() O.commands.ai("voice", "voice") end
 O.commands.aicontext = function()
   OwlHUDDB.aiContext = OwlHUDDB.aiContext == false
   O.Print("what I tell the AI with a question: " .. (OwlHUDDB.aiContext and "|cff40ff40your level, class, where you are, gold, target and quest names|r, so the answer fits you" or "|cffffd870only the question|r"))
@@ -23636,6 +23645,7 @@ if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Asking the AI", {
     { "Asking the AI: what is working", "aistatus", function() return A.Installed() and (A.Signals() and "ready" or "ready, on a timer") or "bridge not set up" end },
     { "Tell the AI about my character", "aicontext", function() return OwlHUDDB.aiContext ~= false end },
+    { "Read his answers out loud", "aivoice", function() return OwlHUDDB.aiVoice ~= false end },
   } }
 end
 Owl.probe = Owl.probe or {}
@@ -23660,6 +23670,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He has a voice: his AI answers are read out loud on your PC. /owl ai voice switches it off and on.",
   "He can lead you: after he names a place, say \"lead me there\" or \"track it\" (or /owl lead) for an arrow and the distance. \"Stop\", a right-click, or arriving ends it.",
   "When you ask him where something is, he now knows where you stand, looks the spot up, and pins it on your world map.",
   "Ask him anything: /owl ai where do I train mining? A real AI answers, through the Owl Bridge on your PC (see the Bridge folder). /owl ai status.",
