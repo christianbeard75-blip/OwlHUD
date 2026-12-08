@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 122, 117
+local BUILD, MEDIA_BUILD = 123, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23445,8 +23445,98 @@ function A.Bind()
 end
 O.On("PLAYER_LOGIN", function() if Str(OwlHUDDB.aiTalkKey) then O.Try("talk key", A.Bind) end end)
 O.On("PLAYER_REGEN_ENABLED", function() if A.bindLater then O.Try("talk key", A.Bind) end end)
+-- a controller combo that makes him listen: /owl talk combo lt rt down. The pad is only looked at, never taken over,
+-- so those buttons still do whatever else they are bound to.
+do
+  local PAD = { lt = "PADLTRIGGER", rt = "PADRTRIGGER", lb = "PADLSHOULDER", rb = "PADRSHOULDER", down = "PADDDOWN", up = "PADDUP", left = "PADDLEFT", right = "PADDRIGHT",
+    a = "PAD1", b = "PAD2", x = "PAD3", y = "PAD4", cross = "PAD1", circle = "PAD2", square = "PAD3", triangle = "PAD4", l3 = "PADLSTICK", r3 = "PADRSTICK", back = "PADBACK", start = "PADFORWARD" }
+  A.PAD = PAD
+  -- which of these buttons are held right now. nil: the game will not say.
+  function A.PadHeld(names)
+    local gp = _G.C_GamePad
+    if type(gp) ~= "table" or type(gp.GetDeviceMappedState) ~= "function" then return nil end
+    local id = type(gp.GetActiveDeviceID) == "function" and select(2, pcall(gp.GetActiveDeviceID)) or nil
+    local ok, st = pcall(gp.GetDeviceMappedState, id)
+    if not ok or type(st) ~= "table" then return nil end
+    local held, all = {}, true
+    for _, name in ipairs(names) do
+      local on = false
+      if type(st.buttons) == "table" and type(gp.ButtonBindingToIndex) == "function" then
+        local okI, index = pcall(gp.ButtonBindingToIndex, name)
+        index = okI and Num(Plain(index)) or nil
+        if index and Plain(st.buttons[index]) then on = true end
+      end
+      -- the triggers are also axes: more than half pulled counts
+      if not on and type(st.axes) == "table" and type(gp.AxisIndexToConfigName) == "function" and (name == "PADLTRIGGER" or name == "PADRTRIGGER") then
+        for i, v in ipairs(st.axes) do
+          local okA, axis = pcall(gp.AxisIndexToConfigName, i)
+          if okA and type(axis) == "string" and axis:upper():gsub("[^%a]", "") == (name == "PADLTRIGGER" and "LTRIGGER" or "RTRIGGER") and (Num(Plain(v)) or 0) > 0.5 then on = true end
+        end
+      end
+      held[name] = on
+      if not on then all = false end
+    end
+    return held, all
+  end
+  local watch
+  function A.Combo()
+    local names = type(OwlHUDDB.aiTalkCombo) == "table" and OwlHUDDB.aiTalkCombo or nil
+    if not names or #names == 0 then if watch then watch:Hide() end return end
+    if not watch then
+      watch = CreateFrame("Frame")
+      watch.wait, watch.was, watch.at = 0, false, 0
+      watch:SetScript("OnUpdate", function(self, e)
+        self.wait = self.wait + (e or 0)
+        if self.wait < 0.05 then return end
+        self.wait = 0
+        local combo = type(OwlHUDDB.aiTalkCombo) == "table" and OwlHUDDB.aiTalkCombo or nil
+        if not combo then self:Hide() return end
+        local _, all = A.PadHeld(combo)
+        if all and not self.was and Now() - self.at > 1.5 then
+          self.at = Now()
+          if not A.pending then O.Try("talk", A.Listen) end
+        end
+        self.was = all and true or false
+      end)
+    end
+    watch:Show()
+  end
+  O.On("PLAYER_LOGIN", function() O.Try("talk combo", A.Combo) end)
+end
 O.commands.talk = function(arg, raw)
   local text = tostring(raw or arg or "")
+  local combo = text:lower():match("^%s*combo%s*(.*)$")
+  if combo then
+    combo = combo:gsub("[%+,]", " ")
+    if combo:match("^%s*$") then
+      local now = type(OwlHUDDB.aiTalkCombo) == "table" and table.concat(OwlHUDDB.aiTalkCombo, " + ") or "not set"
+      O.Print("the talk combo is " .. now .. ".  Set one: /owl talk combo lt rt down   (lt rt lb rb, up down left right, a b x y, l3 r3).  /owl talk combo off removes it.  /owl talk combo test shows what I can see held.")
+    elseif combo:match("^%s*off%s*$") or combo:match("^%s*none%s*$") then
+      OwlHUDDB.aiTalkCombo = nil
+      A.Combo()
+      O.Print("the talk combo is removed.")
+    elseif combo:match("^%s*test%s*$") then
+      local all = {}
+      for _, name in pairs(A.PAD) do all[#all + 1] = name end
+      local held = A.PadHeld(all)
+      if not held then O.Print("this game will not tell me what is held on the controller, so a combo cannot work here. Use /owl talk key instead.") return end
+      local on = {}
+      for name, down in pairs(held) do if down and not on[name] then on[name] = true on[#on + 1] = name end end
+      O.Print("held right now: " .. (#on > 0 and table.concat(on, ", ") or "nothing that I can see") .. ".  (Hold the buttons, then run this from a macro or the chat box.)")
+    else
+      local names, bad = {}, nil
+      for word in combo:gmatch("%S+") do
+        local name = A.PAD[word] or (word:upper():match("^PAD%w+$"))
+        if name then names[#names + 1] = name else bad = word end
+      end
+      if bad or #names < 2 then O.Print("I did not understand " .. (bad and ("\"" .. bad .. "\"") or "that") .. ".  Like this: /owl talk combo lt rt down") return end
+      OwlHUDDB.aiTalkCombo = names
+      A.Combo()
+      local can = A.PadHeld(names) ~= nil
+      O.Print("hold |cffffd870" .. table.concat(names, " + ") .. "|r together, wait for the beep, and speak." .. (can and "  Those buttons still do their usual jobs as well." or "  |cffff8040But this game is not telling me what is held on the controller, so it may not work. /owl talk key is the other way.|r"))
+    end
+    return
+  end
   local key = text:match("^%s*[Kk][Ee][Yy]%s*(%S*)")
   if key then
     if key == "" then O.Print("the talk key is " .. (Str(OwlHUDDB.aiTalkKey) or "not set") .. ".  Set one: /owl talk key F8   (a controller button works too, such as PADRSHOULDER).  /owl talk key off removes it.") return end
