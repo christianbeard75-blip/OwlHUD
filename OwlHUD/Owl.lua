@@ -22627,7 +22627,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 119, 117
+local BUILD, MEDIA_BUILD = 120, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23310,13 +23310,126 @@ function A.Pins(list)
     if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.zone) == "string" then
       local map = A.MapId(p.zone)
       local label = A.Clean(type(p.label) == "string" and p.label or p.zone):gsub("||", "")
-      if map and Owl.planner.AddPinAt(map, p.x / 100, p.y / 100, label, p.zone) then
-        put[#put + 1] = label .. " (" .. p.zone .. ", " .. floor(p.x) .. ", " .. floor(p.y) .. ")"
+      if map then
+        if not put.place then put.place = { map = map, x = p.x / 100, y = p.y / 100, label = label, zone = p.zone } end
+        if Owl.planner.AddPinAt(map, p.x / 100, p.y / 100, label, p.zone) then
+          put[#put + 1] = label .. " (" .. p.zone .. ", " .. floor(p.x) .. ", " .. floor(p.y) .. ")"
+        end
       end
     end
   end
   return put
 end
+-- ---- leading you there: an arrow and the distance, only when you ask ("lead me there", "track it", /owl lead) ----
+function A.World(map, x, y)
+  if not (C_Map and C_Map.GetWorldPosFromMapPos and type(CreateVector2D) == "function") then return nil end
+  local ok, inst, v = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
+  if not ok or type(v) ~= "table" then return nil end
+  local wx, wy
+  if v.GetXY then local okX, a, b = pcall(v.GetXY, v) if okX then wx, wy = a, b end end
+  if not wx then wx, wy = v.x, v.y end
+  wx, wy = Num(Plain(wx)), Num(Plain(wy))
+  if not wx or not wy then return nil end
+  return Plain(inst), wx, wy
+end
+-- how far in yards, and how far round from straight ahead (positive to your left). Either may be unknown.
+function A.Way()
+  local g, api = A.guide, Owl.mapApi
+  if not (g and api and api.MySpot) then return nil, nil, "I cannot tell where you are." end
+  local map, px, py = api.MySpot()
+  if not map or not px then return nil, nil, "I cannot see where you are in here." end
+  local face = Num(Plain(Q("GetPlayerFacing")))
+  local ti, tx, ty = A.World(g.map, g.x, g.y)
+  local mi, mx, my = A.World(map, px, py)
+  if tx and mx then
+    if ti ~= mi then return nil, nil, "That is on another continent." end
+    local dx, dy = tx - mx, ty - my                 -- the game's world: x grows north, y grows west
+    return math.sqrt(dx * dx + dy * dy), face and (math.atan2(dy, dx) - face) or nil
+  end
+  if map == g.map then return nil, face and (math.atan2(-(g.x - px) * 1.5, -(g.y - py)) - face) or nil end
+  return nil, nil, "That is in " .. tostring(g.zone) .. "."
+end
+function A.StopLead(say)
+  local was = A.guide
+  A.guide = nil
+  if A.arrow then A.arrow:Hide() end
+  if say then O.Print(was and "I have stopped pointing." or "I was not pointing anywhere.") end
+end
+function A.Lead()
+  local place = A.place or (type(OwlHUDDB.aiPlace) == "table" and OwlHUDDB.aiPlace) or nil
+  if type(place) ~= "table" or type(place.map) ~= "number" or type(place.x) ~= "number" or type(place.y) ~= "number" then
+    A.Tell("I have nowhere in mind yet. Ask me where something is first, then say \"lead me there\".")
+    return
+  end
+  A.guide = place
+  if not A.arrow then
+    local f = CreateFrame("Frame", "OwlHUDLead", UIParent)
+    f:SetSize(46, 46)
+    if f.SetFrameStrata then f:SetFrameStrata("MEDIUM") end
+    local pos = type(OwlHUDDB.aiArrowPos) == "table" and OwlHUDDB.aiArrowPos or nil
+    f:SetPoint("CENTER", UIParent, "CENTER", pos and Num(pos.x) or 0, pos and Num(pos.y) or 190)
+    f.tex = f:CreateTexture(nil, "ARTWORK")
+    f.tex:SetAllPoints()
+    f.tex:SetTexture(MEDIA .. "arrow.tga")
+    f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.name:SetPoint("TOP", f, "BOTTOM", 0, -2)
+    f.far = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.far:SetPoint("TOP", f.name, "BOTTOM", 0, -1)
+    if f.EnableMouse then
+      f:EnableMouse(true)
+      if f.SetMovable then f:SetMovable(true) end
+      if f.RegisterForDrag then f:RegisterForDrag("LeftButton") end
+      f:SetScript("OnDragStart", function(self) if self.StartMoving then self:StartMoving() end end)
+      f:SetScript("OnDragStop", function(self)
+        if self.StopMovingOrSizing then self:StopMovingOrSizing() end
+        local okC, cx, cy = pcall(self.GetCenter, self)
+        local okU, ux, uy = pcall(UIParent.GetCenter, UIParent)
+        if okC and okU and Num(cx) and Num(ux) then OwlHUDDB.aiArrowPos = { x = cx - ux, y = cy - uy } end
+      end)
+      f:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then A.StopLead(true) end end)
+      f:SetScript("OnEnter", function(self)
+        local tip = _G.GameTooltip
+        if type(tip) ~= "table" or not tip.SetOwner then return end
+        tip:SetOwner(self, "ANCHOR_RIGHT")
+        tip:AddLine(Name() .. " is pointing the way", 1, 0.82, 0)
+        tip:AddLine("Drag to move it. Right-click to stop.", 1, 1, 1)
+        tip:Show()
+      end)
+      f:SetScript("OnLeave", function() local tip = _G.GameTooltip if type(tip) == "table" and tip.Hide then tip:Hide() end end)
+    end
+    f.wait = 1
+    f:SetScript("OnUpdate", function(self, e)
+      self.wait = self.wait + (e or 0)
+      if self.wait < 0.05 then return end
+      self.wait = 0
+      local g = A.guide
+      if not g then self:Hide() return end
+      local okW, far, turn, note = pcall(A.Way)
+      if not okW then far, turn, note = nil, nil, "I have lost the way." end
+      if turn and self.tex.SetRotation then
+        self.tex:Show()
+        self.tex:SetRotation(turn + math.pi)          -- the picture points down, so half a turn makes "ahead" point up
+      else self.tex:SetShown(false) end
+      self.name:SetText(tostring(g.label))
+      self.far:SetText(far and (far >= 1000 and ("%.1fk yards"):format(far / 1000) or (floor(far) .. " yards")) or (note or tostring(g.zone)))
+      if far and far < 12 then
+        A.StopLead()
+        O.Print("|cff63e3cfHere we are:|r " .. tostring(g.label) .. ".")
+        if type(Say) == "function" then pcall(Say, "aihere" .. Now(), { "Here we are: " .. tostring(g.label) .. "." }, 0) end
+      end
+    end)
+    A.arrow = f
+  end
+  A.arrow:Show()
+  local _, _, note = A.Way()
+  O.Print("|cff63e3cfLeading you to|r " .. tostring(place.label) .. " (" .. tostring(place.zone) .. ", " .. floor(place.x * 100) .. ", " .. floor(place.y * 100) .. ")." .. (note and ("  " .. note) or "") .. "  Say \"stop\" or right-click the arrow to end it.")
+end
+O.commands.lead = function(arg)
+  local w = tostring(arg or ""):lower()
+  if w:find("stop") or w:find("off") or (w == "" and A.guide) then A.StopLead(true) else A.Lead() end
+end
+O.commands.track = O.commands.lead
+
 -- ---- telling you ----
 function A.Clean(text)
   text = tostring(text or ""):gsub("\r", ""):gsub("|", "||")
@@ -23375,11 +23488,17 @@ function A.Deliver(p, r)
   end
   if not bad then
     local okPins, put = pcall(A.Pins, r.pins)
+    if okPins and put.place then
+      A.place = put.place
+      OwlHUDDB.aiPlace = put.place
+    end
     if okPins and #put > 0 then
       local line = "|cff63e3cfPinned on your world map:|r " .. table.concat(put, "; ") .. "."
+      if not p.lead then line = line .. "  Say |cffffd870/owl lead|r (or ask \"lead me there\") and I will point the way." end
       print("   " .. line)
       A.Show(A.last .. "\n\n" .. line)
     end
+    if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
     OwlHUDDB.aiLog = type(OwlHUDDB.aiLog) == "table" and OwlHUDDB.aiLog or {}
     table.insert(OwlHUDDB.aiLog, { q = p.text, a = text, t = Clock() })
     while #OwlHUDDB.aiLog > 20 do table.remove(OwlHUDDB.aiLog, 1) end
@@ -23431,6 +23550,16 @@ function A.Ask(text)
   text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("[%c]", " ")
   if text == "" then O.commands.ai("") return end
   if #text > 300 then text = text:sub(1, 300) end
+  local said = (" " .. text:lower():gsub("[%p]", ""):gsub("%s+", " ") .. " ")
+  -- "lead me there", "track it": no AI needed, the arrow starts for the last place he named
+  for _, words in ipairs({ " lead me there ", " lead me ", " track it ", " track that ", " take me there ", " guide me there ", " guide me ", " show me the way ", " lead the way ", " point the way ", " start the arrow ", " arrow " }) do
+    if said == words then A.Lead() return end
+  end
+  if A.guide then
+    for _, words in ipairs({ " stop ", " stop tracking ", " stop leading ", " stop the arrow ", " untrack ", " arrow off ", " im here ", " i am here ", " thanks im here ", " found it " }) do
+      if said == words then A.StopLead(true) return end
+    end
+  end
   if A.pending then
     A.Tell("One at a time: I am still thinking about \"" .. A.Clean(A.pending.text) .. "\".  /owl ai cancel drops it.")
     return
@@ -23441,6 +23570,8 @@ function A.Ask(text)
   end
   local id, hears = A.NextId()
   local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1 }
+  -- "lead me to Hogger", "track the mining trainer": the arrow starts as soon as he knows where
+  p.lead = (said:find(" lead me ") or said:find(" take me ") or said:find(" guide me ") or said:find(" track ") or said:find(" show me the way ")) and true or nil
   p.plan = hears and NET or BLIND
   p.due = p.plan[1]
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
@@ -23529,6 +23660,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He can lead you: after he names a place, say \"lead me there\" or \"track it\" (or /owl lead) for an arrow and the distance. \"Stop\", a right-click, or arriving ends it.",
   "When you ask him where something is, he now knows where you stand, looks the spot up, and pins it on your world map.",
   "Ask him anything: /owl ai where do I train mining? A real AI answers, through the Owl Bridge on your PC (see the Bridge folder). /owl ai status.",
   "Plans: a new page in the Roost for to-dos, reminders when you reach a place, goals and map pins. /owl plans.",
