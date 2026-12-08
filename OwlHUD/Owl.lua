@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 123, 117
+local BUILD, MEDIA_BUILD = 124, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23461,9 +23461,19 @@ do
     local held, all = {}, true
     for _, name in ipairs(names) do
       local on = false
-      if type(st.buttons) == "table" and type(gp.ButtonBindingToIndex) == "function" then
-        local okI, index = pcall(gp.ButtonBindingToIndex, name)
-        index = okI and Num(Plain(index)) or nil
+      if type(st.buttons) == "table" then
+        local index
+        if type(gp.ButtonBindingToIndex) == "function" then
+          local okI, got = pcall(gp.ButtonBindingToIndex, name)
+          index = okI and Num(Plain(got)) or nil
+        end
+        if not index and type(gp.ButtonIndexToBinding) == "function" then        -- the other way round, where that is all the game offers
+          A.padIndex = A.padIndex or {}
+          if not next(A.padIndex) then
+            for i = 1, #st.buttons do local okB, bind = pcall(gp.ButtonIndexToBinding, i) if okB and type(bind) == "string" then A.padIndex[bind] = i end end
+          end
+          index = A.padIndex[name]
+        end
         if index and Plain(st.buttons[index]) then on = true end
       end
       -- the triggers are also axes: more than half pulled counts
@@ -23478,8 +23488,39 @@ do
     end
     return held, all
   end
+  -- if the held buttons of the combo are your controller's Shift, Ctrl or Alt buttons, the combo is also an ordinary
+  -- key binding (say CTRL-SHIFT-PADDDOWN), and that is the surest way to catch it
+  function A.ComboKey(names)
+    local mods, rest = {}, {}
+    for _, name in ipairs(names) do
+      local mod
+      for cvar, word in pairs({ GamePadEmulateShift = "SHIFT", GamePadEmulateCtrl = "CTRL", GamePadEmulateAlt = "ALT" }) do
+        if tostring(Plain(Q("GetCVar", cvar)) or ""):upper() == name then mod = word end
+      end
+      if mod then mods[mod] = true else rest[#rest + 1] = name end
+    end
+    if #rest ~= 1 or not next(mods) then return nil end
+    return (mods.ALT and "ALT-" or "") .. (mods.CTRL and "CTRL-" or "") .. (mods.SHIFT and "SHIFT-" or "") .. rest[1]
+  end
+  function A.ComboBind()
+    if not A.comboOwner then A.comboOwner = CreateFrame("Frame") end
+    if not A.talkButton then
+      A.talkButton = CreateFrame("Button", "OwlHUDTalkButton", UIParent)
+      A.talkButton:SetScript("OnClick", function() O.Try("talk", A.Listen) end)
+    end
+    if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then A.comboLater = true return nil end
+    A.comboLater = nil
+    if type(ClearOverrideBindings) == "function" then pcall(ClearOverrideBindings, A.comboOwner) end
+    local names = type(OwlHUDDB.aiTalkCombo) == "table" and OwlHUDDB.aiTalkCombo or nil
+    local key = names and A.ComboKey(names) or nil
+    A.comboKey = nil
+    if key and type(SetOverrideBindingClick) == "function" and pcall(SetOverrideBindingClick, A.comboOwner, true, key, "OwlHUDTalkButton") then A.comboKey = key end
+    return A.comboKey
+  end
+  O.On("PLAYER_REGEN_ENABLED", function() if A.comboLater then O.Try("talk combo", A.ComboBind) end end)
   local watch
   function A.Combo()
+    O.Try("talk combo key", A.ComboBind)
     local names = type(OwlHUDDB.aiTalkCombo) == "table" and OwlHUDDB.aiTalkCombo or nil
     if not names or #names == 0 then if watch then watch:Hide() end return end
     if not watch then
@@ -23518,11 +23559,18 @@ O.commands.talk = function(arg, raw)
     elseif combo:match("^%s*test%s*$") then
       local all = {}
       for _, name in pairs(A.PAD) do all[#all + 1] = name end
-      local held = A.PadHeld(all)
-      if not held then O.Print("this game will not tell me what is held on the controller, so a combo cannot work here. Use /owl talk key instead.") return end
-      local on = {}
-      for name, down in pairs(held) do if down and not on[name] then on[name] = true on[#on + 1] = name end end
-      O.Print("held right now: " .. (#on > 0 and table.concat(on, ", ") or "nothing that I can see") .. ".  (Hold the buttons, then run this from a macro or the chat box.)")
+      if not A.PadHeld(all) then O.Print("this game will not tell me what is held on the controller. /owl talk key is the other way.") return end
+      O.Print("watching the controller for 10 seconds. Hold your combo now...")
+      local seen, t, f = {}, 0, CreateFrame("Frame")
+      f:SetScript("OnUpdate", function(self, e)
+        t = t + (e or 0)
+        local held = A.PadHeld(all)
+        for name, down in pairs(held or {}) do if down and not seen[name] then seen[name] = true seen[#seen + 1] = name end end
+        if t >= 10 then
+          self:SetScript("OnUpdate", nil)
+          O.Print("in those 10 seconds I saw: " .. (#seen > 0 and table.concat(seen, ", ") or "|cffff8040nothing|r") .. ".  Modifier buttons: Shift=" .. tostring(Plain(Q("GetCVar", "GamePadEmulateShift"))) .. " Ctrl=" .. tostring(Plain(Q("GetCVar", "GamePadEmulateCtrl"))) .. " Alt=" .. tostring(Plain(Q("GetCVar", "GamePadEmulateAlt"))) .. ".  Combo key: " .. tostring(A.comboKey) .. ".")
+        end
+      end)
     else
       local names, bad = {}, nil
       for word in combo:gmatch("%S+") do
@@ -23533,7 +23581,10 @@ O.commands.talk = function(arg, raw)
       OwlHUDDB.aiTalkCombo = names
       A.Combo()
       local can = A.PadHeld(names) ~= nil
-      O.Print("hold |cffffd870" .. table.concat(names, " + ") .. "|r together, wait for the beep, and speak." .. (can and "  Those buttons still do their usual jobs as well." or "  |cffff8040But this game is not telling me what is held on the controller, so it may not work. /owl talk key is the other way.|r"))
+      O.Print("hold |cffffd870" .. table.concat(names, " + ") .. "|r together, wait for the beep, and speak."
+        .. (A.comboKey and ("  Those are your modifier buttons, so I have bound it as " .. A.comboKey .. " (it takes that slot over from your bars while it is set).")
+          or (can and "  Those buttons still do their usual jobs as well." or "  |cffff8040But this game is not telling me what is held on the controller, so it may not work. /owl talk key is the other way.|r"))
+        .. "  If nothing happens: /owl talk combo test")
     end
     return
   end
@@ -23708,6 +23759,7 @@ function A.Ask(text)
 end
 -- he listens instead: the bridge records the microphone, turns it into words, and answers those
 function A.Listen()
+  if A.pending and A.pending.listen and Now() - A.pending.at < 3 then return end       -- the same press, seen twice
   A.Send("", "", true)
 end
 function A.Send(text, said, listen)
