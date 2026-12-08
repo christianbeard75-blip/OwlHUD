@@ -14194,7 +14194,7 @@ local function BuildSettings(page)
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
-    { "Asking the AI", { "aistatus", "aicontext", "aivoice", "personanext" } },
+    { "Asking the AI", { "aistatus", "aicontext", "aivoice", "personanext", "chipin" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 127, 117
+local BUILD, MEDIA_BUILD = 128, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23228,7 +23228,7 @@ function A.Paint(bytes)
 end
 
 -- ---- what he tells the AI about you, so the answer fits. /owl aicontext switches it off. ----
-function A.Context()
+function A.Context(brief)
   if OwlHUDDB.aiContext == false then return "" end
   local out = {}
   local function add(k, v) if v ~= nil and v ~= "" then out[#out + 1] = k .. ": " .. tostring(v) end end
@@ -23260,7 +23260,7 @@ function A.Context()
   end)
   pcall(function() if type(date) == "function" then add("my clock", date("%A %H:%M")) end end)
   -- the quest log, with how far along each one is. Last, so that a very full log is what gets cut short.
-  pcall(function()
+  if not brief then pcall(function()
     local lines = {}
     local function line(title, level, done, objs)
       if type(title) ~= "string" or title == "" then return end
@@ -23304,7 +23304,7 @@ function A.Context()
     end
     while #lines > 25 do table.remove(lines) end
     if #lines > 0 then out[#out + 1] = "quests in my log, with progress (" .. #lines .. "):\n" .. table.concat(lines, "\n") end
-  end)
+  end) end
   return table.concat(out, "\n")
 end
 
@@ -23752,6 +23752,15 @@ function A.Listening(p)
 end
 function A.Deliver(p, r)
   A.Done(p)
+  if p.chip then
+    if r.status ~= "done" then A.chipQuiet = Now() + 600 return end
+    local line = A.Clean(r.text):gsub("\n", " ")
+    if line == "" then return end
+    A.stats.chips = (A.stats.chips or 0) + 1
+    O.Print("|cffffd870" .. Name() .. ":|r " .. line)
+    if type(Say) == "function" then pcall(Say, "aichip" .. p.token, { line }, 0) end
+    return
+  end
   if p.listen then
     local heard = type(r.heard) == "string" and r.heard or nil
     if heard then
@@ -23794,7 +23803,7 @@ function A.Deliver(p, r)
     if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
     -- things he was asked to do: only from this short list, whatever the answer says
     if type(r.cmds) == "table" then
-      local MAY = { persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
+      local MAY = { chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
       for i = 1, math.min(#r.cmds, 3) do
         local cmd = type(r.cmds[i]) == "string" and r.cmds[i]:gsub("[|%c]", " ") or ""
         local word, rest = cmd:match("^(%S+)%s*(.-)%s*$")
@@ -23826,6 +23835,10 @@ function A.Tick()
       p.strip = "timed"
       A.strip:Hide()
       if p.listen then A.Listening(p) end
+    elseif t > 14 and p.chip then
+      A.Done(p)
+      A.chipQuiet = Now() + 600              -- the bridge is not there: no remarks for ten minutes
+      return
     elseif t > 14 then
       p.strip = "unread"
       A.strip:Hide()
@@ -23841,6 +23854,7 @@ function A.Tick()
     local mail, why = A.LoadSlot()
     local r = type(mail) == "table" and type(mail.replies) == "table" and mail.replies[p.token] or nil
     if type(r) == "table" and (r.status == "done" or r.status == "error") then A.Deliver(p, r) return end
+    if why == "EMPTY" and p.chip then A.Done(p) return end
     if why == "EMPTY" then A.Fail(p, "My mailboxes are used up for now. Type /reload to refill them, then ask me again.") return end
     if p.rung then
       p.tries = (p.tries or 0) + 1
@@ -23850,6 +23864,7 @@ function A.Tick()
       p.due = p.plan[p.step]
     end
   end
+  if p.chip and t > 45 then A.Done(p) return end
   if t > (p.strip == "unread" and 85 or 150) then
     A.Fail(p, p.heard and "The bridge heard you, but no answer came back. Look at the Owl Bridge window on the PC to see why."
       or "No answer came. Is Owl Bridge running on your PC? (Start Owl Bridge.bat, in the OwlHUD\\Bridge folder.)")
@@ -23876,32 +23891,36 @@ function A.Listen()
   if A.pending and A.pending.listen and Now() - A.pending.at < 3 then return end       -- the same press, seen twice
   A.Send("", "", true)
 end
-function A.Send(text, said, listen)
+function A.Send(text, said, listen, chip)
+  if A.pending and A.pending.chip and not chip then A.Done(A.pending) end        -- a remark of his own gives way to you
   if A.pending then
+    if chip then return end
     A.Tell("One at a time: I am still " .. (A.pending.listen and "listening" or ("thinking about \"" .. A.Clean(A.pending.text) .. "\"")) .. ".  /owl ai cancel drops it.")
     return
   end
+  if chip and (not A.Installed() or (SLOTS - A.slot) < 15) then return end
   if not A.Installed() then
     A.Tell("|cffff8040I cannot think that far yet.|r  On the PC, start Owl Bridge once (Start Owl Bridge.bat, in the OwlHUD\\Bridge folder), then exit the game fully and start it again. After that, ask me anything.")
     return
   end
   local id, hears = A.NextId()
-  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1, listen = listen }
+  if chip and not hears then return end                       -- remarks only when the ring works: a timer would waste mailboxes
+  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1, listen = listen, chip = chip }
   -- "lead me to Hogger", "track the mining trainer": the arrow starts as soon as he knows where
   p.lead = (said:find(" lead me ") or said:find(" take me ") or said:find(" guide me ") or said:find(" track ") or said:find(" show me the way ")) and true or nil
   p.plan = hears and NET or BLIND
   p.due = p.plan[1]
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
-  local context = A.Context()
-  local flags = (OwlHUDDB.aiVoice ~= false and "v" or "") .. (listen and "l" or "")          -- v: read the answer out loud on the PC. l: listen to the microphone for the question
+  local context = A.Context(chip and not chip.full)
+  local flags = (OwlHUDDB.aiVoice ~= false and "v" or "") .. (listen and "l" or "") .. (chip and "c" or "")
   local persona = A.Persona()
   if persona == "herself" then persona = "" end
   local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 3 - #flags - #persona
   if #context > room then context = context:sub(1, math.max(0, room)) end
   A.pending = p
-  A.stats.asked = A.stats.asked + 1
+  if not chip then A.stats.asked = A.stats.asked + 1 end
   A.Paint(A.Frame(id, head .. "\031" .. context .. "\031" .. flags .. "\031" .. persona))
-  A.Show(listen and ("|cff909090" .. Name() .. " is turning to listen...|r") or ("|cff8cccffYou:|r " .. A.Clean(text) .. "\n\n|cff909090" .. Name() .. " is thinking...|r"))
+  if not chip then A.Show(listen and ("|cff909090" .. Name() .. " is turning to listen...|r") or ("|cff8cccffYou:|r " .. A.Clean(text) .. "\n\n|cff909090" .. Name() .. " is thinking...|r")) end
   if not A.ticker then
     A.ticker = CreateFrame("Frame")
     A.ticker.wait = 0
@@ -23926,12 +23945,102 @@ function A.Status()
     or "|cffffd870he cannot hear it (is the game's sound off?), so he checks on a timer instead (a little slower)|r"))
   lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "level, class, where you are, gold, target, and your quests with their progress") .. "  (/owl aicontext)"
   lines[#lines + 1] = "  Talking to him: /owl talk" .. (Str(OwlHUDDB.aiTalkKey) and (", or press " .. OwlHUDDB.aiTalkKey) or "  (/owl talk key F8 puts it on a key)") .. ". Needs an ElevenLabs key on the PC."
+  lines[#lines + 1] = "  Speaking up on his own: " .. A.ChipMode() .. ", " .. (A.stats.chips or 0) .. " so far  (/owl chipin off, rare, some, often)"
   lines[#lines + 1] = "  Personality: " .. select(2, A.Persona()) .. "  (/owl persona)"
   lines[#lines + 1] = "  Reading answers out loud: " .. (OwlHUDDB.aiVoice ~= false and "on" or "off") .. "  (/owl ai voice)"
   lines[#lines + 1] = "  This session: " .. A.stats.asked .. " asked, " .. A.stats.answered .. " answered, " .. A.stats.lost .. " lost." .. (A.pending and "  Thinking about one now." or "")
   lines[#lines + 1] = "  The game must be windowed or borderless for the bridge to read the question off the screen."
   for _, line in ipairs(lines) do print(line) end
   A.Show(table.concat(lines, "\n"))
+end
+-- ---- chipping in: now and then he says something of his own about what just happened ----
+do
+  local GAP = { rare = 600, some = 240, often = 90 }
+  local IDLE = { some = 1200, often = 480 }
+  local seenZone = {}
+  function A.ChipMode()
+    local m = Str(OwlHUDDB.aiChip) or "some"
+    return (m == "off" or GAP[m]) and m or "some"
+  end
+  -- what = what happened, in the player's words. weight: big moments may come a little sooner than the gap
+  function A.Chip(what, big, full)
+    local mode = A.ChipMode()
+    if mode == "off" or A.pending then return false end
+    local now = Now()
+    if now < (A.chipQuiet or 0) then return false end
+    if now - (A.chipAt or -9999) < GAP[mode] * (big and 0.35 or 1) then return false end
+    if (A.stats.chips or 0) >= 70 then return false end           -- enough for one sitting
+    A.chipAt = now
+    A.Send(what, "", nil, { full = full })
+    return A.pending ~= nil and A.pending.chip ~= nil
+  end
+  O.On("PLAYER_LEVEL_UP", function(level)
+    local n = Num(Plain(level)) or (Level() + 1)
+    if C_Timer and C_Timer.After then C_Timer.After(4, function() O.Try("chip", A.Chip, "I just reached level " .. n .. "!", true) end) end
+  end)
+  O.On("PLAYER_DEAD", function()
+    A.deaths = (A.deaths or 0) + 1
+    if C_Timer and C_Timer.After then C_Timer.After(3, function()
+      O.Try("chip", A.Chip, "I just died in " .. Zone() .. "." .. (A.deaths > 1 and (" That is death number " .. A.deaths .. " this session.") or ""), A.deaths <= 3)
+    end) end
+  end)
+  O.On("ZONE_CHANGED_NEW_AREA", function()
+    if C_Timer and C_Timer.After then C_Timer.After(6, function()
+      local z = Zone()
+      if z == "parts unknown" or seenZone[z] then return end
+      local first = next(seenZone) == nil
+      seenZone[z] = true
+      if not first then O.Try("chip", A.Chip, "I just walked into " .. z .. ".") end       -- not the zone you logged in to
+    end) end
+  end)
+  O.On("QUEST_TURNED_IN", function(questID)
+    local title
+    pcall(function() if C_QuestLog and C_QuestLog.GetTitleForQuestID then title = Plain(C_QuestLog.GetTitleForQuestID(questID)) end end)
+    A.handed = (A.handed or 0) + 1
+    if C_Timer and C_Timer.After then C_Timer.After(2, function()
+      O.Try("chip", A.Chip, "I just handed in a quest" .. (type(title) == "string" and (": " .. title) or "") .. ". That is " .. A.handed .. " handed in this session.")
+    end) end
+  end)
+  O.On("CHAT_MSG_LOOT", function(msg)
+    msg = Plain(msg)
+    if type(msg) ~= "string" then return end
+    local colour, item = msg:match("|c(%x%x%x%x%x%x%x%x)|Hitem:.-|h%[(.-)%]|h")
+    if not item then return end
+    local you = type(LOOT_ITEM_SELF) == "string" and msg:find(LOOT_ITEM_SELF:gsub("%%s.*", ""), 1, true) or msg:find("^You receive")
+    colour = colour:lower()
+    local kind = (colour == "ff0070dd" and "rare (blue)") or (colour == "ffa335ee" and "epic (purple)") or (colour == "ffff8000" and "legendary") or nil
+    if you and kind then O.Try("chip", A.Chip, "I just looted " .. item .. ", a " .. kind .. " item!", true) end
+  end)
+  -- nothing has happened for a long while: a passing thought, never in a fight
+  local idle = CreateFrame("Frame")
+  idle.wait = 0
+  idle:SetScript("OnUpdate", function(self, e)
+    self.wait = self.wait + (e or 0)
+    if self.wait < 20 then return end
+    self.wait = 0
+    local every = IDLE[A.ChipMode()]
+    if not every then return end
+    local now = Now()
+    A.idleFrom = A.idleFrom or now
+    if now - math.max(A.chipAt or 0, A.idleFrom) < every then return end
+    if Plain(UnitAffectingCombat("player")) or Plain(Q("UnitIsDeadOrGhost", "player")) then return end
+    A.idleFrom = now
+    O.Try("chip", A.Chip, "Nothing in particular. We have been in " .. Zone() .. " a while. Say a passing thought: about this place, one of my quests, or yourself.", false, true)
+  end)
+  O.commands.chipin = function(arg)
+    local w = tostring(arg or ""):lower():gsub("%s+", "")
+    if w == "" then
+      local order = { "off", "rare", "some", "often" }
+      local at = 1
+      for i, m in ipairs(order) do if m == A.ChipMode() then at = i end end
+      w = order[at % #order + 1]
+    end
+    if w == "on" then w = "some" elseif w == "never" or w == "quiet" or w == "stop" then w = "off" elseif w == "sometimes" then w = "some" elseif w == "rarely" then w = "rare" elseif w == "lots" or w == "more" then w = "often" end
+    if w ~= "off" and not GAP[w] then O.Print("chipping in can be: off, rare, some, often.  It is " .. A.ChipMode() .. ".") return end
+    OwlHUDDB.aiChip = w
+    A.chipQuiet = nil
+    O.Print("speaking up on my own: |cffffd870" .. w .. "|r" .. (w == "off" and "." or (".  When you level, die, hand in a quest, find something rare or reach a new place" .. (IDLE[w] and ", and now and then for no reason at all." or "."))))
+  end
 end
 O.commands.ai = function(arg, raw)
   local text = tostring(raw or arg or "")
@@ -23970,6 +24079,7 @@ if Owl.moreSets then
     { "Tell the AI about my character", "aicontext", function() return OwlHUDDB.aiContext ~= false end },
     { "Read his answers out loud", "aivoice", function() return OwlHUDDB.aiVoice ~= false end },
     { "His personality", "personanext", function() local _, name = A.Persona() return name end },
+    { "He speaks up on his own", "chipin", function() return A.ChipMode() end },
   } }
 end
 Owl.probe = Owl.probe or {}
@@ -23994,6 +24104,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He chips in: a line of his own when you level, die, hand in a quest, find something rare or reach a new place. /owl chipin off, rare, some or often.",
   "Personalities: /owl persona lists twenty-five (sassy, pirate, coward, villain, doom prophet...) and /owl persona custom makes your own. Or just tell him to be sassier.",
   "He can see your quest log: which quests are done and ready to hand in, and how far along the rest are. Ask him what to do next.",
   "He can do a few things when you ask: set his talk button, add a to-do, a reminder or a goal, pin where you stand, start the arrow, switch the bars.",

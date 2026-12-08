@@ -47,6 +47,7 @@ const DEFAULTS = {
   elevenVoice: '',        // with an ElevenLabs key (elevenlabs-key.txt): the name of the ElevenLabs voice he speaks in. Empty: the first in your list. "node owl-bridge.js voices" lists them.
   elevenModel: 'eleven_v4',   // the ElevenLabs speech model. eleven_v4 is the most expressive and acts out [tags]; eleven_flash_v2_5 is quicker and cheaper
   sttModel: 'scribe_v2',  // the ElevenLabs model that turns your speech into words
+  chipModel: 'sonnet',    // the model for the short remarks he makes on his own: a lighter one, since there are many of them
 };
 
 function log(...parts) {
@@ -384,6 +385,7 @@ function systemPrompt(owl, cfg, acted, persona) {
     '  ai voice off               stop reading answers aloud ("ai voice on" starts again).',
     '  barstyle                   switch the health bars between curved and straight.',
     '  name Hoot                  change your own name to the one they give.',
+    '  chipin off                 how often you speak up on your own: off, rare, some or often.',
     '  persona sassy              change your personality when they ask you to be different. One of: herself, sassy, sage, bloodthirsty, coward, pirate, veteran, snob, sergeant, tinfoil, bard, goblin, doom, hype, diva, noir, mother, villain, sleepy, scholar, charmer, gremlin, deadpan, cowboy, knight. Answer this one in the NEW personality.',
     '  plans                      open the Plans page.     book some word   open the encyclopedia at a word.     mounts   open the rare mount guide.',
     'If they ask for something not on that list, say plainly that you cannot do that one yet.',
@@ -393,6 +395,18 @@ function systemPrompt(owl, cfg, acted, persona) {
     'Your answer is also spoken aloud by a voice actor model, so write it to be performed: natural spoken rhythm, contractions, a little personality.',
     'You may direct the performance with audio tags in square brackets, lowercase, placed just before the words they colour, for example [warmly], [excited], [chuckles], [thoughtful], [whispers], [sighs], [amused], [reassuring]. Use two to four in an answer, where they fit the meaning; never for every sentence. The tags are stripped from the written answer and do not count toward the word limit.',
     'Write numbers so they read well aloud, and keep coordinates as plain digits such as 26, 92.',
+  ] : []).join('\n');
+}
+// a remark of his own: something happened in the game and he reacts, unasked
+function chipPrompt(owl, cfg, acted, persona) {
+  return [
+    'You are ' + owl + ', a small talking owl who is the player\'s companion inside OwlHUD, an addon for World of Warcraft. The game is "World of Warcraft: Forever", which plays like classic-era World of Warcraft.',
+    'Something just happened to the player, or nothing has for a while, and you speak up on your own. Nobody asked you anything.',
+    'Say ONE short remark as ' + owl + ': one or two sentences, 28 words at most. A reaction, a quip, a bit of colour. Not advice unless it is funny or truly needed, and never a question that needs an answer.',
+    'Plain text only: no markdown, no emoji, no lists, no PIN or DO lines.',
+    'You are given a few facts about the character. Use one if it makes the remark land; never recite them. Do not repeat a remark you made earlier in this chat.',
+  ].concat(personaLines(persona, acted)).concat(acted ? [
+    'It is spoken aloud by a voice actor model. You may put one or two audio tags in square brackets, lowercase, just before the words they colour, such as [amused], [gasps], [proud], [dry], [whispers]. They are stripped from the written line.',
   ] : []).join('\n');
 }
 function userPrompt(q, history) {
@@ -417,9 +431,10 @@ function askClaude(q, history, cfg) {
     if (!exe) return resolve({ ok: false, text: 'I cannot find Claude Code on this PC. Install it from claude.com/claude-code, sign in, then ask me again.' });
     const work = path.join(os.tmpdir(), 'owl-bridge-work');
     try { fs.mkdirSync(work, { recursive: true }); } catch (e) { /* it will say */ }
-    const args = ['-p', '--strict-mcp-config', '--safe-mode', '--no-session-persistence', '--model', cfg.model,
-      '--output-format', 'json', '--system-prompt', systemPrompt(q.owl, cfg, acts(q, cfg), q.persona)];
-    if (cfg.webSearch) args.push('--tools', 'WebSearch', '--allowedTools', 'WebSearch');
+    const chip = !!(q.flags && q.flags.includes('c'));
+    const args = ['-p', '--strict-mcp-config', '--safe-mode', '--no-session-persistence', '--model', chip ? (cfg.chipModel || cfg.model) : cfg.model,
+      '--output-format', 'json', '--system-prompt', chip ? chipPrompt(q.owl, cfg, acts(q, cfg), q.persona) : systemPrompt(q.owl, cfg, acts(q, cfg), q.persona)];
+    if (cfg.webSearch && !chip) args.push('--tools', 'WebSearch', '--allowedTools', 'WebSearch');
     else args.push('--tools', '');
     let out = '', err = '', done = false;
     const finish = (r) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
@@ -450,7 +465,10 @@ function askClaude(q, history, cfg) {
       }
       finish({ ok: true, text });
     });
-    try { child.stdin.write(userPrompt(q, history)); child.stdin.end(); } catch (e) { /* close will report */ }
+    const said = chip
+      ? (q.context ? 'Facts about my character right now:\n' + q.context + '\n\n' : '') + (history && history.length ? 'Remarks you made earlier (do not repeat them):\n' + history.map((h) => '- ' + h.a).join('\n') + '\n\n' : '') + 'What just happened: ' + q.question
+      : userPrompt(q, history);
+    try { child.stdin.write(said); child.stdin.end(); } catch (e) { /* close will report */ }
   });
 }
 // is this answer going to be performed by a model that acts out [tags]?
@@ -605,7 +623,7 @@ function takePins(text) {
   return { text: kept.join('\n'), pins };
 }
 // "DO: talk combo lt rt down" lines become OwlHUD commands the addon runs. Only these, and the addon checks again.
-const DO_WORDS = ['persona', 'name', 'talk', 'lead', 'pin', 'todo', 'remind', 'when', 'aim', 'ai', 'barstyle', 'plans', 'book', 'mounts'];
+const DO_WORDS = ['chipin', 'persona', 'name', 'talk', 'lead', 'pin', 'todo', 'remind', 'when', 'aim', 'ai', 'barstyle', 'plans', 'book', 'mounts'];
 function takeDo(text) {
   const cmds = [];
   const kept = [];
@@ -642,6 +660,7 @@ function createBridge(cfg, opts) {
   const seen = new Map();          // token -> reply
   const replies = [];              // newest last, at most 12 go out
   const history = [];              // the last few questions and answers, so a follow-up makes sense
+  const remarks = [];              // his own recent remarks, so he does not say the same thing twice
   let chain = Promise.resolve();
   const B = { seen, replies };
   B.onGame = (pid, started) => {
@@ -665,7 +684,8 @@ function createBridge(cfg, opts) {
     replies.push(reply);
     while (replies.length > 12) seen.delete(replies.shift().token);
     const listen = q.flags.includes('l');
-    log(listen ? 'listening for ' + q.owl + ' (' + pad3(frame.id) + ')...' : 'question ' + pad3(frame.id) + ' from ' + q.owl + ': ' + q.question);
+    const chip = q.flags.includes('c');
+    log(listen ? 'listening for ' + q.owl + ' (' + pad3(frame.id) + ')...' : (chip ? 'a moment ' : 'question ') + pad3(frame.id) + ' from ' + q.owl + ': ' + q.question);
     chain = chain.then(async () => {
       const began = Date.now();
       let r;
@@ -676,20 +696,22 @@ function createBridge(cfg, opts) {
           else r = { ok: false, text: h.text };
           if (h.ok && isLocal(h.text)) { reply.local = true; r = { ok: true, text: '' }; }
         }
-        if (!r) r = ask ? await ask(q, history.slice(-3), cfg) : { ok: false, text: 'The bridge is set to an AI it does not know ("' + cfg.agent + '"). Set "agent" to "claude" in config.json.' };
+        if (!r) r = ask ? await ask(q, chip ? remarks.slice(-6) : history.slice(-3), cfg) : { ok: false, text: 'The bridge is set to an AI it does not know ("' + cfg.agent + '"). Set "agent" to "claude" in config.json.' };
       } catch (e) { r = { ok: false, text: 'Something broke in the bridge: ' + e.message }; }
       const did = takeDo(r.text);
       const taken = takePins(did.text);
+      if (chip) { did.cmds = []; taken.pins = []; taken.text = taken.text.replace(/\s*\n+\s*/g, ' '); }
       reply.cmds = r.ok ? did.cmds : [];
       if (reply.cmds.length) log('she does: ' + reply.cmds.join(' ; '));
       reply.status = r.ok ? 'done' : 'error';
       reply.text = tidy(stripTags(taken.text), cfg);
       reply.pins = r.ok ? taken.pins : [];
       const aloud = tidy(taken.text, cfg);
-      if (r.ok && !reply.local) { history.push({ q: q.question, a: reply.text }); while (history.length > 6) history.shift(); }
+      if (r.ok && chip) { remarks.push({ q: q.question, a: reply.text }); while (remarks.length > 8) remarks.shift(); }
+      else if (r.ok && !reply.local) { history.push({ q: q.question, a: reply.text }); while (history.length > 6) history.shift(); }
       publish(replies);
       raise('sig', frame.id);
-      if (q.flags.includes('v') && reply.text) (opts.speak || speak)(aloud, cfg);
+      if (q.flags.includes('v') && reply.text && (r.ok || !chip)) (opts.speak || speak)(aloud, cfg);
       log((r.ok ? 'answered ' : 'could not answer ') + pad3(frame.id) + ' in ' + ((Date.now() - began) / 1000).toFixed(1) + 's: ' + reply.text.slice(0, 120).replace(/\s+/g, ' '));
     });
     return reply;
@@ -759,7 +781,7 @@ async function main() {
   if (cmd === 'test') {
     const question = process.argv.slice(3).join(' ') || 'Where is Hogger?';
     const began = Date.now();
-    const r = await AGENTS[cfg.agent]({ owl: 'Banjo', question, flags: 'v', persona: process.env.OWL_PERSONA || '', context: 'character: Tester, level 10 Human Paladin\nwhere: Elwynn Forest, Goldshire' }, [], cfg);
+    const r = await AGENTS[cfg.agent]({ owl: 'Banjo', question, flags: 'v' + (process.env.OWL_CHIP ? 'c' : ''), persona: process.env.OWL_PERSONA || '', context: 'character: Tester, level 10 Human Paladin\nwhere: Elwynn Forest, Goldshire' }, [], cfg);
     const did = takeDo(r.text);
     for (const c of did.cmds) console.log('DO ' + c);
     const taken = takePins(did.text);
