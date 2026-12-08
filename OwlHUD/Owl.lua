@@ -13646,13 +13646,13 @@ local friends = cos.friends
 local W, H = 760, 450
 local BLUE = { 0.96, 0.80, 0.44 }
 local roost, pages, tabs, current, flipT, flipDir = nil, {}, {}, 1, nil, 1
-local PAGE_NAMES = { "Owls", "Flock", "Post", "Trophies", "Crafts", "Ask", "Settings", "Market", "Book" }
-local TAB_W, TAB_STEP = 76, 79
+local PAGE_NAMES = { "Owls", "Flock", "Post", "Trophies", "Crafts", "Ask", "Settings", "Market", "Book", "Plans" }
+local TAB_W, TAB_STEP = 68, 71
 -- The new look (the default): a thorned gold frame, the week as a clock, a picture for every page down the side.
 -- The pages themselves sit where PAGE_X, PAGE_Y put them. /owl roostlook goes back to the plain window.
 local PAGE_X, PAGE_Y = 0, -80
 local SHELL_W, SHELL_H = 1090, 545
-local PAGE_TITLES = { "The Owls", "The Flock", "Owl Post", "Trophies", "Crafts", "Ask the Owl", "Settings", "The Market", "The Book" }
+local PAGE_TITLES = { "The Owls", "The Flock", "Owl Post", "Trophies", "Crafts", "Ask the Owl", "Settings", "The Market", "The Book", "Your Plans" }
 local QUIPS = {
   { "Every owl that has met yours, and what they are wearing.", "Mine is the handsome one.", "Hoot at one. Go on." },
   { "The whole flock, counted and ranked. No pressure.", "Somebody has to be last. It need not be you.", "The board is wiped clean on Tuesday." },
@@ -13663,6 +13663,7 @@ local QUIPS = {
   { "Every switch I have, sorted so you can find it.", "Change what you like. I will pretend not to mind." },
   { "Prices, as the auction house last told them.", "Buy low. Sell before Paul does." },
   { "Every word they shout in chat, explained.", "The mounts are in the last chapter." },
+  { "Tell me what to remember and I will.", "To-dos, goals, pins. I forget nothing.", "I will speak up the moment you get there." },
 }
 local function WeekLeft()
   local into = (Clock() - 4 * 86400) % 604800
@@ -14168,7 +14169,7 @@ local function BuildSettings(page)
     { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
-    { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version" } },
+    { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
     { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
     { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle", "rt", "whistle" } },
     { "Paladin", { "cues", "ding" }, class = "PALADIN" },
@@ -14977,7 +14978,135 @@ local function BuildBookPage(page)
   page.Fill = function() end
 end
 
-local BUILDERS = { BuildOwls, BuildFlock, BuildPost, BuildTrophies, BuildCrafts, BuildAsk, BuildSettings, BuildMarket, BuildBookPage }
+-- ---------- page 10: plans. To-dos, reminders, goals and pins, each in a list of its own ----------
+-- (kept on the owl's table, not as a local: this file is at Lua's limit of local names)
+Owl.BuildPlans = function(page)
+  local PL = Owl.planner
+  page.box = CreateFrame("EditBox", nil, page)
+  page.box:SetSize(250, 24)
+  page.box:SetPoint("TOPLEFT", page, "TOPLEFT", 30, -8)
+  if page.box.SetFontObject then page.box:SetFontObject("GameFontHighlight") end
+  if page.box.SetAutoFocus then page.box:SetAutoFocus(false) end
+  if page.box.SetMaxLetters then page.box:SetMaxLetters(100) end
+  if page.box.SetTextInsets then page.box:SetTextInsets(6, 6, 0, 0) end
+  page.box.bg = page.box:CreateTexture(nil, "BACKGROUND")
+  page.box.bg:SetAllPoints()
+  page.box.bg:SetColorTexture(0.10, 0.08, 0.16, 0.95)
+  page.box.hint = Text(page.box, "GameFontDisableSmall")
+  page.box.hint:SetPoint("LEFT", page.box, "LEFT", 7, 0)
+  page.box.hint:SetText("type here, then press a button")
+  page.box:SetScript("OnTextChanged", function(self) self.hint:SetText(tostring(self:GetText() or "") == "" and "type here, then press a button" or "") end)
+  page.box:SetScript("OnEscapePressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
+  page.said = Text(page, "GameFontHighlightSmall", 0.39, 0.89, 0.81)
+  page.said:SetPoint("TOPLEFT", page, "TOPLEFT", 30, -38)
+  page.said:SetWidth(W - 60)
+  local function Add(fn)
+    if not PL then return end
+    local text = tostring(page.box:GetText() or "")
+    local ok, msg = fn(text)
+    page.said:SetText(tostring(msg or ""))
+    if ok then page.box:SetText("") end
+    if page.box.ClearFocus then page.box:ClearFocus() end
+    page.Fill()
+  end
+  page.box:SetScript("OnEnterPressed", function() Add(PL.AddTodo) end)
+  local adders = { { "To do", "AddTodo", 80 }, { "When I reach", "AddWhen", 118 }, { "Goal", "AddAim", 70 }, { "Pin here", "AddPin", 90 } }
+  local x = 290
+  for _, a in ipairs(adders) do
+    local b = Button(page, a[1], a[3], function() if PL then Add(PL[a[2]]) end end)
+    b:SetSize(a[3], 24)
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", x, -8)
+    x = x + a[3] + 6
+  end
+  local ROWS = 8
+  local heads = { "To do", "Reminders", "Goals", "Pins" }
+  page.lists = {}
+  for col = 1, 4 do
+    local list = { rows = {} }
+    local cx = 20 + (col - 1) * 182
+    if roost and roost.shellOn then
+      list.card = page:CreateTexture(nil, "BACKGROUND")
+      list.card:SetTexture(MEDIA .. "roost_card_tall.tga")
+      list.card:SetSize(178, 262)
+      list.card:SetPoint("TOPLEFT", page, "TOPLEFT", cx, -58)
+    else
+      list.holder = CreateFrame("Frame", nil, page)
+      list.holder:SetSize(178, 262)
+      list.holder:SetPoint("TOPLEFT", page, "TOPLEFT", cx, -58)
+      stage.Panel(list.holder, "BACKGROUND").Color(0.07, 0.07, 0.10, 0.8)
+    end
+    list.head = Text(page, "GameFontNormal", 1, 0.93, 0.75)
+    list.head:SetPoint("TOPLEFT", page, "TOPLEFT", cx + 14, -66)
+    list.head:SetText(heads[col])
+    list.count = Text(page, "GameFontDisableSmall")
+    list.count:SetPoint("TOPRIGHT", page, "TOPLEFT", cx + 166, -68)
+    for r = 1, ROWS do
+      local row = CreateFrame("Button", nil, page)
+      row:SetSize(140, 24)
+      row:SetPoint("TOPLEFT", page, "TOPLEFT", cx + 10, -94 - (r - 1) * 27)
+      row.label = Text(row, "GameFontHighlightSmall")
+      row.label:SetPoint("LEFT", row, "LEFT", 2, 0)
+      row.label:SetWidth(138)
+      if row.label.SetWordWrap then row.label:SetWordWrap(false) end
+      if row.label.SetJustifyH then row.label:SetJustifyH("LEFT") end
+      row.x = Button(page, "x", 18, function() if row.drop then row.drop() page.Fill() end end)
+      row.x:SetSize(18, 18)
+      row.x:SetPoint("LEFT", row, "RIGHT", 2, 0)
+      row:SetScript("OnClick", function() if row.tick then row.tick() page.Fill() end end)
+      row:SetScript("OnEnter", function(self) if self.full and GameTooltip and GameTooltip.SetOwner then pcall(function() GameTooltip:SetOwner(self, "ANCHOR_RIGHT") GameTooltip:SetText(self.full, 1, 1, 1, 1, true) GameTooltip:Show() end) end end)
+      row:SetScript("OnLeave", function() if GameTooltip and GameTooltip.Hide then pcall(GameTooltip.Hide, GameTooltip) end end)
+      list.rows[r] = row
+    end
+    page.lists[col] = list
+  end
+  page.foot = Text(page, "GameFontDisableSmall")
+  page.foot:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 30, -12)
+  page.foot:SetWidth(W - 60)
+  page.foot:SetText("When I reach:  Ironforge: buy arrows     Goal:  level 40,  gold 500,  20 Runecloth     At a time:  /owl remind 8pm raid")
+  local function Show(col, items)
+    local list = page.lists[col]
+    list.count:SetText(#items > ROWS and ("+" .. (#items - ROWS) .. " more") or "")
+    for r = 1, ROWS do
+      local row, it = list.rows[r], items[r]
+      if it then
+        row.label:SetText(it.text) row.full = it.full or it.text row.tick = it.tick row.drop = it.drop
+        row:Show() row.x:Show()
+      else row.tick, row.drop, row.full = nil, nil, nil row:Hide() row.x:Hide() end
+    end
+    if #items == 0 then list.rows[1].label:SetText("|cff808090nothing yet|r") list.rows[1]:Show() end
+  end
+  page.Fill = function()
+    if not PL then return end
+    local d = PL.Mine()
+    local a = {}
+    for i, e in ipairs(d.todos) do
+      a[#a + 1] = { text = (e.d and "|cff60d060done|r |cff808090" or "") .. tostring(e.t) .. (e.d and "|r" or ""), full = tostring(e.t), tick = function() PL.TickTodo(i) end, drop = function() PL.DropTodo(i) end }
+    end
+    Show(1, a)
+    local b = {}
+    for i, e in ipairs(d.whens) do b[#b + 1] = { text = "|cffffd870" .. tostring(e.place) .. "|r: " .. tostring(e.t), full = "When you reach " .. tostring(e.place) .. ": " .. tostring(e.t), drop = function() PL.DropWhen(i) end } end
+    for i, e in ipairs(PL.Timed()) do
+      local mins = math.max(0, math.floor(((Num(e.at) or 0) - Clock()) / 60))
+      local when = mins >= 60 and (math.floor(mins / 60) .. "h " .. (mins % 60) .. "m") or (mins .. "m")
+      b[#b + 1] = { text = "|cff64e2ce" .. when .. "|r: " .. tostring(e.text), full = "In " .. when .. ": " .. tostring(e.text), drop = function() PL.DropTimed(i) end }
+    end
+    Show(2, b)
+    local c = {}
+    for i, e in ipairs(d.aims) do
+      local now, target, words = PL.Progress(e)
+      local won = now >= target
+      c[#c + 1] = { text = (won and "|cff60d060" or "") .. PL.AimText(e) .. (won and "|r" or "") .. "  |cff808090" .. (e.kind == "word" and (e.d and "done" or "") or (now .. "/" .. target)) .. "|r",
+        full = PL.AimText(e) .. ": " .. words, tick = function() PL.TickAim(i) end, drop = function() PL.DropAim(i) end }
+    end
+    Show(3, c)
+    local e4 = {}
+    for i, p in ipairs(d.pins) do e4[#e4 + 1] = { text = tostring(p.name) .. "  |cff808090" .. tostring(p.zone) .. "|r", full = tostring(p.name) .. ", " .. tostring(p.zone) .. " (" .. math.floor((p.x or 0) * 100) .. ", " .. math.floor((p.y or 0) * 100) .. ")", drop = function() PL.DropPin(i) end } end
+    Show(4, e4)
+  end
+  if PL then PL.onChange = function() if page.IsShown and page:IsShown() then pcall(page.Fill) end end end
+end
+
+local BUILDERS = { BuildOwls, BuildFlock, BuildPost, BuildTrophies, BuildCrafts, BuildAsk, BuildSettings, BuildMarket, BuildBookPage, Owl.BuildPlans }
 
 -- ---------- the window ----------
 local function Build()
@@ -15027,7 +15156,7 @@ local function Build()
     roost.leftSub = Text(roost, "GameFontDisableSmall", 0.66, 0.61, 0.78)
     roost.leftSub:SetPoint("CENTER", roost, "TOPLEFT", 154, -234)
     roost.leftSub:SetText("until the board is wiped clean")
-    roost.cursor:SetSize(78, 78)
+    roost.cursor:SetSize(66, 66)
     roost.cursor.glow = roost.cursor:CreateTexture(nil, "ARTWORK")
     roost.cursor.glow:SetAllPoints()
     roost.cursor.glow:SetTexture(MEDIA .. "roost_oct_on.tga")
@@ -15045,14 +15174,14 @@ local function Build()
   for i, name in ipairs(PAGE_NAMES) do
     local t = CreateFrame("Button", nil, roost)
     if shell then
-      t:SetSize(62, 62)
-      t:SetPoint("CENTER", roost, "TOPLEFT", 74 + ((i - 1) % 3) * 80, -290 - math.floor((i - 1) / 3) * 82)
+      t:SetSize(52, 52)
+      t:SetPoint("CENTER", roost, "TOPLEFT", 74 + ((i - 1) % 3) * 80, -282 - math.floor((i - 1) / 3) * 63)
       if t.SetFrameLevel and roost.cursor.GetFrameLevel then pcall(t.SetFrameLevel, t, (Num(roost.cursor:GetFrameLevel()) or 1) + 2) end
       t.oct = t:CreateTexture(nil, "BACKGROUND")
       t.oct:SetAllPoints()
       t.oct:SetTexture(MEDIA .. "roost_oct.tga")
       t.icon = t:CreateTexture(nil, "ARTWORK")
-      t.icon:SetSize(40, 40)
+      t.icon:SetSize(34, 34)
       t.icon:SetPoint("CENTER", t, "CENTER", 0, 0)
       t.icon:SetTexture(MEDIA .. "roost_icon_" .. i .. ".tga")
       t.label = Text(t, "GameFontHighlightSmall", 1, 1, 1)
@@ -15066,11 +15195,11 @@ local function Build()
     end
     t.label:SetText(name)
     t:SetScript("OnClick", function() roost.Go(i) end)
-    t:SetScript("OnEnter", function(self) self.label:SetTextColor(1, 0.85, 0.4) if self.icon then self.icon:SetSize(46, 46) end end)
+    t:SetScript("OnEnter", function(self) self.label:SetTextColor(1, 0.85, 0.4) if self.icon then self.icon:SetSize(40, 40) end end)
     t:SetScript("OnLeave", function(self)
       local on = (i == current)
       self.label:SetTextColor(on and 1 or 0.64, on and 0.9 or 0.58, on and 0.6 or 0.5)
-      if self.icon then self.icon:SetSize(on and 44 or 40, on and 44 or 40) end
+      if self.icon then self.icon:SetSize(on and 38 or 34, on and 38 or 34) end
     end)
     tabs[i] = t
     local page = CreateFrame("Frame", nil, roost)
@@ -15095,7 +15224,7 @@ local function Build()
     roost.cursorTo = (i - 1) * TAB_STEP
     for k, t in ipairs(tabs) do
       t.label:SetTextColor(k == i and 1 or 0.64, k == i and 0.9 or 0.58, k == i and 0.6 or 0.5)
-      if t.icon then t.icon:SetSize(k == i and 44 or 40, k == i and 44 or 40) end
+      if t.icon then t.icon:SetSize(k == i and 38 or 34, k == i and 38 or 34) end
     end
     if roost.shellOn then
       roost.title:SetText(PAGE_TITLES[i] or PAGE_NAMES[i])
@@ -15176,9 +15305,10 @@ local function Toggle(pageNumber)
   roost.Go(pageNumber or current)
 end
 O.commands.roost = function(arg)
-  local want = ({ owls = 1, flock = 2, board = 2, post = 3, letters = 3, trophies = 4, awards = 4, crafts = 5, ask = 6, settings = 7, options = 7, market = 8, prices = 8, book = 9, encyclopedia = 9 })[arg or ""]
+  local want = ({ owls = 1, flock = 2, board = 2, post = 3, letters = 3, trophies = 4, awards = 4, crafts = 5, ask = 6, settings = 7, options = 7, market = 8, prices = 8, book = 9, encyclopedia = 9, plans = 10, plan = 10 })[arg or ""]
   Toggle(want)
 end
+O.commands.plans = function() Toggle(10) end
 O.commands.roostlook = function()
   OwlHUDDB.roostShell = OwlHUDDB.roostShell == false
   O.Print("the Roost's look: " .. (OwlHUDDB.roostShell and "|cffffd870the new one|r, with the clock and the pictures" or "the plain window, as it was") .. ".  Type /reload for it to change.")
@@ -22467,7 +22597,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 116, 116
+local BUILD, MEDIA_BUILD = 117, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -22563,6 +22693,341 @@ Owl.probe = Owl.probe or {}
 Owl.probe.update = function() return "build=" .. BUILD .. " media=" .. MEDIA_BUILD .. " stale=" .. tostring(U.stale) .. " newer=" .. tostring(type(OwlHUDDB.newer) == "table" and OwlHUDDB.newer.b or nil) end
 end
 
+-- =====================================================================================
+-- Plans: the useful things kept in one place, for each character on its own.
+--   To-dos           /owl todo buy arrows          (/owl todo done 2, /owl todo clear)
+--   When I reach     /owl when Ironforge: buy arrows   (he says it the moment you walk in)
+--   At a time        /owl remind 20 check the auction house, or /owl remind 8pm raid   (the older command, kept)
+--   Goals            /owl aim level 40, /owl aim gold 500, /owl aim 20 Runecloth, /owl aim anything else
+--   Pins             /owl pin the cave with the chest     (shown on the world map; /owl pins lists them)
+-- /owl plans opens the page in the Roost.
+-- =====================================================================================
+do
+local P = { stats = { fired = 0, reached = 0, drawn = 0 } }
+Owl.planner = P
+local function Mine()
+  if type(OwlHUDDB.plans) ~= "table" then OwlHUDDB.plans = {} end
+  local key = Me()
+  if type(OwlHUDDB.plans[key]) ~= "table" then OwlHUDDB.plans[key] = {} end
+  local d = OwlHUDDB.plans[key]
+  for _, k in ipairs({ "todos", "whens", "aims", "pins" }) do if type(d[k]) ~= "table" then d[k] = {} end end
+  return d
+end
+P.Mine = Mine
+local function Notice(title, lines) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, 12) end end
+local function Trim(text, n) text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "") return text:sub(1, n or 80) end
+local function Changed() if P.onChange then pcall(P.onChange) end end
+local FULL = 30
+
+-- ---------- to-dos ----------
+P.AddTodo = function(text)
+  text = Trim(text, 80)
+  local d = Mine()
+  if text == "" then return false, "write what needs doing: /owl todo buy arrows" end
+  if #d.todos >= FULL then return false, "thirty is the most I will hold. /owl todo clear drops the finished ones." end
+  d.todos[#d.todos + 1] = { t = text, at = Clock() }
+  Changed()
+  return true, "on the list: " .. text
+end
+P.TickTodo = function(i) local e = Mine().todos[i] if e then e.d = not e.d or nil Changed() return e end end
+P.DropTodo = function(i) local d = Mine() if d.todos[i] then table.remove(d.todos, i) Changed() return true end end
+O.commands.todo = function(arg, raw)
+  local text = Trim(raw or arg, 120)
+  local d = Mine()
+  local n = tonumber(text:lower():match("^done%s+(%d+)$"))
+  if n then
+    local e = P.TickTodo(n)
+    O.Print(e and ((e.d and "done: " or "not done after all: ") .. e.t) or "no to-do with that number.")
+    return
+  end
+  if text:lower() == "clear" then
+    for i = #d.todos, 1, -1 do if d.todos[i].d then table.remove(d.todos, i) end end
+    Changed()
+    O.Print("finished to-dos cleared away.")
+    return
+  end
+  if text == "" then
+    O.Print("|cffffd100To do|r")
+    if #d.todos == 0 then print("  Nothing. Add one: /owl todo buy arrows") return end
+    for i, e in ipairs(d.todos) do print("  " .. i .. ". " .. (e.d and "|cff60d060done|r  |cff909090" or "") .. tostring(e.t) .. (e.d and "|r" or "")) end
+    print("  Tick one: /owl todo done 2     Clear the finished: /owl todo clear")
+    return
+  end
+  local ok, msg = P.AddTodo(text)
+  O.Print(msg)
+end
+
+-- ---------- when I reach a place ----------
+P.AddWhen = function(text)
+  text = Trim(text, 120)
+  local place, what = text:match("^(.-)%s*:%s*(.+)$")
+  if not place then place, what = text:match("^(%S+)%s+(.+)$") end
+  place, what = Trim(place, 40), Trim(what, 80)
+  if place == "" or what == "" then return false, "like this: /owl when Ironforge: buy arrows" end
+  local d = Mine()
+  if #d.whens >= FULL then return false, "thirty is the most I will hold." end
+  d.whens[#d.whens + 1] = { place = place, t = what, at = Clock() }
+  Changed()
+  return true, "when you reach " .. place .. ", I will say: " .. what
+end
+P.DropWhen = function(i) local d = Mine() if d.whens[i] then table.remove(d.whens, i) Changed() return true end end
+O.commands.when = function(arg, raw)
+  local text = Trim(raw or arg, 140)
+  local d = Mine()
+  if text == "" then
+    O.Print("|cffffd100When you reach a place|r")
+    if #d.whens == 0 then print("  Nothing waiting. Add one: /owl when Ironforge: buy arrows") return end
+    for i, e in ipairs(d.whens) do print("  " .. i .. ". |cffffd870" .. tostring(e.place) .. "|r: " .. tostring(e.t)) end
+    print("  Drop one: /owl when drop 2")
+    return
+  end
+  local n = tonumber(text:lower():match("^drop%s+(%d+)$"))
+  if n then O.Print(P.DropWhen(n) and "dropped." or "no reminder with that number.") return end
+  local ok, msg = P.AddWhen(text)
+  O.Print(msg)
+end
+local function Here()
+  local zone = Str(Zone()) or ""
+  local sub = Str(Plain(Q("GetSubZoneText"))) or ""
+  local mini = Str(Plain(Q("GetMinimapZoneText"))) or ""
+  return (zone .. " | " .. sub .. " | " .. mini):lower()
+end
+local function Arrived()
+  local d = Mine()
+  if #d.whens == 0 then return end
+  local here = Here()
+  for i = #d.whens, 1, -1 do
+    local e = d.whens[i]
+    if type(e.place) == "string" and e.place ~= "" and here:find(e.place:lower(), 1, true) then
+      table.remove(d.whens, i)
+      P.stats.fired = P.stats.fired + 1
+      Notice("You are in " .. e.place, { tostring(e.t) })
+      Say("when" .. Now() .. i, "You are in " .. e.place .. ". You asked me to say: " .. tostring(e.t), 0, "c")
+      Changed()
+    end
+  end
+end
+P.Arrived = Arrived
+for _, ev in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
+  O.On(ev, function() if C_Timer and C_Timer.After then C_Timer.After(2, function() O.Try("plans", Arrived) end) else O.Try("plans", Arrived) end end)
+end
+
+-- ---------- at a time: the older /owl remind, taught to read a clock time as well as minutes ----------
+local oldRemind = O.commands.remind
+O.commands.remind = function(arg, raw)
+  local text = Trim(raw or arg, 140)
+  local h, m, rest = text:match("^(%d%d?):(%d%d)%s*(.*)$")
+  local ap
+  if not h then h, ap, rest = text:lower():match("^(%d%d?)%s*([ap])m%s*(.*)$") m = "0" if h then rest = text:match("^%d%d?%s*[aApP][mM]%s*(.*)$") or rest end end
+  h, m = tonumber(h), tonumber(m)
+  if h and m and h <= 23 and m <= 59 and type(date) == "function" then
+    if ap == "p" and h < 12 then h = h + 12 elseif ap == "a" and h == 12 then h = 0 end
+    local now = tonumber(date("%H")) * 60 + tonumber(date("%M"))
+    local minutes = (h * 60 + m - now) % 1440
+    if minutes == 0 then minutes = 1440 end
+    if oldRemind then oldRemind(minutes .. " " .. (rest or "")) end
+    Changed()
+    return
+  end
+  if oldRemind then oldRemind(arg, raw) end
+  Changed()
+end
+P.Timed = function() return type(OwlHUDDB.reminders) == "table" and OwlHUDDB.reminders or {} end
+P.DropTimed = function(i) local l = P.Timed() if l[i] then table.remove(l, i) Changed() return true end end
+
+-- ---------- goals ----------
+local function Count(name)
+  local n
+  if C_Item and C_Item.GetItemCount then local ok, v = pcall(C_Item.GetItemCount, name, true) n = ok and Num(Plain(v)) or nil end
+  if not n and type(GetItemCount) == "function" then local ok, v = pcall(GetItemCount, name, true) n = ok and Num(Plain(v)) or nil end
+  return n or 0
+end
+-- how far along: now, target, and the words for it
+P.Progress = function(a)
+  if a.kind == "level" then local l = Num(Level()) or 0 return l, a.target, "level " .. l .. " of " .. a.target end
+  if a.kind == "gold" then local g = math.floor((Num(Plain(Q("GetMoney"))) or 0) / 10000) return g, a.target, g .. " of " .. a.target .. " gold" end
+  if a.kind == "item" then local n = Count(a.name) return n, a.target, n .. " of " .. a.target end
+  return a.d and 1 or 0, 1, a.d and "done" or "not yet"
+end
+P.AimText = function(a)
+  if a.kind == "level" then return "Reach level " .. a.target end
+  if a.kind == "gold" then return "Have " .. a.target .. " gold" end
+  if a.kind == "item" then return a.target .. " x " .. tostring(a.name) end
+  return tostring(a.t)
+end
+P.AddAim = function(text)
+  text = Trim(text, 80)
+  if text == "" then return false, "like this: /owl aim level 40,  /owl aim gold 500,  /owl aim 20 Runecloth,  or anything in words" end
+  local d = Mine()
+  if #d.aims >= FULL then return false, "thirty is the most I will hold." end
+  local low = text:lower()
+  local a
+  local lv = tonumber(low:match("^level%s+(%d+)$") or low:match("^lv%s*(%d+)$"))
+  local gold = tonumber(low:match("^gold%s+(%d+)$") or low:match("^(%d+)%s*g$") or low:match("^(%d+)%s+gold$"))
+  local n, item = text:match("^(%d+)%s*[xX]?%s+(.+)$")
+  if lv and lv >= 2 and lv <= 80 then a = { kind = "level", target = lv }
+  elseif gold and gold > 0 then a = { kind = "gold", target = gold }
+  elseif tonumber(n) and tonumber(n) > 0 and item and #item >= 3 then a = { kind = "item", target = tonumber(n), name = Trim(item, 60) }
+  else a = { kind = "word", t = text } end
+  a.at = Clock()
+  d.aims[#d.aims + 1] = a
+  Changed()
+  return true, "a goal: " .. P.AimText(a)
+end
+P.DropAim = function(i) local d = Mine() if d.aims[i] then table.remove(d.aims, i) Changed() return true end end
+P.TickAim = function(i) local a = Mine().aims[i] if a and a.kind == "word" then a.d = not a.d or nil Changed() end return a end
+O.commands.aim = function(arg, raw)
+  local text = Trim(raw or arg, 120)
+  local d = Mine()
+  if text == "" then
+    O.Print("|cffffd100Goals|r")
+    if #d.aims == 0 then print("  None. Set one: /owl aim level 40   /owl aim gold 500   /owl aim 20 Runecloth") return end
+    for i, a in ipairs(d.aims) do local _, _, words = P.Progress(a) print("  " .. i .. ". " .. P.AimText(a) .. "  |cff909090" .. words .. "|r") end
+    print("  Drop one: /owl aim drop 2     Tick a worded one: /owl aim done 2")
+    return
+  end
+  local n = tonumber(text:lower():match("^drop%s+(%d+)$"))
+  if n then O.Print(P.DropAim(n) and "dropped." or "no goal with that number.") return end
+  n = tonumber(text:lower():match("^done%s+(%d+)$"))
+  if n then local a = P.TickAim(n) O.Print(a and "noted." or "no goal with that number.") return end
+  local ok, msg = P.AddAim(text)
+  O.Print(msg)
+end
+local function AimCheck()
+  for _, a in ipairs(Mine().aims) do
+    if a.kind ~= "word" and not a.won then
+      local now, target = P.Progress(a)
+      if now >= target then
+        a.won = Clock()
+        P.stats.reached = P.stats.reached + 1
+        Notice("Goal reached", { P.AimText(a) })
+        Say("aim" .. Now(), "There it is: " .. P.AimText(a) .. ". Goal reached.", 0, "c")
+        if Owl.cos and Owl.cos.Idle then pcall(Owl.cos.Idle, "dance", 3) end
+        Changed()
+      end
+    end
+  end
+end
+P.AimCheck = AimCheck
+
+-- ---------- pins ----------
+P.AddPin = function(name)
+  local api = Owl.mapApi
+  if not (api and api.MySpot) then return false, "the map will not tell me where you are." end
+  local map, x, y = api.MySpot()
+  if not map or not x then return false, "the game hides where you are here (inside a dungeon, perhaps), so I cannot pin it." end
+  local d = Mine()
+  if #d.pins >= FULL then return false, "thirty pins is the most I will hold. /owl pin drop 1" end
+  name = Trim(name, 40)
+  if name == "" then name = "Pin " .. (#d.pins + 1) end
+  d.pins[#d.pins + 1] = { map = map, x = math.floor(x * 10000) / 10000, y = math.floor(y * 10000) / 10000, name = name, zone = Str(Zone()) or "", at = Clock() }
+  Changed()
+  return true, "pinned: " .. name .. " (" .. (Str(Zone()) or "here") .. ", " .. math.floor(x * 100) .. ", " .. math.floor(y * 100) .. "). It is on your world map."
+end
+P.DropPin = function(i) local d = Mine() if d.pins[i] then table.remove(d.pins, i) Changed() return true end end
+O.commands.pin = function(arg, raw)
+  local text = Trim(raw or arg, 60)
+  local n = tonumber(text:lower():match("^drop%s+(%d+)$"))
+  if n then O.Print(P.DropPin(n) and "pin dropped." or "no pin with that number.") return end
+  local ok, msg = P.AddPin(text)
+  O.Print(msg)
+end
+O.commands.pins = function()
+  local d = Mine()
+  O.Print("|cffffd100Pins|r")
+  if #d.pins == 0 then print("  None. Stand somewhere and type: /owl pin the cave with the chest") return end
+  for i, p in ipairs(d.pins) do print("  " .. i .. ". |cffffd870" .. tostring(p.name) .. "|r  " .. tostring(p.zone) .. "  " .. math.floor((p.x or 0) * 100) .. ", " .. math.floor((p.y or 0) * 100)) end
+  print("  Drop one: /owl pin drop 2")
+end
+-- on the world map
+local marks = {}
+local function Mark(i, canvas)
+  local m = marks[i]
+  if m then return m end
+  m = CreateFrame("Frame", nil, canvas)
+  m:SetSize(22, 22)
+  if m.SetFrameStrata then m:SetFrameStrata("HIGH") end
+  m.tex = m:CreateTexture(nil, "ARTWORK")
+  m.tex:SetAllPoints()
+  m.tex:SetTexture(MEDIA .. "plan_pin.tga")
+  m.name = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  m.name:SetPoint("TOP", m, "BOTTOM", 0, 1)
+  marks[i] = m
+  return m
+end
+local function DrawPins()
+  local api = Owl.mapApi
+  if not (api and api.Canvas) then return end
+  local canvas, wm = api.Canvas()
+  if not canvas then return end
+  local shown = wm.GetMapID and Num(Plain(select(2, pcall(wm.GetMapID, wm)))) or nil
+  local w, h = Num(canvas:GetWidth()) or 0, Num(canvas:GetHeight()) or 0
+  local scale = Num(canvas.GetScale and canvas:GetScale()) or 1
+  local n = 0
+  if shown and w > 0 and h > 0 and OwlHUDDB.planPins ~= false then
+    for _, p in ipairs(Mine().pins) do
+      local x, y = api.OnShown(p, shown)
+      if x then
+        n = n + 1
+        local m = Mark(n, canvas)
+        if m.SetScale and scale > 0 then m:SetScale(1 / scale) end
+        m:ClearAllPoints()
+        m:SetPoint("BOTTOM", canvas, "TOPLEFT", x * w * scale, -y * h * scale)
+        m.name:SetText(tostring(p.name))
+        m:Show()
+      end
+    end
+  end
+  for i = n + 1, #marks do marks[i]:Hide() end
+  P.stats.drawn = n
+end
+P.DrawPins = DrawPins
+-- you have walked up to one
+local near = {}
+local function PinCheck()
+  local api = Owl.mapApi
+  local d = Mine()
+  if #d.pins == 0 or not (api and api.MySpot) then return end
+  local map, x, y = api.MySpot()
+  if not map or not x then return end
+  for i, p in ipairs(d.pins) do
+    local key = tostring(p.map) .. ":" .. tostring(p.x) .. ":" .. tostring(p.y)
+    local close = p.map == map and math.abs(p.x - x) < 0.012 and math.abs(p.y - y) < 0.012
+    if close and not near[key] then
+      near[key] = true
+      Say("pin" .. Now(), "This is your pin: " .. tostring(p.name) .. ".  /owl pin drop " .. i .. " clears it.", 0, "c")
+    elseif not close and near[key] and (p.map ~= map or math.abs(p.x - x) > 0.05 or math.abs(p.y - y) > 0.05) then near[key] = nil end
+  end
+end
+local slow, quick = 0, 0
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, e)
+  e = Num(e) or 0
+  slow, quick = slow + e, quick + e
+  if quick >= 0.5 then
+    quick = 0
+    local wm = _G.WorldMapFrame
+    if type(wm) == "table" and wm.IsShown and wm:IsShown() then O.Try("plan pins", DrawPins) end
+  end
+  if slow >= 8 then slow = 0 O.Try("plans", AimCheck) O.Try("plans", PinCheck) end
+end)
+O.commands.planpins = function()
+  OwlHUDDB.planPins = OwlHUDDB.planPins == false
+  O.Try("plan pins", DrawPins)
+  O.Print("your pins on the world map" .. (OwlHUDDB.planPins and ": |cff40ff40shown|r" or ": |cffff4040hidden|r"))
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Plans", {
+    { "Your pins on the world map", "planpins", function() return OwlHUDDB.planPins ~= false end },
+  } }
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.plans = function()
+  local d = Mine()
+  return "todos=" .. #d.todos .. " whens=" .. #d.whens .. " aims=" .. #d.aims .. " pins=" .. #d.pins .. " timed=" .. #P.Timed() .. " fired=" .. P.stats.fired .. " reached=" .. P.stats.reached .. " drawn=" .. P.stats.drawn
+end
+end
+
 -- once only: the old zone chime made some people switch the music off. That chime is gone, so the songs, the flight song
 -- and the zone sound are switched back on a single time. Anything turned off after this stays off.
 do
@@ -22578,6 +23043,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Plans: a new page in the Roost for to-dos, reminders when you reach a place, goals and map pins. /owl plans.",
   "Your health, mana and target bars now curve round your character as thorned arcs. /owl barstyle puts them straight again.",
   "The Roost has a new look: a thorned gold frame, the week as a clock, and a picture for every page. /owl roostlook goes back.",
   "A rare mount guide in the encyclopedia: where each one drops, the odds, and how people farm it. /owl mounts.",
