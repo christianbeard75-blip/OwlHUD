@@ -35,7 +35,7 @@ paths.lock = path.join(paths.data, 'bridge.lock');
 
 const DEFAULTS = {
   agent: 'claude',        // which AI answers. Only "claude" (Claude Code, signed in with a Claude plan) for now.
-  model: 'sonnet',        // sonnet is quick and good; "haiku" is quicker, "opus" or "fable" think harder and cost more of the plan
+  model: 'opus',          // opus knows the game best; "sonnet" and "haiku" are lighter on the plan but get more details wrong
   claudePath: '',         // leave empty to find claude by itself
   maxWords: 110,          // how long an answer may be
   timeoutSec: 90,         // give up on an answer after this long
@@ -392,12 +392,16 @@ function startEye(bridge) {
   };
   run();
 }
+// one bridge at a time. The lock is a heartbeat: a bridge that is running touches it every few seconds, so a lock left
+// behind by one that was closed (or a process number that Windows has since given to something else) does not count.
 function oneAtATime() {
   try {
     const pid = parseInt(fs.readFileSync(paths.lock, 'utf8'), 10);
-    if (pid && pid !== process.pid) { try { process.kill(pid, 0); return false; } catch (e) { /* stale */ } }
+    if (pid && pid !== process.pid && Date.now() - fs.statSync(paths.lock).mtimeMs < 20000) return false;
   } catch (e) { /* no lock */ }
-  try { fs.writeFileSync(paths.lock, String(process.pid)); } catch (e) { /* carry on */ }
+  const beat = () => { try { fs.writeFileSync(paths.lock, String(process.pid)); } catch (e) { /* carry on */ } };
+  beat();
+  setInterval(beat, 5000).unref();
   process.on('exit', () => { try { fs.unlinkSync(paths.lock); } catch (e) { /* gone */ } });
   return true;
 }
