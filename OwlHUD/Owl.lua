@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 125, 117
+local BUILD, MEDIA_BUILD = 126, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23258,23 +23258,53 @@ function A.Context()
     local n = type(GetNumGroupMembers) == "function" and plain(GetNumGroupMembers()) or 0
     if type(n) == "number" and n > 1 then add("group", ((type(IsInRaid) == "function" and IsInRaid()) and "raid of " or "party of ") .. n) end
   end)
+  pcall(function() if type(date) == "function" then add("my clock", date("%A %H:%M")) end end)
+  -- the quest log, with how far along each one is. Last, so that a very full log is what gets cut short.
   pcall(function()
-    local titles = {}
+    local lines = {}
+    local function line(title, level, done, objs)
+      if type(title) ~= "string" or title == "" then return end
+      local parts = {}
+      for _, o in ipairs(objs) do if o ~= "" then parts[#parts + 1] = o end end
+      lines[#lines + 1] = "- " .. title .. (type(level) == "number" and level > 0 and (" [" .. level .. "]") or "")
+        .. (done and " (DONE, ready to hand in)" or (#parts > 0 and (": " .. table.concat(parts, "; ")) or ""))
+    end
     if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
       for i = 1, (plain(C_QuestLog.GetNumQuestLogEntries()) or 0) do
         local info = C_QuestLog.GetInfo(i)
-        if type(info) == "table" and not info.isHeader and not info.isHidden and type(plain(info.title)) == "string" then titles[#titles + 1] = plain(info.title) end
+        if type(info) == "table" and not info.isHeader and not info.isHidden then
+          local id = plain(info.questID)
+          local done, objs = false, {}
+          if id and C_QuestLog.IsComplete then local okC, c = pcall(C_QuestLog.IsComplete, id) done = okC and Plain(c) and true or false end
+          if id and not done and C_QuestLog.GetQuestObjectives then
+            local okO, list = pcall(C_QuestLog.GetQuestObjectives, id)
+            for _, o in ipairs(okO and type(list) == "table" and list or {}) do
+              local text = plain(o.text)
+              if type(text) == "string" and text ~= "" then objs[#objs + 1] = text .. (Plain(o.finished) and " (done)" or "")
+              elseif plain(o.numRequired) then objs[#objs + 1] = tostring(plain(o.numFulfilled) or 0) .. "/" .. tostring(plain(o.numRequired)) end
+            end
+          end
+          line(plain(info.title), plain(info.level), done, objs)
+        end
       end
     elseif type(GetNumQuestLogEntries) == "function" and type(GetQuestLogTitle) == "function" then
       for i = 1, (plain(GetNumQuestLogEntries()) or 0) do
-        local title, _, _, isHeader = GetQuestLogTitle(i)
-        if type(plain(title)) == "string" and not isHeader then titles[#titles + 1] = plain(title) end
+        local title, level, _, isHeader, _, isComplete = GetQuestLogTitle(i)
+        if not isHeader then
+          local done, objs = Plain(isComplete) == 1 or Plain(isComplete) == true, {}
+          if not done and type(GetNumQuestLeaderBoards) == "function" and type(GetQuestLogLeaderBoard) == "function" then
+            for j = 1, (plain(GetNumQuestLeaderBoards(i)) or 0) do
+              local text, _, finished = GetQuestLogLeaderBoard(j, i)
+              if type(plain(text)) == "string" then objs[#objs + 1] = plain(text) .. (Plain(finished) and " (done)" or "") end
+            end
+          end
+          line(plain(title), plain(level), done, objs)
+        end
       end
     end
-    while #titles > 20 do table.remove(titles) end
-    if #titles > 0 then add("quests in my log", table.concat(titles, "; ")) end
+    while #lines > 25 do table.remove(lines) end
+    if #lines > 0 then out[#out + 1] = "quests in my log, with progress (" .. #lines .. "):\n" .. table.concat(lines, "\n") end
   end)
-  pcall(function() if type(date) == "function" then add("my clock", date("%A %H:%M")) end end)
   return table.concat(out, "\n")
 end
 
@@ -23822,7 +23852,7 @@ function A.Status()
   lines[#lines + 1] = "  The ring that says an answer is ready: " .. (hears and "|cff40ff40he can hear it|r"
     or (A.deaf and "|cffffd870not heard last time, so he checks on a timer instead (a little slower)|r"
     or "|cffffd870he cannot hear it (is the game's sound off?), so he checks on a timer instead (a little slower)|r"))
-  lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "level, class, where you are, gold, target and quest names") .. "  (/owl aicontext)"
+  lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "level, class, where you are, gold, target, and your quests with their progress") .. "  (/owl aicontext)"
   lines[#lines + 1] = "  Talking to him: /owl talk" .. (Str(OwlHUDDB.aiTalkKey) and (", or press " .. OwlHUDDB.aiTalkKey) or "  (/owl talk key F8 puts it on a key)") .. ". Needs an ElevenLabs key on the PC."
   lines[#lines + 1] = "  Reading answers out loud: " .. (OwlHUDDB.aiVoice ~= false and "on" or "off") .. "  (/owl ai voice)"
   lines[#lines + 1] = "  This session: " .. A.stats.asked .. " asked, " .. A.stats.answered .. " answered, " .. A.stats.lost .. " lost." .. (A.pending and "  Thinking about one now." or "")
@@ -23859,7 +23889,7 @@ O.commands.aistatus = function() A.Status() end
 O.commands.aivoice = function() O.commands.ai("voice", "voice") end
 O.commands.aicontext = function()
   OwlHUDDB.aiContext = OwlHUDDB.aiContext == false
-  O.Print("what I tell the AI with a question: " .. (OwlHUDDB.aiContext and "|cff40ff40your level, class, where you are, gold, target and quest names|r, so the answer fits you" or "|cffffd870only the question|r"))
+  O.Print("what I tell the AI with a question: " .. (OwlHUDDB.aiContext and "|cff40ff40your level, class, where you are, gold, target, and your quests with their progress|r, so the answer fits you" or "|cffffd870only the question|r"))
 end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Asking the AI", {
@@ -23890,6 +23920,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He can see your quest log: which quests are done and ready to hand in, and how far along the rest are. Ask him what to do next.",
   "He can do a few things when you ask: set his talk button, add a to-do, a reminder or a goal, pin where you stand, start the arrow, switch the bars.",
   "Talk to him: /owl talk (or a key: /owl talk key F8), wait for the beep, and speak. With an ElevenLabs key on the PC he hears you and answers in an ElevenLabs voice.",
   "He has a voice: his AI answers are read out loud on your PC. /owl ai voice switches it off and on.",
