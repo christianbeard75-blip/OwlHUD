@@ -14194,7 +14194,7 @@ local function BuildSettings(page)
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
-    { "Asking the AI", { "aistatus", "aicontext", "aivoice" } },
+    { "Asking the AI", { "aistatus", "aicontext", "aivoice", "personanext" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 126, 117
+local BUILD, MEDIA_BUILD = 127, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23635,6 +23635,76 @@ O.commands.lead = function(arg)
 end
 O.commands.track = O.commands.lead
 
+-- ---- who he is being: a personality for his AI answers. /owl persona lists them, /owl persona sassy picks one. ----
+A.PERSONAS = {
+  { "herself", "Herself", "warm, plain and a little wry" },
+  { "sassy", "Sassy", "sharp tongue, teases you, zero patience" },
+  { "sage", "Ancient sage", "slow, wise, speaks in proverbs" },
+  { "bloodthirsty", "Bloodthirsty", "thinks every problem is solved by killing it" },
+  { "coward", "Coward", "terrified of everything, wants to go back to the inn" },
+  { "pirate", "Pirate", "salty sea talk, obsessed with plunder" },
+  { "veteran", "Grumpy veteran", "seen it all, impressed by nothing" },
+  { "snob", "Noble snob", "haughty aristocrat, appalled by peasants and mud" },
+  { "sergeant", "Drill sergeant", "shouts, calls you recruit, no excuses" },
+  { "tinfoil", "Conspiracy nut", "it is all a plot, probably the gnomes" },
+  { "bard", "Dramatic bard", "rhymes, flourishes, sings your legend" },
+  { "goblin", "Goblin dealer", "everything is about gold, always selling" },
+  { "doom", "Doom prophet", "ominous, the end is near, always" },
+  { "hype", "Hype caster", "everything is EPIC, sports commentator energy" },
+  { "diva", "Diva", "it is all about her, darling" },
+  { "noir", "Noir detective", "hard-boiled, rain-soaked narration" },
+  { "mother", "Mother hen", "fusses, worries, so proud of you" },
+  { "villain", "Scheming villain", "you are her minion in a plan for world domination" },
+  { "sleepy", "Sleepy", "an owl awake in the daytime, barely" },
+  { "scholar", "Lore nerd", "overexcited know-it-all, well actually" },
+  { "charmer", "Charmer", "smooth, playful compliments" },
+  { "gremlin", "Chaos gremlin", "unhinged, loves a bad idea" },
+  { "deadpan", "Deadpan", "flat, dry, endlessly unbothered" },
+  { "cowboy", "Old cowboy", "slow drawl, frontier wisdom" },
+  { "knight", "Zealous knight", "honour, glory, the Light, very loud about it" },
+}
+function A.Persona()
+  local key = Str(OwlHUDDB.aiPersona) or "herself"
+  if key:sub(1, 7) == "custom:" then return key, "Your own", key:sub(8) end
+  for _, p in ipairs(A.PERSONAS) do if p[1] == key then return key, p[2], p[3] end end
+  return "herself", A.PERSONAS[1][2], A.PERSONAS[1][3]
+end
+O.commands.persona = function(arg, raw)
+  local text = tostring(raw or arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  local word = text:lower()
+  local now = A.Persona()
+  if word == "" or word == "list" then
+    O.Print("|cffffd100Who should " .. Name() .. " be?|r  /owl persona sassy")
+    for _, p in ipairs(A.PERSONAS) do print("  " .. (p[1] == now and "|cff40ff40>|r " or "  ") .. "|cffffd870" .. p[1] .. "|r  " .. p[2] .. ": " .. p[3]) end
+    print("  Or your own: |cffffd870/owl persona custom a tired tavern keeper who hates adventurers|r" .. (now:sub(1, 7) == "custom:" and ("   |cff40ff40> now:|r " .. now:sub(8)) or ""))
+    return
+  end
+  if word == "next" then
+    local at = 0
+    for i, p in ipairs(A.PERSONAS) do if p[1] == now then at = i end end
+    word = A.PERSONAS[at % #A.PERSONAS + 1][1]
+  elseif word == "random" or word == "surprise" then
+    word = A.PERSONAS[math.random(2, #A.PERSONAS)][1]
+  end
+  local custom = text:match("^[Cc][Uu][Ss][Tt][Oo][Mm]%s+(.+)$")
+  if custom then
+    custom = custom:gsub("[%c|]", " "):sub(1, 220)
+    OwlHUDDB.aiPersona = "custom:" .. custom
+    O.Print(Name() .. " is now: |cffffd870" .. custom .. "|r.  Ask something and hear it.")
+    return
+  end
+  word = word:gsub("^be%s+", ""):gsub("^a%s+", ""):gsub("^an%s+", ""):gsub("^the%s+", "")
+  for _, p in ipairs(A.PERSONAS) do
+    if p[1] == word or p[2]:lower() == word or p[2]:lower():find(word, 1, true) or (p[1] == "herself" and (word == "normal" or word == "default" or word == "yourself" or word == "himself")) then
+      OwlHUDDB.aiPersona = p[1] ~= "herself" and p[1] or nil
+      O.Print(Name() .. " is now |cffffd870" .. p[2] .. "|r: " .. p[3] .. ".  Ask something and hear it.")
+      return
+    end
+  end
+  O.Print("I do not have that one. /owl persona lists them, or make your own: /owl persona custom a tired tavern keeper")
+end
+O.commands.personanext = function() O.commands.persona("next", "next") end
+
 -- ---- telling you ----
 function A.Clean(text)
   text = tostring(text or ""):gsub("\r", ""):gsub("|", "||")
@@ -23724,7 +23794,7 @@ function A.Deliver(p, r)
     if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
     -- things he was asked to do: only from this short list, whatever the answer says
     if type(r.cmds) == "table" then
-      local MAY = { name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
+      local MAY = { persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
       for i = 1, math.min(#r.cmds, 3) do
         local cmd = type(r.cmds[i]) == "string" and r.cmds[i]:gsub("[|%c]", " ") or ""
         local word, rest = cmd:match("^(%S+)%s*(.-)%s*$")
@@ -23824,11 +23894,13 @@ function A.Send(text, said, listen)
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
   local context = A.Context()
   local flags = (OwlHUDDB.aiVoice ~= false and "v" or "") .. (listen and "l" or "")          -- v: read the answer out loud on the PC. l: listen to the microphone for the question
-  local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 2 - #flags
+  local persona = A.Persona()
+  if persona == "herself" then persona = "" end
+  local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 3 - #flags - #persona
   if #context > room then context = context:sub(1, math.max(0, room)) end
   A.pending = p
   A.stats.asked = A.stats.asked + 1
-  A.Paint(A.Frame(id, head .. "\031" .. context .. "\031" .. flags))
+  A.Paint(A.Frame(id, head .. "\031" .. context .. "\031" .. flags .. "\031" .. persona))
   A.Show(listen and ("|cff909090" .. Name() .. " is turning to listen...|r") or ("|cff8cccffYou:|r " .. A.Clean(text) .. "\n\n|cff909090" .. Name() .. " is thinking...|r"))
   if not A.ticker then
     A.ticker = CreateFrame("Frame")
@@ -23854,6 +23926,7 @@ function A.Status()
     or "|cffffd870he cannot hear it (is the game's sound off?), so he checks on a timer instead (a little slower)|r"))
   lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "level, class, where you are, gold, target, and your quests with their progress") .. "  (/owl aicontext)"
   lines[#lines + 1] = "  Talking to him: /owl talk" .. (Str(OwlHUDDB.aiTalkKey) and (", or press " .. OwlHUDDB.aiTalkKey) or "  (/owl talk key F8 puts it on a key)") .. ". Needs an ElevenLabs key on the PC."
+  lines[#lines + 1] = "  Personality: " .. select(2, A.Persona()) .. "  (/owl persona)"
   lines[#lines + 1] = "  Reading answers out loud: " .. (OwlHUDDB.aiVoice ~= false and "on" or "off") .. "  (/owl ai voice)"
   lines[#lines + 1] = "  This session: " .. A.stats.asked .. " asked, " .. A.stats.answered .. " answered, " .. A.stats.lost .. " lost." .. (A.pending and "  Thinking about one now." or "")
   lines[#lines + 1] = "  The game must be windowed or borderless for the bridge to read the question off the screen."
@@ -23896,6 +23969,7 @@ if Owl.moreSets then
     { "Asking the AI: what is working", "aistatus", function() return A.Installed() and (A.Signals() and "ready" or "ready, on a timer") or "bridge not set up" end },
     { "Tell the AI about my character", "aicontext", function() return OwlHUDDB.aiContext ~= false end },
     { "Read his answers out loud", "aivoice", function() return OwlHUDDB.aiVoice ~= false end },
+    { "His personality", "personanext", function() local _, name = A.Persona() return name end },
   } }
 end
 Owl.probe = Owl.probe or {}
@@ -23920,6 +23994,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Personalities: /owl persona lists twenty-five (sassy, pirate, coward, villain, doom prophet...) and /owl persona custom makes your own. Or just tell him to be sassier.",
   "He can see your quest log: which quests are done and ready to hand in, and how far along the rest are. Ask him what to do next.",
   "He can do a few things when you ask: set his talk button, add a to-do, a reminder or a goal, pin where you stand, start the arrow, switch the bars.",
   "Talk to him: /owl talk (or a key: /owl talk key F8), wait for the beep, and speak. With an ElevenLabs key on the PC he hears you and answers in an ElevenLabs voice.",
