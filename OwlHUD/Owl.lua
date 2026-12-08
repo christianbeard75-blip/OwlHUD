@@ -14071,6 +14071,35 @@ local function BuildAsk(page)
   page.answer = Text(page.back, "GameFontHighlightSmall")
   page.answer:SetPoint("TOPLEFT", page.back, "TOPLEFT", 10, -8)
   page.answer:SetWidth(W - 356 - 34)
+  page.box = CreateFrame("EditBox", nil, page.back)
+  page.box:SetHeight(24)
+  page.box:SetPoint("BOTTOMLEFT", page.back, "BOTTOMLEFT", 8, 6)
+  page.box:SetPoint("BOTTOMRIGHT", page.back, "BOTTOMRIGHT", -8, 6)
+  if page.box.SetFontObject then page.box:SetFontObject("GameFontHighlight") end
+  if page.box.SetAutoFocus then page.box:SetAutoFocus(false) end
+  if page.box.SetMaxLetters then page.box:SetMaxLetters(300) end
+  if page.box.SetTextInsets then page.box:SetTextInsets(6, 6, 0, 0) end
+  page.box.bg = page.box:CreateTexture(nil, "BACKGROUND")
+  page.box.bg:SetAllPoints()
+  page.box.bg:SetColorTexture(0.10, 0.08, 0.16, 0.95)
+  page.box.hint = Text(page.box, "GameFontDisableSmall")
+  page.box.hint:SetPoint("LEFT", page.box, "LEFT", 7, 0)
+  page.box.hint:SetText("ask him anything, then press Enter")
+  page.box:SetScript("OnTextChanged", function(self) self.hint:SetText(tostring(self:GetText() or "") == "" and "ask him anything, then press Enter" or "") end)
+  page.box:SetScript("OnEscapePressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
+  page.box:SetScript("OnEnterPressed", function(self)
+    local asked = tostring(self:GetText() or "")
+    self:SetText("")
+    if self.ClearFocus then self:ClearFocus() end
+    if Owl.ai and asked:match("%S") then O.Try("ask the ai", Owl.ai.Ask, asked) end
+  end)
+  -- the AI's answers are written here too
+  Owl.aiPage = function(text)
+    page.asked = true
+    page.answer:SetText(text)
+    page.shownLen = 0
+    if page.answer.SetAlphaGradient then pcall(page.answer.SetAlphaGradient, page.answer, 0, 12) end
+  end
   local names = {}
   for i, g in ipairs(GROUPS) do names[i] = g[1] end
   page.chips = Chips(page, names, function(i) page.group = i page.Fill() end)
@@ -14103,7 +14132,7 @@ local function BuildAsk(page)
       end
     end
     for i = n + 1, #page.rows do page.rows[i]:Hide() end
-    if not page.asked then page.asked = true page.answer:SetText("|cff8cccffPick something on the left.|r\nHis answer is written here, so you do not have to hunt for it in chat.") end
+    if not page.asked then page.asked = true page.answer:SetText(Owl.ai and Owl.ai.last or "|cff8cccffPick something on the left, or ask him anything in the box below.|r\nHis answer is written here, so you do not have to hunt for it in chat.") end
   end
   page.Live = function(e)
     if page.shownLen and page.answer.SetAlphaGradient then
@@ -14162,6 +14191,7 @@ local function BuildSettings(page)
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
+    { "Asking the AI", { "aistatus", "aicontext" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -22597,7 +22627,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 117, 117
+local BUILD, MEDIA_BUILD = 118, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23028,6 +23058,391 @@ Owl.probe.plans = function()
 end
 end
 
+-- =====================================================================================
+-- The bridge: ask him anything and a real AI answers.   /owl ai where do I train mining?
+--   An addon cannot reach the internet, so a small program on the same PC (Bridge\owl-bridge.js) carries the words.
+--   Out: the question is painted as a strip of coloured squares in the top-left corner of the screen for a moment,
+--        and the program reads the squares off the screen.
+--   In:  the program writes the answer into little load-on-demand addons (OwlMail_001 ...). The game reads such an
+--        addon from disk at the moment it is loaded, so no /reload is needed. Each can be opened once until a /reload.
+--        To say "it is ready" the program writes a silent sound over an empty file, and he tries to play it.
+--   Nothing here reads the game's memory or presses a key. It answers questions and no more.
+--   /owl ai status, /owl ai cancel, /owl ai again, /owl aicontext (what he may tell the AI about you)
+-- =====================================================================================
+do
+local A = { slot = 0, cells = {}, used = 0, stats = { asked = 0, answered = 0, lost = 0, slots = 0 } }
+Owl.ai = A
+local CELL, COLS, ROWS, SLOTS, IDS = 4, 200, 40, 100, 200
+local AI = MEDIA .. "ai\\"
+local floor = math.floor
+-- when to open a mailbox unasked, in seconds after the question. With the ring working these are only a net.
+local BLIND = { 6, 12, 20, 30, 45, 60, 80, 100, 125 }
+local NET = { 40, 80, 120 }
+
+-- does this sound file play? The bridge rings by writing a real, silent sound over an empty file.
+function A.Rings(path)
+  if type(PlaySoundFile) ~= "function" then return false end
+  local ok, played, handle = pcall(PlaySoundFile, AI .. path, "Master")
+  if ok and played then
+    if handle and type(StopSound) == "function" then pcall(StopSound, handle, 0) end
+    return true
+  end
+  return false
+end
+-- can he hear the ring at all? A real sound must play and an empty one must not. (No: the game's sound is off, or
+-- the files were made after the game started.)
+function A.Signals()
+  if A.deaf then return false end
+  if not A.signals then A.signals = A.Rings("ctl\\valid.wav") and not A.Rings("ctl\\empty.wav") end
+  return A.signals
+end
+function A.MailName(i) return ("OwlMail_%03d"):format(i) end
+-- has the bridge made its mailboxes, and has the game been started since?
+function A.Installed()
+  local name = A.MailName(1)
+  if C_AddOns and type(C_AddOns.DoesAddOnExist) == "function" then
+    local ok, there = pcall(C_AddOns.DoesAddOnExist, name)
+    if ok then return there and true or false end
+  end
+  local info = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+  if type(info) ~= "function" then return false end
+  local ok, got, _, _, _, reason = pcall(info, name)
+  return ok and got ~= nil and reason ~= "MISSING"
+end
+-- open the next unopened mailbox. Returns what it held, or nil and why.
+function A.LoadSlot()
+  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+  local enable = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn
+  if type(load) ~= "function" then return nil, "NOLOAD" end
+  for i = A.slot + 1, SLOTS do
+    local name = A.MailName(i)
+    local okL, already = pcall(isLoaded, name)
+    if not (okL and already) then
+      A.slot = i
+      A.stats.slots = A.stats.slots + 1
+      OwlHUD_Mail = nil
+      local ok, loaded, reason = pcall(load, name)
+      if ok and not loaded and reason == "DISABLED" and type(enable) == "function" then
+        pcall(enable, name)
+        ok, loaded, reason = pcall(load, name)
+      end
+      if type(OwlHUD_Mail) == "table" then return OwlHUD_Mail end
+      return nil, tostring(reason or "NOTHING")
+    end
+  end
+  return nil, "EMPTY"
+end
+
+-- ---- the strip ----
+function A.Strip()
+  if A.strip then return A.strip end
+  local f = CreateFrame("Frame", "OwlHUDStrip")          -- no parent: it has a scale of its own, and stays when the UI is hidden
+  f:SetFrameStrata("TOOLTIP")
+  if f.SetFrameLevel then f:SetFrameLevel(9000) end
+  f:SetPoint("TOPLEFT", WorldFrame or UIParent, "TOPLEFT", 0, 0)
+  f:SetSize(COLS * CELL, CELL)
+  f.back = f:CreateTexture(nil, "BACKGROUND")
+  f.back:SetAllPoints()
+  f.back:SetColorTexture(0, 0, 0, 1)
+  f:Hide()
+  A.strip = f
+  return f
+end
+-- one unit of the strip is one real pixel, whatever the UI scale is set to
+function A.Fit()
+  local f = A.Strip()
+  local h
+  if type(GetPhysicalScreenSize) == "function" then
+    local ok, _, ph = pcall(GetPhysicalScreenSize)
+    if ok then h = Plain(ph) end
+  end
+  if type(h) ~= "number" or h < 300 then A.px = false f:SetScale(1) return end      -- cannot tell: the bridge will not read it, and he says so
+  A.px = h
+  f:SetScale(768 / h)
+end
+function A.Cell(i, v)
+  local t = A.cells[i]
+  if not t then
+    t = A.strip:CreateTexture(nil, "ARTWORK")
+    t:SetSize(CELL, CELL)
+    t:SetPoint("TOPLEFT", A.strip, "TOPLEFT", ((i - 1) % COLS) * CELL, -floor((i - 1) / COLS) * CELL)
+    A.cells[i] = t
+  end
+  t:SetColorTexture(v >= 4 and 1 or 0, (v % 4) >= 2 and 1 or 0, (v % 2) == 1 and 1 or 0, 1)
+  t:Show()
+end
+-- B7 0A, the id, the length in two bytes, the words, and a Fletcher-16 sum so a half-read strip is refused
+function A.Frame(id, payload)
+  local n = #payload
+  local b = { 183, 10, id, floor(n / 256), n % 256 }
+  for i = 1, n do b[5 + i] = payload:byte(i) end
+  local s1, s2 = 0, 0
+  for i = 1, #b do s1 = (s1 + b[i]) % 255 s2 = (s2 + s1) % 255 end
+  b[#b + 1] = s1
+  b[#b + 1] = s2
+  return b
+end
+-- three bits a square: red, green, blue, each fully on or off
+function A.Paint(bytes)
+  local f = A.Strip()
+  A.Fit()
+  local acc, nbits, n = 0, 0, 0
+  for i = 1, #bytes do
+    acc = acc * 256 + bytes[i]
+    nbits = nbits + 8
+    while nbits >= 3 do
+      local unit = 2 ^ (nbits - 3)
+      local v = floor(acc / unit)
+      acc = acc - v * unit
+      nbits = nbits - 3
+      n = n + 1
+      A.Cell(n, v)
+    end
+  end
+  if nbits > 0 then n = n + 1 A.Cell(n, acc * 2 ^ (3 - nbits)) end
+  for i = n + 1, A.used do if A.cells[i] then A.cells[i]:Hide() end end
+  A.used = n
+  f:SetSize(COLS * CELL, (floor((n - 1) / COLS) + 1) * CELL)
+  f:Show()
+  return n
+end
+
+-- ---- what he tells the AI about you, so the answer fits. /owl aicontext switches it off. ----
+function A.Context()
+  if OwlHUDDB.aiContext == false then return "" end
+  local out = {}
+  local function add(k, v) if v ~= nil and v ~= "" then out[#out + 1] = k .. ": " .. tostring(v) end end
+  local function plain(v) v = Plain(v) if type(v) == "string" or type(v) == "number" then return v end return nil end
+  pcall(function()
+    add("character", Me() .. ", level " .. tostring(Level()) .. " " .. tostring(plain((UnitRace("player"))) or "") .. " " .. tostring(plain((UnitClass("player"))) or ""))
+  end)
+  pcall(function() add("faction", plain((UnitFactionGroup("player")))) end)
+  pcall(function()
+    local sub = type(GetSubZoneText) == "function" and plain(GetSubZoneText()) or nil
+    add("where", Zone() .. ((type(sub) == "string" and sub ~= "") and (", " .. sub) or ""))
+  end)
+  pcall(function() local m = Owl.Money and Owl.Money() if type(m) == "number" then add("gold", floor(m / 10000)) end end)
+  pcall(function()
+    if UnitExists("target") then
+      add("target", tostring(plain(UnitName("target")) or "?") .. ", level " .. tostring(plain(UnitLevel("target")) or "?"))
+    end
+  end)
+  pcall(function()
+    local n = type(GetNumGroupMembers) == "function" and plain(GetNumGroupMembers()) or 0
+    if type(n) == "number" and n > 1 then add("group", ((type(IsInRaid) == "function" and IsInRaid()) and "raid of " or "party of ") .. n) end
+  end)
+  pcall(function()
+    local titles = {}
+    if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
+      for i = 1, (plain(C_QuestLog.GetNumQuestLogEntries()) or 0) do
+        local info = C_QuestLog.GetInfo(i)
+        if type(info) == "table" and not info.isHeader and not info.isHidden and type(plain(info.title)) == "string" then titles[#titles + 1] = plain(info.title) end
+      end
+    elseif type(GetNumQuestLogEntries) == "function" and type(GetQuestLogTitle) == "function" then
+      for i = 1, (plain(GetNumQuestLogEntries()) or 0) do
+        local title, _, _, isHeader = GetQuestLogTitle(i)
+        if type(plain(title)) == "string" and not isHeader then titles[#titles + 1] = plain(title) end
+      end
+    end
+    while #titles > 20 do table.remove(titles) end
+    if #titles > 0 then add("quests in my log", table.concat(titles, "; ")) end
+  end)
+  pcall(function() if type(date) == "function" then add("my clock", date("%A %H:%M")) end end)
+  return table.concat(out, "\n")
+end
+
+-- ---- telling you ----
+function A.Clean(text)
+  text = tostring(text or ""):gsub("\r", ""):gsub("|", "||")
+  if #text > 1800 then text = text:sub(1, 1800) .. " ..." end
+  return text
+end
+function A.Show(text)
+  A.last = text
+  if Owl.aiPage then pcall(Owl.aiPage, text) end
+end
+function A.Tell(line) O.Print(line) A.Show(line) end
+function A.Token()
+  local s = ""
+  for _ = 1, 6 do local r = math.random(1, 36) s = s .. ("abcdefghijklmnopqrstuvwxyz0123456789"):sub(r, r) end
+  return s
+end
+-- the next number nobody has used since the game started. Each has its own pair of signal files.
+function A.NextId()
+  local seq = Num(OwlHUDDB.aiSeq) or 0
+  local hears = A.Signals()
+  for _ = 1, IDS do
+    seq = seq % IDS + 1
+    if not hears or not (A.Rings(("ack\\%03d.wav"):format(seq)) or A.Rings(("sig\\%03d.wav"):format(seq))) then
+      OwlHUDDB.aiSeq = seq
+      return seq, hears
+    end
+  end
+  OwlHUDDB.aiSeq = seq
+  return seq, false          -- every signal has been rung since the game started: mailboxes on a timer from here
+end
+function A.Done(p)
+  A.pending = nil
+  if A.strip then A.strip:Hide() end
+  if A.ticker then A.ticker:Hide() end
+end
+function A.Fail(p, line)
+  A.Done(p)
+  A.stats.lost = A.stats.lost + 1
+  A.Show("|cff8cccffYou:|r " .. A.Clean(p.text) .. "\n\n|cffff8040" .. line .. "|r")
+  O.Print("|cffff8040" .. line .. "|r")
+end
+function A.Deliver(p, r)
+  A.Done(p)
+  local text = A.Clean(r.text)
+  if text == "" then text = "(He had nothing to say.)" end
+  local bad = r.status ~= "done"
+  if bad then A.stats.lost = A.stats.lost + 1 else A.stats.answered = A.stats.answered + 1 end
+  if p.signals and not p.heard then A.deaf = true end        -- it came, but he never heard the ring: timers from now on
+  A.Show("|cff8cccffYou:|r " .. A.Clean(p.text) .. "\n\n" .. (bad and "|cffff8040" or "|cffffd870") .. Name() .. ":|r " .. text)
+  local first = true
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    if line ~= "" then
+      if first then O.Print((bad and "|cffff8040" or "|cffffd870") .. Name() .. ":|r " .. line) first = false
+      else print("   " .. line) end
+    end
+  end
+  if not bad then
+    OwlHUDDB.aiLog = type(OwlHUDDB.aiLog) == "table" and OwlHUDDB.aiLog or {}
+    table.insert(OwlHUDDB.aiLog, { q = p.text, a = text, t = Clock() })
+    while #OwlHUDDB.aiLog > 20 do table.remove(OwlHUDDB.aiLog, 1) end
+    if type(PlaySound) == "function" and SOUNDKIT and SOUNDKIT.TELL_MESSAGE then pcall(PlaySound, SOUNDKIT.TELL_MESSAGE, "SFX") end
+    if #text <= 180 and type(Say) == "function" then pcall(Say, "ai" .. p.token, { text }, 0) end
+  end
+end
+function A.Tick()
+  local p = A.pending
+  if not p then A.Done() return end
+  local t = Now() - p.at
+  if not p.strip then
+    if p.signals and A.Rings(("ack\\%03d.wav"):format(p.id)) then
+      p.strip, p.heard = "read", true
+      A.strip:Hide()
+    elseif not p.signals and t > 6 then
+      p.strip = "timed"
+      A.strip:Hide()
+    elseif t > 14 then
+      p.strip = "unread"
+      A.strip:Hide()
+      A.Show("|cff8cccffYou:|r " .. A.Clean(p.text) .. "\n\n|cffff8040I cannot tell whether the bridge read that.|r\nIs Owl Bridge running on your PC? (Start Owl Bridge.bat, in the OwlHUD\\Bridge folder.)\nI will keep listening for a minute in case it did.")
+      O.Print("|cffff8040I cannot tell whether the bridge read that.|r  Is Owl Bridge running on your PC? I will keep listening for a minute in case it did.")
+    end
+  end
+  if p.signals and not p.rung and A.Rings(("sig\\%03d.wav"):format(p.id)) then
+    p.rung, p.heard, p.due, p.tries = true, true, t, 0
+    if not p.strip then p.strip = "read" A.strip:Hide() end
+  end
+  if p.due and t >= p.due then
+    local mail, why = A.LoadSlot()
+    local r = type(mail) == "table" and type(mail.replies) == "table" and mail.replies[p.token] or nil
+    if type(r) == "table" and (r.status == "done" or r.status == "error") then A.Deliver(p, r) return end
+    if why == "EMPTY" then A.Fail(p, "My mailboxes are used up for now. Type /reload to refill them, then ask me again.") return end
+    if p.rung then
+      p.tries = (p.tries or 0) + 1
+      p.due = p.tries < 4 and (t + 2) or nil
+    else
+      p.step = p.step + 1
+      p.due = p.plan[p.step]
+    end
+  end
+  if t > (p.strip == "unread" and 85 or 150) then
+    A.Fail(p, p.heard and "The bridge heard you, but no answer came back. Look at the Owl Bridge window on the PC to see why."
+      or "No answer came. Is Owl Bridge running on your PC? (Start Owl Bridge.bat, in the OwlHUD\\Bridge folder.)")
+  end
+end
+function A.Ask(text)
+  text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("[%c]", " ")
+  if text == "" then O.commands.ai("") return end
+  if #text > 300 then text = text:sub(1, 300) end
+  if A.pending then
+    A.Tell("One at a time: I am still thinking about \"" .. A.Clean(A.pending.text) .. "\".  /owl ai cancel drops it.")
+    return
+  end
+  if not A.Installed() then
+    A.Tell("|cffff8040I cannot think that far yet.|r  On the PC, start Owl Bridge once (Start Owl Bridge.bat, in the OwlHUD\\Bridge folder), then exit the game fully and start it again. After that, ask me anything.")
+    return
+  end
+  local id, hears = A.NextId()
+  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1 }
+  p.plan = hears and NET or BLIND
+  p.due = p.plan[1]
+  local head = table.concat({ "1", p.token, Name(), text }, "\031")
+  local context = A.Context()
+  local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 1
+  if #context > room then context = context:sub(1, math.max(0, room)) end
+  A.pending = p
+  A.stats.asked = A.stats.asked + 1
+  A.Paint(A.Frame(id, head .. "\031" .. context))
+  A.Show("|cff8cccffYou:|r " .. A.Clean(text) .. "\n\n|cff909090" .. Name() .. " is thinking...|r")
+  if not A.ticker then
+    A.ticker = CreateFrame("Frame")
+    A.ticker.wait = 0
+    A.ticker:SetScript("OnUpdate", function(self, e)
+      self.wait = self.wait + (e or 0)
+      if self.wait < 0.3 then return end
+      self.wait = 0
+      O.Try("ai tick", A.Tick)
+    end)
+  end
+  A.ticker:Show()
+end
+function A.Status()
+  local lines = {}
+  local installed = A.Installed()
+  lines[#lines + 1] = "|cffffd100Asking the AI|r  (/owl ai your question)"
+  lines[#lines + 1] = "  Mailboxes: " .. (installed and ("|cff40ff40found|r, " .. (SLOTS - A.slot) .. " of " .. SLOTS .. " unopened (a /reload refills them)")
+    or "|cffff8040not found|r. Start Owl Bridge on the PC once, then exit the game fully and start it again.")
+  local hears = A.Signals()
+  lines[#lines + 1] = "  The ring that says an answer is ready: " .. (hears and "|cff40ff40he can hear it|r"
+    or (A.deaf and "|cffffd870not heard last time, so he checks on a timer instead (a little slower)|r"
+    or "|cffffd870he cannot hear it (is the game's sound off?), so he checks on a timer instead (a little slower)|r"))
+  lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "level, class, where you are, gold, target and quest names") .. "  (/owl aicontext)"
+  lines[#lines + 1] = "  This session: " .. A.stats.asked .. " asked, " .. A.stats.answered .. " answered, " .. A.stats.lost .. " lost." .. (A.pending and "  Thinking about one now." or "")
+  lines[#lines + 1] = "  The game must be windowed or borderless for the bridge to read the question off the screen."
+  for _, line in ipairs(lines) do print(line) end
+  A.Show(table.concat(lines, "\n"))
+end
+O.commands.ai = function(arg, raw)
+  local text = tostring(raw or arg or "")
+  local word = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if word == "" or word == "help" then
+    O.Print("ask me anything: |cffffd870/owl ai where do I train mining?|r  An AI on your PC answers, through the Owl Bridge.")
+    print("   /owl ai status says what is working.  /owl ai again repeats my last answer.  /owl ai cancel drops a question.")
+    print("   Or open the Roost, Ask page, and type in the box at the bottom.")
+  elseif word == "status" then A.Status()
+  elseif word == "cancel" then
+    if A.pending then A.Done(A.pending) A.Tell("Dropped. Ask me again when you like.") else O.Print("I was not thinking about anything.") end
+  elseif word == "again" then
+    local log = type(OwlHUDDB.aiLog) == "table" and OwlHUDDB.aiLog or {}
+    local e = log[#log]
+    if e then O.Print("|cff8cccffYou asked:|r " .. tostring(e.q)) print("   |cffffd870" .. Name() .. ":|r " .. tostring(e.a))
+    else O.Print("I have not answered anything yet.") end
+  else A.Ask(text) end
+end
+O.commands.aistatus = function() A.Status() end
+O.commands.aicontext = function()
+  OwlHUDDB.aiContext = OwlHUDDB.aiContext == false
+  O.Print("what I tell the AI with a question: " .. (OwlHUDDB.aiContext and "|cff40ff40your level, class, where you are, gold, target and quest names|r, so the answer fits you" or "|cffffd870only the question|r"))
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Asking the AI", {
+    { "Asking the AI: what is working", "aistatus", function() return A.Installed() and (A.Signals() and "ready" or "ready, on a timer") or "bridge not set up" end },
+    { "Tell the AI about my character", "aicontext", function() return OwlHUDDB.aiContext ~= false end },
+  } }
+end
+Owl.probe = Owl.probe or {}
+Owl.probe.ai = function()
+  return "installed=" .. tostring(A.Installed()) .. " signals=" .. tostring(A.signals) .. " deaf=" .. tostring(A.deaf) .. " slot=" .. A.slot .. " px=" .. tostring(A.px)
+    .. " asked=" .. A.stats.asked .. " answered=" .. A.stats.answered .. " lost=" .. A.stats.lost .. " pending=" .. tostring(A.pending and A.pending.id or nil)
+end
+end
+
 -- once only: the old zone chime made some people switch the music off. That chime is gone, so the songs, the flight song
 -- and the zone sound are switched back on a single time. Anything turned off after this stays off.
 do
@@ -23043,6 +23458,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Ask him anything: /owl ai where do I train mining? A real AI answers, through the Owl Bridge on your PC (see the Bridge folder). /owl ai status.",
   "Plans: a new page in the Roost for to-dos, reminders when you reach a place, goals and map pins. /owl plans.",
   "Your health, mana and target bars now curve round your character as thorned arcs. /owl barstyle puts them straight again.",
   "The Roost has a new look: a thorned gold frame, the week as a clock, and a picture for every page. /owl roostlook goes back.",

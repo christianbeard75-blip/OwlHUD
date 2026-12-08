@@ -162,3 +162,17 @@ Download the newest copy, replace the `OwlHUD` folder in `Interface\AddOns`, the
 - an update that adds pictures or sounds needs the game **fully closed and started again**.
 
 You do not have to guess: after an update the owl tells you if a restart is owed, and when a friend's owl has a newer build than yours he says an update is out and which of the two it will need. `/owl version` shows the same at any time.
+
+## Asking the AI (the Owl Bridge)
+
+`/owl ai where do I train mining?` and a real AI answers as your owl, in chat and on the Ask page of the Roost. It knows your level, class, zone and quest names, so the answer fits you (`/owl aicontext` switches that off).
+
+An addon cannot reach the internet, so a small program on the same PC carries the words. It is in `OwlHUD\Bridge`:
+
+1. Install [Node.js](https://nodejs.org) and [Claude Code](https://claude.com/claude-code), and sign in once with `claude auth login` (it uses your Claude plan).
+2. Double-click `Start Owl Bridge.bat` and leave the window open while you play.
+3. The first time, it makes 100 small "OwlHUD mail" addons. Exit the game fully and start it again so the game finds them. Leave them ticked.
+
+How it works: the addon paints your question as a strip of coloured squares in the top-left corner of the screen for a moment, the bridge reads the squares off the screen, asks the AI, and writes the answer into the mail addons, which the game reads from disk. It reads nothing from the game's memory and presses no keys. The game must be windowed or borderless. `/owl ai status` says what is working.
+
+This part is unofficial and at your own risk: Blizzard has not said whether tools like this are allowed. Everything else in OwlHUD works without it.
