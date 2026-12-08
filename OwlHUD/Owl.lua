@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 124, 117
+local BUILD, MEDIA_BUILD = 125, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23692,6 +23692,20 @@ function A.Deliver(p, r)
       A.Show(A.last .. "\n\n" .. line)
     end
     if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
+    -- things he was asked to do: only from this short list, whatever the answer says
+    if type(r.cmds) == "table" then
+      local MAY = { name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
+      for i = 1, math.min(#r.cmds, 3) do
+        local cmd = type(r.cmds[i]) == "string" and r.cmds[i]:gsub("[|%c]", " ") or ""
+        local word, rest = cmd:match("^(%S+)%s*(.-)%s*$")
+        word = word and word:lower()
+        local okAi = word ~= "ai" or rest:lower() == "voice on" or rest:lower() == "voice off"
+        if word and MAY[word] and okAi and type(O.commands[word]) == "function" and not (word == "talk" and not rest:lower():match("^[ck]")) then
+          print("   |cff63e3cfHe did:|r /owl " .. word .. (rest ~= "" and (" " .. rest) or ""))
+          O.Try("ai does " .. word, O.commands[word], rest:lower(), rest)
+        end
+      end
+    end
     OwlHUDDB.aiLog = type(OwlHUDDB.aiLog) == "table" and OwlHUDDB.aiLog or {}
     table.insert(OwlHUDDB.aiLog, { q = p.text, a = text, t = Clock() })
     while #OwlHUDDB.aiLog > 20 do table.remove(OwlHUDDB.aiLog, 1) end
@@ -23876,6 +23890,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He can do a few things when you ask: set his talk button, add a to-do, a reminder or a goal, pin where you stand, start the arrow, switch the bars.",
   "Talk to him: /owl talk (or a key: /owl talk key F8), wait for the beep, and speak. With an ElevenLabs key on the PC he hears you and answers in an ElevenLabs voice.",
   "He has a voice: his AI answers are read out loud on your PC. /owl ai voice switches it off and on.",
   "He can lead you: after he names a place, say \"lead me there\" or \"track it\" (or /owl lead) for an arrow and the distance. \"Stop\", a right-click, or arriving ends it.",
