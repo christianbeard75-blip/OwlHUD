@@ -22627,7 +22627,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 118, 117
+local BUILD, MEDIA_BUILD = 119, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -22954,6 +22954,22 @@ P.AddPin = function(name)
   Changed()
   return true, "pinned: " .. name .. " (" .. (Str(Zone()) or "here") .. ", " .. math.floor(x * 100) .. ", " .. math.floor(y * 100) .. "). It is on your world map."
 end
+-- a pin somewhere you are not standing (the AI's answers use this). x and y are 0 to 1.
+P.AddPinAt = function(map, x, y, name, zone)
+  if type(map) ~= "number" or type(x) ~= "number" or type(y) ~= "number" then return false end
+  local d = Mine()
+  name = Trim(name, 40)
+  for i, p in ipairs(d.pins) do if p.ai and p.name == name and p.map == map then table.remove(d.pins, i) break end end   -- asked again: the newer one wins
+  if #d.pins >= FULL then
+    local old
+    for i, p in ipairs(d.pins) do if p.ai then old = i break end end       -- make room by dropping his own oldest, never yours
+    if not old then return false end
+    table.remove(d.pins, old)
+  end
+  d.pins[#d.pins + 1] = { map = map, x = math.floor(x * 10000) / 10000, y = math.floor(y * 10000) / 10000, name = name, zone = Str(zone) or "", at = Clock(), ai = true }
+  Changed()
+  return true
+end
 P.DropPin = function(i) local d = Mine() if d.pins[i] then table.remove(d.pins, i) Changed() return true end end
 O.commands.pin = function(arg, raw)
   local text = Trim(raw or arg, 60)
@@ -23222,6 +23238,13 @@ function A.Context()
     local sub = type(GetSubZoneText) == "function" and plain(GetSubZoneText()) or nil
     add("where", Zone() .. ((type(sub) == "string" and sub ~= "") and (", " .. sub) or ""))
   end)
+  pcall(function()
+    local api = Owl.mapApi
+    if api and api.MySpot then
+      local map, x, y = api.MySpot()
+      if map and type(x) == "number" and type(y) == "number" then add("position", ("%.1f, %.1f"):format(x * 100, y * 100)) end
+    end
+  end)
   pcall(function() local m = Owl.Money and Owl.Money() if type(m) == "number" then add("gold", floor(m / 10000)) end end)
   pcall(function()
     if UnitExists("target") then
@@ -23252,6 +23275,48 @@ function A.Context()
   return table.concat(out, "\n")
 end
 
+-- ---- his map sense: a zone's name to the game's map number, so a place he names can be pinned ----
+function A.MapId(zone)
+  if type(zone) ~= "string" or zone == "" then return nil end
+  local want = zone:lower():gsub("^the ", ""):gsub("[^%a%d]", "")
+  if not A.maps then
+    A.maps = {}
+    pcall(function()
+      if not (C_Map and C_Map.GetMapChildrenInfo) then return end
+      for _, root in ipairs({ 946, 947 }) do
+        local kids = C_Map.GetMapChildrenInfo(root, nil, true)
+        for _, info in ipairs(type(kids) == "table" and kids or {}) do
+          local name, id, kind = Plain(info.name), Plain(info.mapID), Plain(info.mapType)
+          if type(name) == "string" and type(id) == "number" then
+            local key = name:lower():gsub("^the ", ""):gsub("[^%a%d]", "")
+            -- a zone beats a continent or a dungeon floor of the same name
+            if not A.maps[key] or kind == 3 then A.maps[key] = id end
+          end
+        end
+      end
+    end)
+  end
+  if A.maps[want] then return A.maps[want] end
+  -- the zone you are standing in, whatever the list says
+  local here = Zone():lower():gsub("^the ", ""):gsub("[^%a%d]", "")
+  if here == want and Owl.mapApi and Owl.mapApi.MySpot then local map = Owl.mapApi.MySpot() return map end
+  return nil
+end
+function A.Pins(list)
+  local put = {}
+  if type(list) ~= "table" or not (Owl.planner and Owl.planner.AddPinAt) then return put end
+  for i = 1, math.min(#list, 3) do
+    local p = list[i]
+    if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.zone) == "string" then
+      local map = A.MapId(p.zone)
+      local label = A.Clean(type(p.label) == "string" and p.label or p.zone):gsub("||", "")
+      if map and Owl.planner.AddPinAt(map, p.x / 100, p.y / 100, label, p.zone) then
+        put[#put + 1] = label .. " (" .. p.zone .. ", " .. floor(p.x) .. ", " .. floor(p.y) .. ")"
+      end
+    end
+  end
+  return put
+end
 -- ---- telling you ----
 function A.Clean(text)
   text = tostring(text or ""):gsub("\r", ""):gsub("|", "||")
@@ -23309,6 +23374,12 @@ function A.Deliver(p, r)
     end
   end
   if not bad then
+    local okPins, put = pcall(A.Pins, r.pins)
+    if okPins and #put > 0 then
+      local line = "|cff63e3cfPinned on your world map:|r " .. table.concat(put, "; ") .. "."
+      print("   " .. line)
+      A.Show(A.last .. "\n\n" .. line)
+    end
     OwlHUDDB.aiLog = type(OwlHUDDB.aiLog) == "table" and OwlHUDDB.aiLog or {}
     table.insert(OwlHUDDB.aiLog, { q = p.text, a = text, t = Clock() })
     while #OwlHUDDB.aiLog > 20 do table.remove(OwlHUDDB.aiLog, 1) end
@@ -23458,6 +23529,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "When you ask him where something is, he now knows where you stand, looks the spot up, and pins it on your world map.",
   "Ask him anything: /owl ai where do I train mining? A real AI answers, through the Owl Bridge on your PC (see the Bridge folder). /owl ai status.",
   "Plans: a new page in the Roost for to-dos, reminders when you reach a place, goals and map pins. /owl plans.",
   "Your health, mana and target bars now curve round your character as thorned arcs. /owl barstyle puts them straight again.",
