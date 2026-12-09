@@ -14194,7 +14194,7 @@ local function BuildSettings(page)
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
-    { "Asking the AI", { "aistatus", "aicontext", "aivoice", "personanext", "chipin" } },
+    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aivoice", "personanext", "chipin" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 128, 117
+local BUILD, MEDIA_BUILD = 129, 117
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23091,7 +23091,7 @@ end
 do
 local A = { slot = 0, cells = {}, used = 0, stats = { asked = 0, answered = 0, lost = 0, slots = 0 } }
 Owl.ai = A
-local CELL, COLS, ROWS, SLOTS, IDS = 4, 200, 40, 100, 200
+local CELL, COLS, ROWS, SLOTS, IDS = 4, 200, 90, 100, 200
 local AI = MEDIA .. "ai\\"
 local floor = math.floor
 -- when to open a mailbox unasked, in seconds after the question. With the ring working these are only a net.
@@ -23228,15 +23228,59 @@ function A.Paint(bytes)
 end
 
 -- ---- what he tells the AI about you, so the answer fits. /owl aicontext switches it off. ----
+-- what he has overheard lately, and what you have picked up: kept as they happen, so he can be told
+A.heard, A.looted, A.since = {}, {}, Now()
+do
+  local KINDS = { CHAT_MSG_SAY = "says", CHAT_MSG_YELL = "yells", CHAT_MSG_PARTY = "party", CHAT_MSG_PARTY_LEADER = "party", CHAT_MSG_RAID = "raid", CHAT_MSG_RAID_LEADER = "raid",
+    CHAT_MSG_GUILD = "guild", CHAT_MSG_WHISPER = "whispers to me", CHAT_MSG_WHISPER_INFORM = "I whisper to", CHAT_MSG_INSTANCE_CHAT = "group" }
+  for event, kind in pairs(KINDS) do
+    O.On(event, function(msg, who)
+      msg, who = Plain(msg), Plain(who)
+      if type(msg) ~= "string" or msg == "" then return end
+      who = type(who) == "string" and who:gsub("%-.*", "") or "someone"
+      msg = msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1"):gsub("|T.-|t", ""):gsub("[%c|]", " ")
+      if #msg > 110 then msg = msg:sub(1, 110) .. "..." end
+      A.heard[#A.heard + 1] = (kind == "I whisper to" and ("I whisper to " .. who) or (who .. " (" .. kind .. ")")) .. ": " .. msg
+      while #A.heard > 12 do table.remove(A.heard, 1) end
+    end)
+  end
+  O.On("CHAT_MSG_LOOT", function(msg)
+    msg = Plain(msg)
+    if type(msg) ~= "string" then return end
+    local item = msg:match("|Hitem:.-|h%[(.-)%]|h")
+    local mine = type(LOOT_ITEM_SELF) == "string" and msg:find(LOOT_ITEM_SELF:gsub("%%s.*", ""), 1, true) or msg:find("^You receive")
+    if item and mine then
+      A.looted[#A.looted + 1] = item
+      while #A.looted > 10 do table.remove(A.looted, 1) end
+    end
+  end)
+end
 function A.Context(brief)
   if OwlHUDDB.aiContext == false then return "" end
   local out = {}
   local function add(k, v) if v ~= nil and v ~= "" then out[#out + 1] = k .. ": " .. tostring(v) end end
   local function plain(v) v = Plain(v) if type(v) == "string" or type(v) == "number" then return v end return nil end
+  local function num(v) v = Plain(v) return type(v) == "number" and v or nil end
+  local function yes(name, ...) local f = _G[name] if type(f) ~= "function" then return false end local ok, r = pcall(f, ...) return ok and Plain(r) and true or false end
+  local QUALITY = { ["ff9d9d9d"] = "junk", ["ff1eff00"] = "uncommon", ["ff0070dd"] = "rare", ["ffa335ee"] = "epic", ["ffff8000"] = "legendary" }
+  local function item(link)
+    link = Plain(link)
+    if type(link) ~= "string" then return nil end
+    local colour, name = link:match("|c(%x%x%x%x%x%x%x%x)|H.-|h%[(.-)%]|h")
+    name = name or link:match("%[(.-)%]")
+    return name, colour and QUALITY[colour:lower()] or nil
+  end
   pcall(function()
     add("character", Me() .. ", level " .. tostring(Level()) .. " " .. tostring(plain((UnitRace("player"))) or "") .. " " .. tostring(plain((UnitClass("player"))) or ""))
   end)
   pcall(function() add("faction", plain((UnitFactionGroup("player")))) end)
+  pcall(function()
+    local xp, top = num(UnitXP("player")), num(UnitXPMax("player"))
+    if xp and top and top > 0 then
+      local rest = type(GetXPExhaustion) == "function" and num(GetXPExhaustion()) or nil
+      add("experience", floor(xp / top * 100) .. "% through this level, " .. (top - xp) .. " to go" .. (rest and rest > 0 and ", rested" or ""))
+    end
+  end)
   pcall(function()
     local sub = type(GetSubZoneText) == "function" and plain(GetSubZoneText()) or nil
     add("where", Zone() .. ((type(sub) == "string" and sub ~= "") and (", " .. sub) or ""))
@@ -23248,17 +23292,162 @@ function A.Context(brief)
       if map and type(x) == "number" and type(y) == "number" then add("position", ("%.1f, %.1f"):format(x * 100, y * 100)) end
     end
   end)
-  pcall(function() local m = Owl.Money and Owl.Money() if type(m) == "number" then add("gold", floor(m / 10000)) end end)
   pcall(function()
-    if UnitExists("target") then
-      add("target", tostring(plain(UnitName("target")) or "?") .. ", level " .. tostring(plain(UnitLevel("target")) or "?"))
+    local state = {}
+    if yes("UnitAffectingCombat", "player") then state[#state + 1] = "in a fight" end
+    if yes("UnitIsDeadOrGhost", "player") then state[#state + 1] = "dead" end
+    if yes("IsMounted") then state[#state + 1] = "mounted" end
+    if yes("IsResting") then state[#state + 1] = "resting (inn or city)" end
+    if yes("IsSwimming") then state[#state + 1] = "swimming" end
+    if yes("IsIndoors") then state[#state + 1] = "indoors" end
+    if yes("UnitIsPVP", "player") then state[#state + 1] = "flagged for PvP" end
+    if type(IsInInstance) == "function" then
+      local okI, inside, kind = pcall(IsInInstance)
+      if okI and Plain(inside) then state[#state + 1] = "inside an instance (" .. tostring(plain(kind) or "?") .. (type(GetInstanceInfo) == "function" and (": " .. tostring(plain((GetInstanceInfo())) or "")) or "") .. ")" end
     end
+    local hp, hpMax = num(UnitHealth("player")), num(UnitHealthMax("player"))
+    if hp and hpMax and hpMax > 0 then state[#state + 1] = "health " .. floor(hp / hpMax * 100) .. "%" end
+    local mp, mpMax = num(UnitPower("player")), num(UnitPowerMax("player"))
+    if mp and mpMax and mpMax > 0 then state[#state + 1] = "mana " .. floor(mp / mpMax * 100) .. "%" end
+    if #state > 0 then add("right now", table.concat(state, ", ")) end
+  end)
+  pcall(function() local m = Owl.Money and Owl.Money() if type(m) == "number" then add("money", floor(m / 10000) .. " gold " .. floor(m % 10000 / 100) .. " silver") end end)
+  pcall(function()
+    if not UnitExists("target") then return end
+    local bits = { tostring(plain(UnitName("target")) or "?") }
+    local lvl = num(UnitLevel("target"))
+    bits[#bits + 1] = "level " .. (lvl and lvl > 0 and lvl or "?? (far above me)")
+    local class = type(UnitClassification) == "function" and plain(UnitClassification("target")) or nil
+    if class and class ~= "normal" and class ~= "trivial" and class ~= "minus" then bits[#bits + 1] = class end
+    if yes("UnitIsPlayer", "target") then bits[#bits + 1] = "a player, " .. tostring(plain((UnitRace("target"))) or "") .. " " .. tostring(plain((UnitClass("target"))) or "")
+    elseif type(UnitCreatureType) == "function" then bits[#bits + 1] = tostring(plain(UnitCreatureType("target")) or "creature"):lower() end
+    bits[#bits + 1] = yes("UnitCanAttack", "player", "target") and "hostile" or "friendly"
+    local hp, hpMax = num(UnitHealth("target")), num(UnitHealthMax("target"))
+    if yes("UnitIsDead", "target") then bits[#bits + 1] = "dead" elseif hp and hpMax and hpMax > 0 then bits[#bits + 1] = "health " .. floor(hp / hpMax * 100) .. "%" end
+    add("my target", table.concat(bits, ", "))
   end)
   pcall(function()
-    local n = type(GetNumGroupMembers) == "function" and plain(GetNumGroupMembers()) or 0
-    if type(n) == "number" and n > 1 then add("group", ((type(IsInRaid) == "function" and IsInRaid()) and "raid of " or "party of ") .. n) end
+    local n = type(GetNumGroupMembers) == "function" and num(GetNumGroupMembers()) or 0
+    if not n or n < 2 then return end
+    local raid = yes("IsInRaid")
+    local names = {}
+    for i = 1, math.min(raid and n or 4, 12) do
+      local unit = (raid and "raid" or "party") .. i
+      if UnitExists(unit) and not yes("UnitIsUnit", unit, "player") then
+        names[#names + 1] = tostring(plain(UnitName(unit)) or "?") .. " (" .. tostring(num(UnitLevel(unit)) or "?") .. " " .. tostring(plain((UnitClass(unit))) or "") .. (yes("UnitIsDeadOrGhost", unit) and ", dead" or "") .. ")"
+      end
+    end
+    add(raid and ("raid of " .. n) or ("party of " .. n), table.concat(names, ", "))
+  end)
+  if brief then
+    pcall(function() if type(date) == "function" then add("my clock", date("%A %H:%M")) end end)
+    return table.concat(out, "\n")
+  end
+  -- everything from here is the fuller picture, for questions
+  pcall(function()
+    if not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
+    local seen, order = {}, {}
+    for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
+      local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+      local name = unit and plain(UnitName(unit))
+      if type(name) == "string" then
+        local key = name .. (yes("UnitCanAttack", "player", unit) and " (hostile" or " (friendly") .. ", level " .. tostring(num(UnitLevel(unit)) or "?") .. ")"
+        if not seen[key] then seen[key] = 0 order[#order + 1] = key end
+        seen[key] = seen[key] + 1
+      end
+    end
+    local list = {}
+    for i = 1, math.min(#order, 12) do list[#list + 1] = order[i] .. (seen[order[i]] > 1 and (" x" .. seen[order[i]]) or "") end
+    if #list > 0 then add("in sight around me", table.concat(list, "; ")) end
+  end)
+  pcall(function()
+    local names = {}
+    for i = 1, 24 do
+      local name
+      if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then local okA, d = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL") name = okA and type(d) == "table" and plain(d.name) or nil
+      elseif type(UnitBuff) == "function" then name = plain((UnitBuff("player", i))) end
+      if not name then break end
+      names[#names + 1] = name
+    end
+    if #names > 0 then add("buffs on me", table.concat(names, ", ")) end
+    local bad = {}
+    for i = 1, 10 do
+      local name
+      if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then local okA, d = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HARMFUL") name = okA and type(d) == "table" and plain(d.name) or nil
+      elseif type(UnitDebuff) == "function" then name = plain((UnitDebuff("player", i))) end
+      if not name then break end
+      bad[#bad + 1] = name
+    end
+    if #bad > 0 then add("debuffs on me", table.concat(bad, ", ")) end
+  end)
+  pcall(function()
+    if type(GetNumTalentTabs) ~= "function" or type(GetTalentTabInfo) ~= "function" then return end
+    local trees = {}
+    for i = 1, (num(GetNumTalentTabs()) or 0) do
+      local r = { GetTalentTabInfo(i) }
+      local name, points
+      if type(r[1]) == "string" then name, points = r[1], r[3] else name, points = r[2], r[5] end
+      if type(plain(name)) == "string" then trees[#trees + 1] = plain(name) .. " " .. tostring(num(points) or 0) end
+    end
+    if #trees > 0 then add("talent points", table.concat(trees, ", ")) end
+  end)
+  pcall(function()
+    local skills = {}
+    if type(GetNumSkillLines) == "function" and type(GetSkillLineInfo) == "function" then
+      local under
+      for i = 1, (num(GetNumSkillLines()) or 0) do
+        local name, isHeader, _, rank, _, _, top = GetSkillLineInfo(i)
+        name = plain(name)
+        if isHeader then under = type(name) == "string" and name:lower() or ""
+        elseif type(name) == "string" and under and (under:find("profession") or under:find("secondary") or under:find("weapon")) then
+          skills[#skills + 1] = name .. " " .. tostring(num(rank) or "?") .. "/" .. tostring(num(top) or "?")
+        end
+      end
+    elseif type(GetProfessions) == "function" and type(GetProfessionInfo) == "function" then
+      for _, index in ipairs({ GetProfessions() }) do
+        if index then local name, _, rank, top = GetProfessionInfo(index) if plain(name) then skills[#skills + 1] = plain(name) .. " " .. tostring(num(rank) or "?") .. "/" .. tostring(num(top) or "?") end end
+      end
+    end
+    if #skills > 0 then add("skills", table.concat(skills, ", ")) end
+  end)
+  pcall(function()
+    local SLOT = { "head", "neck", "shoulders", false, "chest", "waist", "legs", "feet", "wrists", "hands", "ring", "ring", "trinket", "trinket", "back", "main hand", "off hand", "ranged or relic" }
+    local worn, empty, worst = {}, {}, nil
+    for id, label in ipairs(SLOT) do
+      if label then
+        local name, quality = item(GetInventoryItemLink("player", id))
+        if name then
+          local ilvl
+          if type(GetItemInfo) == "function" then local okG, _, _, _, lv = pcall(GetItemInfo, GetInventoryItemLink("player", id)) ilvl = okG and num(lv) or nil end
+          worn[#worn + 1] = label .. ": " .. name .. ((quality or ilvl) and (" (" .. (quality or "") .. ((quality and ilvl) and ", " or "") .. (ilvl and ("item level " .. ilvl) or "") .. ")") or "")
+          if type(GetInventoryItemDurability) == "function" then
+            local cur, top = GetInventoryItemDurability(id)
+            cur, top = num(cur), num(top)
+            if cur and top and top > 0 then local pct = floor(cur / top * 100) if not worst or pct < worst then worst = pct end end
+          end
+        elseif label ~= "ranged or relic" and label ~= "off hand" then empty[#empty + 1] = label end
+      end
+    end
+    if #worn > 0 then out[#out + 1] = "what I am wearing:\n- " .. table.concat(worn, "\n- ") end
+    if #empty > 0 then add("empty gear slots", table.concat(empty, ", ")) end
+    if worst then add("most damaged piece of gear", worst .. "% durability") end
+  end)
+  pcall(function() if type(GetBindLocation) == "function" then add("my hearthstone is set to", plain(GetBindLocation())) end end)
+  pcall(function()
+    add("this sitting", floor((Now() - A.since) / 60) .. " minutes since I logged in or reloaded" .. ((A.deaths or 0) > 0 and (", " .. A.deaths .. " deaths") or "") .. ((A.handed or 0) > 0 and (", " .. A.handed .. " quests handed in") or ""))
+  end)
+  pcall(function()
+    local d = type(OwlHUDDB.plans) == "table" and OwlHUDDB.plans[Me()] or nil
+    if type(d) ~= "table" then return end
+    local todo, aims = {}, {}
+    for _, t in ipairs(type(d.todos) == "table" and d.todos or {}) do if type(t) == "table" and not t.done and type(t.t) == "string" and #todo < 8 then todo[#todo + 1] = t.t end end
+    for _, t in ipairs(type(d.aims) == "table" and d.aims or {}) do if type(t) == "table" and not t.done and type(t.t or t.text) == "string" and #aims < 6 then aims[#aims + 1] = t.t or t.text end end
+    if #todo > 0 then add("my to-do list", table.concat(todo, "; ")) end
+    if #aims > 0 then add("my goals", table.concat(aims, "; ")) end
   end)
   pcall(function() if type(date) == "function" then add("my clock", date("%A %H:%M")) end end)
+  if #A.looted > 0 then add("the last things I looted", table.concat(A.looted, ", ")) end
+  if OwlHUDDB.aiChat ~= false and #A.heard > 0 then out[#out + 1] = "recent chat near me, oldest first:\n- " .. table.concat(A.heard, "\n- ") end
   -- the quest log, with how far along each one is. Last, so that a very full log is what gets cut short.
   if not brief then pcall(function()
     local lines = {}
@@ -23305,6 +23494,38 @@ function A.Context(brief)
     while #lines > 25 do table.remove(lines) end
     if #lines > 0 then out[#out + 1] = "quests in my log, with progress (" .. #lines .. "):\n" .. table.concat(lines, "\n") end
   end) end
+  -- the bags come last: they are the longest, so they are what a very full strip cuts short
+  pcall(function()
+    local slots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+    if type(slots) ~= "function" then return end
+    local count, order, total, used = {}, {}, 0, 0
+    for bag = 0, 4 do
+      local n = num(slots(bag)) or 0
+      total = total + n
+      for slot = 1, n do
+        local link, stack
+        if C_Container and C_Container.GetContainerItemInfo then
+          local info = C_Container.GetContainerItemInfo(bag, slot)
+          if type(info) == "table" then link, stack = info.hyperlink, info.stackCount end
+        elseif type(GetContainerItemInfo) == "function" then
+          local r = { GetContainerItemInfo(bag, slot) }
+          link, stack = r[7], r[2]
+        end
+        local name, quality = item(link)
+        if name then
+          used = used + 1
+          local key = name .. (quality and quality ~= "junk" and (" (" .. quality .. ")") or (quality == "junk" and " (junk)" or ""))
+          if not count[key] then count[key] = 0 order[#order + 1] = key end
+          count[key] = count[key] + (num(stack) or 1)
+        end
+      end
+    end
+    if total == 0 then return end
+    table.sort(order)
+    local list = {}
+    for i = 1, math.min(#order, 90) do list[#list + 1] = order[i] .. (count[order[i]] > 1 and (" x" .. count[order[i]]) or "") end
+    out[#out + 1] = "in my bags (" .. (total - used) .. " of " .. total .. " slots free): " .. table.concat(list, ", ")
+  end)
   return table.concat(out, "\n")
 end
 
@@ -23943,7 +24164,7 @@ function A.Status()
   lines[#lines + 1] = "  The ring that says an answer is ready: " .. (hears and "|cff40ff40he can hear it|r"
     or (A.deaf and "|cffffd870not heard last time, so he checks on a timer instead (a little slower)|r"
     or "|cffffd870he cannot hear it (is the game's sound off?), so he checks on a timer instead (a little slower)|r"))
-  lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "level, class, where you are, gold, target, and your quests with their progress") .. "  (/owl aicontext)"
+  lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "all he can see: gear, bags, quests, talents, skills, buffs, party, target, what is around, recent chat") .. "  (/owl aicontext)"
   lines[#lines + 1] = "  Talking to him: /owl talk" .. (Str(OwlHUDDB.aiTalkKey) and (", or press " .. OwlHUDDB.aiTalkKey) or "  (/owl talk key F8 puts it on a key)") .. ". Needs an ElevenLabs key on the PC."
   lines[#lines + 1] = "  Speaking up on his own: " .. A.ChipMode() .. ", " .. (A.stats.chips or 0) .. " so far  (/owl chipin off, rare, some, often)"
   lines[#lines + 1] = "  Personality: " .. select(2, A.Persona()) .. "  (/owl persona)"
@@ -24069,14 +24290,19 @@ O.commands.ai = function(arg, raw)
 end
 O.commands.aistatus = function() A.Status() end
 O.commands.aivoice = function() O.commands.ai("voice", "voice") end
+O.commands.aichat = function()
+  OwlHUDDB.aiChat = OwlHUDDB.aiChat == false
+  O.Print("letting me hear the chat around you (say, party, raid, guild, whispers) and pass it to the AI with your questions: " .. (OwlHUDDB.aiChat and "|cff40ff40on|r" or "|cffff4040off|r"))
+end
 O.commands.aicontext = function()
   OwlHUDDB.aiContext = OwlHUDDB.aiContext == false
-  O.Print("what I tell the AI with a question: " .. (OwlHUDDB.aiContext and "|cff40ff40your level, class, where you are, gold, target, and your quests with their progress|r, so the answer fits you" or "|cffffd870only the question|r"))
+  O.Print("what I tell the AI with a question: " .. (OwlHUDDB.aiContext and "|cff40ff40everything I can see: your gear, bags, quests, talents, skills, buffs, party, target, what is around you and recent chat|r, so the answer fits you" or "|cffffd870only the question|r"))
 end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Asking the AI", {
     { "Asking the AI: what is working", "aistatus", function() return A.Installed() and (A.Signals() and "ready" or "ready, on a timer") or "bridge not set up" end },
     { "Tell the AI about my character", "aicontext", function() return OwlHUDDB.aiContext ~= false end },
+    { "Let him hear the chat around me", "aichat", function() return OwlHUDDB.aiChat ~= false end },
     { "Read his answers out loud", "aivoice", function() return OwlHUDDB.aiVoice ~= false end },
     { "His personality", "personanext", function() local _, name = A.Persona() return name end },
     { "He speaks up on his own", "chipin", function() return A.ChipMode() end },
@@ -24104,6 +24330,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He sees far more: your gear, bags, talents, skills, buffs, party, target, what is around you, recent chat and loot. And he has eyes: ask him to look at your screen. /owl aichat stops him hearing chat.",
   "He chips in: a line of his own when you level, die, hand in a quest, find something rare or reach a new place. /owl chipin off, rare, some or often.",
   "Personalities: /owl persona lists twenty-five (sassy, pirate, coward, villain, doom prophet...) and /owl persona custom makes your own. Or just tell him to be sassier.",
   "He can see your quest log: which quests are done and ready to hand in, and how far along the rest are. Ask him what to do next.",

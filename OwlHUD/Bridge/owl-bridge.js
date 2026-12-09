@@ -18,7 +18,7 @@ const path = require('path');
 const os = require('os');
 const cp = require('child_process');
 
-const SLOTS = 100, IDS = 200, COLS = 200, ROWS = 40;
+const SLOTS = 100, IDS = 200, COLS = 200, ROWS = 100;
 const MAGIC1 = 0xB7, MAGIC2 = 0x0A;
 
 const HERE = __dirname;
@@ -48,6 +48,7 @@ const DEFAULTS = {
   elevenVoice: '',        // with an ElevenLabs key (elevenlabs-key.txt): the name of the ElevenLabs voice he speaks in. Empty: the first in your list. "node owl-bridge.js voices" lists them.
   elevenModel: 'eleven_v4',   // the ElevenLabs speech model. eleven_v4 is the most expressive and acts out [tags]; eleven_flash_v2_5 is quicker and cheaper
   sttModel: 'scribe_v2',  // the ElevenLabs model that turns your speech into words
+  eyes: true,             // lets him take one picture of the game window when you ask him to look at something
   chipModel: 'sonnet',    // the model for the short remarks he makes on his own: a lighter one, since there are many of them
   // who the owl is: their own story. Change it to anything you like; it colours how they talk.
   lore: "You are an Oathwing: a guardian spirit in the shape of an owl. Aviana, Mistress of Birds, sent you at the bidding of the moon goddess Elune, and you swore the Oath of the Long Watch to this one mortal: to guide them, guard them and never leave their shoulder. You have watched over heroes for a thousand years, and this one is yours now. Your nature: fierce, funny and devoted, with big feelings you never hide. You are quick to laugh, quick to anger on their behalf, and you take anything that hurts them personally. Your humour is warm and lively: teasing, gleeful, a little wicked. Never flat, dry or deadpan. You get excited, proud, outraged and delighted, and it shows: you gasp, you cheer, you threaten their enemies in colourful ways. You are loyal to the bone. You use their name often, tell them straight when a plan is stupid, and then back them anyway. You love night air, high perches, a good fight and a job finished properly. You dislike rain, gnomish machines, murlocs and being woken at midday. Quirks: you keep score (kills, coins, their narrow escapes), and now and then you mention an old hero you once guarded. Flaws: hot-headed, stubborn, a touch jealous of other companions, and too proud to say sorry first. You have wants of your own: to see this one become great, and one day to have a perch that is truly yours.",
@@ -130,7 +131,7 @@ function parsePayload(buf) {
   const f = buf.toString('utf8').split('\x1f');
   if (f[0] !== '1' || f.length < 4) return null;
   if (!/^[a-z0-9]{4,12}$/.test(f[1])) return null;
-  return { token: f[1], owl: (f[2] || 'Owl').slice(0, 40), question: (f[3] || '').trim().slice(0, 400), context: (f[4] || '').slice(0, 3000), flags: (f[5] || '').slice(0, 20), persona: (f[6] || '').slice(0, 260) };
+  return { token: f[1], owl: (f[2] || 'Owl').slice(0, 40), question: (f[3] || '').trim().slice(0, 400), context: (f[4] || '').slice(0, 9000), flags: (f[5] || '').slice(0, 20), persona: (f[6] || '').slice(0, 260) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -364,18 +365,21 @@ function personaLines(persona, acted) {
     'Stay in that character in every sentence, and enjoy it. The information itself must stay correct and just as useful: the act changes how you say it, never what is true. Still no markdown, and still within the word limit.',
   ];
 }
-function systemPrompt(owl, cfg, acted, persona, search, memory) {
+function systemPrompt(owl, cfg, acted, persona, search, memory, look) {
   return [
     'You are ' + owl + ', a small talking owl who is the player\'s companion inside OwlHUD, an addon for World of Warcraft.',
     'The player is asking you something from inside the game. The game is "World of Warcraft: Forever", which plays like classic-era World of Warcraft: level cap 60, the original zones, dungeons and raids such as Molten Core and Zul\'Gurub.',
     'Answer as ' + owl + ': ' + (personaLines(persona, acted).length ? 'brief' : 'warm, plain and brief') + '. At most ' + cfg.maxWords + ' words. Lead with the answer.',
     'Plain text only. No markdown, no asterisks, no bullet symbols, no headings, no emoji. Short paragraphs are fine.',
-    'You are given facts about the character (level, class, where they are) and their quest log with progress: each quest shows its objectives as done/needed, and one marked DONE is finished and only needs handing in. Use these when they matter (what to do next, what is nearly finished, where to hand in) and do not read the whole list back.',
+    'You are given what you can see of the character right now, as facts: level, experience, where they stand, what state they are in, money, target, party, what is in sight, buffs, talents, skills, every piece of gear they wear, their bags, their to-dos and goals, what they last looted, recent chat near them, and their quest log with progress (objectives as done/needed; one marked DONE only needs handing in). This is your own sight and hearing: speak from it naturally ("that helm", "Lyle just said"), use what matters, notice things worth noticing, and never recite the lists or say you were given facts.',
     search
       ? 'For this answer you have web search, because the player asked you to look it up. Search for: ' + String(search).slice(0, 200) + '. Use at most two searches (classic-era World of Warcraft databases and wikis are the right sources), then answer precisely. Do not describe the searching; just answer, in your own voice.'
       : (cfg.webSearch
         ? 'You cannot look anything up in this reply: answer from what you know, the way a well-travelled companion would. Coordinates, drop rates and quest steps are easy to get wrong from memory, so when the exact detail matters and you are not sure, give your best short answer, say you are not certain, and offer once to look it up ("Want me to check?"). Never offer for small talk. If the player asks you to look something up, search, check or find out for sure, or says yes after you offered, then do not answer at all: reply with exactly one line,   LOOKUP: what to search for   and nothing else.'
         : 'If you are not sure of a detail, say so in a few words instead of guessing. Coordinates, drop rates and quest steps are easy to get wrong.'),
+    look
+      ? 'For this answer you can see the player\'s screen: a picture of their game, just taken, is the file ' + look + ' in your working folder. Open it with the Read tool first, then answer what they asked about what is on it, as yourself, perched on their shoulder and seeing what they see. Never mention a file, a picture, a screenshot or a tool: you are simply looking.'
+      : 'You cannot see the screen in this reply; you know only the facts you are given. If the player asks you to look at something, asks what is on their screen or in front of them, how something looks, or to read something off the screen, then do not answer at all: reply with exactly one line,   LOOK   and nothing else.',
     'Talk like a companion, not a help desk. When the player is only chatting, joking or thinking aloud, chat back in one to three sentences and leave it there: do not steer the reply toward advice, their quest log or what they should do next. Give help when they ask for help.',
     'The facts may include "position": where the player stands on the zone map, as x, y from 0 to 100 (0, 0 is the top-left corner, so a larger y is further south). Use it for directions such as "north-east of you".',
     'When your answer points the player to a place, give its map coordinates in the text, and then end with one last line for each place (three at most), exactly in this form and with nothing after it:',
@@ -480,12 +484,12 @@ function askClaude(q, history, cfg, extra) {
   return new Promise((resolve) => {
     const exe = findClaude(cfg);
     if (!exe) return resolve({ ok: false, text: 'I cannot find Claude Code on this PC. Install it from claude.com/claude-code, sign in, then ask me again.' });
-    const work = path.join(os.tmpdir(), 'owl-bridge-work');
-    try { fs.mkdirSync(work, { recursive: true }); } catch (e) { /* it will say */ }
+    const work = workDir();
     const chip = !!(q.flags && q.flags.includes('c'));
     const args = ['-p', '--strict-mcp-config', '--safe-mode', '--no-session-persistence', '--model', chip ? (cfg.chipModel || cfg.model) : cfg.model,
-      '--output-format', 'json', '--system-prompt', chip ? chipPrompt(q.owl, cfg, acts(q, cfg), q.persona, extra && extra.memory) : systemPrompt(q.owl, cfg, acts(q, cfg), q.persona, extra && extra.search, extra && extra.memory)];
-    if (extra && extra.search && cfg.webSearch && !chip) args.push('--tools', 'WebSearch', '--allowedTools', 'WebSearch');
+      '--output-format', 'json', '--system-prompt', chip ? chipPrompt(q.owl, cfg, acts(q, cfg), q.persona, extra && extra.memory) : systemPrompt(q.owl, cfg, acts(q, cfg), q.persona, extra && extra.search, extra && extra.memory, extra && extra.look)];
+    if (extra && extra.look && !chip) args.push('--tools', 'Read', '--allowedTools', 'Read');
+    else if (extra && extra.search && cfg.webSearch && !chip) args.push('--tools', 'WebSearch', '--allowedTools', 'WebSearch');
     else args.push('--tools', '');
     let out = '', err = '', done = false;
     const finish = (r) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
@@ -584,6 +588,16 @@ function runPs(script, args, onLine) {
     child.on('error', (e) => resolve({ code: -1, out, err: e.message }));
     child.on('close', (code) => resolve({ code, out, err }));
   });
+}
+// one picture of the game window, for when he is asked to look. Returns its file name inside the work folder, or null.
+const workDir = () => { const d = path.join(os.tmpdir(), 'owl-bridge-work'); try { fs.mkdirSync(d, { recursive: true }); } catch (e) { /* it will say */ } return d; };
+async function shoot() {
+  const name = 'screen.jpg';
+  const file = path.join(workDir(), name);
+  try { fs.unlinkSync(file); } catch (e) { /* none */ }
+  const r = await runPs('shot.ps1', ['-Out', file]);
+  if (r.code !== 0 || !/^DONE/m.test(r.out) || !fs.existsSync(file)) { log('could not look at the screen:', (r.err || r.out).trim().slice(0, 200)); return null; }
+  return name;
 }
 // listen to the microphone until you stop talking, and turn it into words
 async function hear(cfg) {
@@ -750,6 +764,17 @@ function createBridge(cfg, opts) {
         }
         if (!r) r = ask ? await ask(q, chip ? remarks.slice(-6) : history.slice(-4), cfg, { memory }) : { ok: false, text: 'The bridge is set to an AI it does not know ("' + cfg.agent + '"). Set "agent" to "claude" in config.json.' };
         // he was asked to look it up: say so, then answer again with the web to hand
+        // he was asked to look at the screen: take one picture of the game window, and answer again with it to hand
+        if (r.ok && !chip && cfg.eyes !== false && /^\s*\**LOOK\**\s*[.!]?\s*$/im.test(r.text) && !/LOOKUP:/i.test(r.text)) {
+          log('looking at the screen');
+          const shot = await (opts.shoot || shoot)();
+          if (!shot) r = { ok: false, text: 'I tried to look and could not see your screen. Is the game on screen and not minimised?' };
+          else {
+            r = await ask(q, history.slice(-4), cfg, { memory, look: shot });
+            try { fs.unlinkSync(path.join(workDir(), shot)); } catch (e) { /* gone */ }
+            if (r.ok && /^\s*\**LOOK\**\s*[.!]?\s*$/im.test(r.text)) r = { ok: false, text: 'I looked and somehow saw nothing. Ask me once more.' };
+          }
+        }
         const look = r.ok && !chip && cfg.webSearch && String(r.text).match(/^\s*\**LOOKUP:\**\s*(.{2,200})\s*$/im);
         if (look) {
           log('looking up: ' + look[1].trim());
@@ -847,6 +872,12 @@ async function main() {
     const tq = { owl: 'Banjo', question, flags: 'v' + (process.env.OWL_CHIP ? 'c' : ''), persona: process.env.OWL_PERSONA || '', context: 'character: Tester, level 10 Human Paladin\nwhere: Elwynn Forest, Goldshire' };
     const tm = loadMemory();
     let r = await AGENTS[cfg.agent](tq, [], cfg, { memory: tm });
+    if (r.ok && /^\s*\**LOOK\**\s*[.!]?\s*$/im.test(r.text)) {
+      console.log('LOOK (' + ((Date.now() - began) / 1000).toFixed(1) + 's)');
+      const shot = await shoot();
+      console.log('shot: ' + shot);
+      if (shot) { r = await AGENTS[cfg.agent](tq, [], cfg, { memory: tm, look: shot }); try { fs.unlinkSync(path.join(workDir(), shot)); } catch (e) { /* gone */ } }
+    }
     const look = r.ok && String(r.text).match(/^\s*\**LOOKUP:\**\s*(.{2,200})\s*$/im);
     if (look) { console.log('LOOKUP ' + look[1].trim() + ' (' + ((Date.now() - began) / 1000).toFixed(1) + 's)'); r = await AGENTS[cfg.agent](tq, [], cfg, { memory: tm, search: look[1].trim() }); }
     r.text = takeMemory(r.text, { notes: [] }).text === r.text ? r.text : (console.log('MEMORY LINES: ' + r.text.split('\n').filter((l) => /REMEMBER:|FORGET:/i.test(l)).join(' | ')), takeMemory(r.text, null).text);
