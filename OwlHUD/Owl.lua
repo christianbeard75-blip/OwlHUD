@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 134, 130
+local BUILD, MEDIA_BUILD = 135, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23112,7 +23112,7 @@ end
 -- the files were made after the game started.)
 function A.Signals()
   if A.deaf then return false end
-  if not A.signals then A.signals = A.Rings("ctl\\valid.wav") and not A.Rings("ctl\\empty.wav") end
+  if not A.signals then A.signals = A.Rings("ctl\\valid.ogg") and not A.Rings("ctl\\empty.ogg") end
   return A.signals
 end
 function A.MailName(i) return ("OwlMail_%03d"):format(i) end
@@ -24221,7 +24221,7 @@ function A.NextId()
   local hears = A.Signals()
   for _ = 1, IDS do
     seq = seq % IDS + 1
-    if not hears or not (A.Rings(("ack\\%03d.wav"):format(seq)) or A.Rings(("sig\\%03d.wav"):format(seq))) then
+    if not hears or not (A.Rings(("ack\\%03d.ogg"):format(seq)) or A.Rings(("sig\\%03d.ogg"):format(seq))) then
       OwlHUDDB.aiSeq = seq
       return seq, hears
     end
@@ -24321,7 +24321,7 @@ function A.Tick()
   if not p then A.Done() return end
   local t = Now() - p.at
   if not p.strip then
-    if p.signals and A.Rings(("ack\\%03d.wav"):format(p.id)) then
+    if p.signals and A.Rings(("ack\\%03d.ogg"):format(p.id)) then
       p.strip, p.heard = "read", true
       A.strip:Hide()
       if p.listen then A.Listening(p) end
@@ -24329,6 +24329,14 @@ function A.Tick()
       p.strip = "timed"
       A.strip:Hide()
       if p.listen then A.Listening(p) end
+    elseif p.signals and t > 5 and not p.blindNow then
+      -- no ring yet: perhaps the bridge is slow, perhaps the ring cannot be heard after all. Start checking on a timer as well.
+      p.blindNow = true
+      if not p.chip then
+        p.plan, p.step = BLIND, 1
+        while BLIND[p.step] and BLIND[p.step] <= t do p.step = p.step + 1 end
+        p.due = BLIND[p.step]
+      end
     elseif t > 14 and p.chip then
       A.Done(p)
       A.chipQuiet = Now() + 600              -- the bridge is not there: no remarks for ten minutes
@@ -24340,7 +24348,7 @@ function A.Tick()
       O.Print("|cffff8040I cannot tell whether the bridge read that.|r  Is Owl Bridge running on your PC? I will keep listening for a minute in case it did.")
     end
   end
-  if p.signals and not p.rung and A.Rings(("sig\\%03d.wav"):format(p.id)) then
+  if p.signals and not p.rung and A.Rings(("sig\\%03d.ogg"):format(p.id)) then
     p.rung, p.heard, p.due, p.tries = true, true, t, 0
     if not p.strip then p.strip = "read" A.strip:Hide() end
   end
@@ -24723,7 +24731,7 @@ do
         if not OwlHUDDB.aiHandsFree then self:Hide() return end
         if A.pending or not A.Signals() then return end
         local nextId = (Num(OwlHUDDB.aiSeq) or 0) % IDS + 1
-        if A.wakeSeen ~= nextId and A.Rings(("sig\\%03d.wav"):format(nextId)) and not A.Rings(("ack\\%03d.wav"):format(nextId)) then
+        if A.wakeSeen ~= nextId and A.Rings(("sig\\%03d.ogg"):format(nextId)) and not A.Rings(("ack\\%03d.ogg"):format(nextId)) then
           A.wakeSeen = nextId
           O.Try("hands-free", A.Listen)
         end
