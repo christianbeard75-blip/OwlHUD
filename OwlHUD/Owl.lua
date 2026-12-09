@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 131, 130
+local BUILD, MEDIA_BUILD = 133, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23711,6 +23711,42 @@ function A.Bind()
 end
 O.On("PLAYER_LOGIN", function() if Str(OwlHUDDB.aiTalkKey) then O.Try("talk key", A.Bind) end end)
 O.On("PLAYER_REGEN_ENABLED", function() if A.bindLater then O.Try("talk key", A.Bind) end end)
+-- The MelloUI controller bars: four clusters (no trigger, LT, RT, LT+RT), each with the d-pad and the face buttons.
+-- Given the buttons of a combo, this finds the bar slot that combo presses. nil when those bars are not there.
+function A.PadSlot(names)
+  if type(_G.MelloUIPadBar1Button1) ~= "table" then return nil end
+  local lt, rt, rest = false, false, {}
+  for _, n in ipairs(names) do
+    if n == "PADLTRIGGER" then lt = true elseif n == "PADRTRIGGER" then rt = true else rest[#rest + 1] = n end
+  end
+  if #rest ~= 1 then return nil end
+  local index = ({ PADDUP = 1, PADDRIGHT = 2, PADDDOWN = 3, PADDLEFT = 4, PAD4 = 5, PAD2 = 6, PAD1 = 7, PAD3 = 8 })[rest[1]]
+  local bar = (lt and rt and 4) or (lt and 2) or (rt and 3) or 1
+  local button = index and _G["MelloUIPadBar" .. bar .. "Button" .. index] or nil
+  local slot = type(button) == "table" and Num(Plain(button.action)) or nil
+  if not slot or slot < 1 then return nil end
+  return slot, (lt and "LT + " or "") .. (rt and "RT + " or "") .. rest[1]:gsub("^PADD", "d-pad "):gsub("^PAD1", "A"):gsub("^PAD2", "B"):gsub("^PAD3", "X"):gsub("^PAD4", "Y"):lower():gsub("^%l", string.upper)
+end
+-- put a macro in a bar slot. replace: allowed to push out what is there. Returns true, or false and what was in the way.
+function A.PlaceMacro(macro, slot, replace)
+  local there
+  if type(HasAction) == "function" and Plain(HasAction(slot)) then
+    local kind, id = GetActionInfo(slot)
+    local okN, mine = pcall(GetMacroIndexByName, macro)
+    if kind == "macro" and okN and id == mine then return true end            -- already there
+    if kind == "spell" then
+      if C_Spell and C_Spell.GetSpellName then there = Plain(C_Spell.GetSpellName(id)) elseif type(GetSpellInfo) == "function" then there = Plain((GetSpellInfo(id))) end
+    elseif kind == "macro" and type(GetMacroInfo) == "function" then there = Plain((GetMacroInfo(id)))
+    elseif kind == "item" and type(GetItemInfo) == "function" then there = Plain((GetItemInfo(id))) end
+    there = type(there) == "string" and there or "something"
+    if not replace then return false, there end
+  end
+  if type(ClearCursor) == "function" then pcall(ClearCursor) end
+  pcall(PickupMacro, macro)
+  pcall(PlaceAction, slot)
+  if type(ClearCursor) == "function" then pcall(ClearCursor) end              -- what was there comes off the bar
+  return true, there
+end
 -- ---- your mount on one button: /owl mount lt rt down (or /owl mount F5). It makes a macro that mounts and dismounts,
 -- and puts it in the bar slot that those buttons press, or binds it to the key if that is no bar slot. ----
 do
@@ -23803,8 +23839,17 @@ do
       return
     end
     -- the buttons, as the game names the press: held triggers and bumpers become its modifier keys
-    local names, key = {}, nil
-    for word in text:gmatch("%S+") do names[#names + 1] = (A.PAD and A.PAD[word]) or word:upper() end
+    local names, key, replace = {}, nil, false
+    for word in text:gmatch("%S+") do
+      if word == "replace" then replace = true else names[#names + 1] = (A.PAD and A.PAD[word]) or word:upper() end
+    end
+    local padSlot, padSays = A.PadSlot(names)
+    if padSlot then
+      local ok, there = A.PlaceMacro(MACRO, padSlot, replace)
+      if ok then O.Print("|cff40ff40done:|r " .. name .. " is on |cffffd870" .. padSays .. "|r" .. (there and (", in place of " .. there) or "") .. ". One press mounts, another gets you off.")
+      else O.Print("|cffff8040" .. padSays .. " already holds " .. tostring(there) .. "|r, so I left it alone. To push it out: /owl mount " .. text .. " replace") end
+      return
+    end
     if #names == 1 then key = names[1] else key = A.ComboKey and A.ComboKey(names) or nil end
     local tried = {}
     local function place(k)
@@ -23847,6 +23892,66 @@ do
     if type(PickupMacro) == "function" then pcall(PickupMacro, MACRO) end
     O.Print("|cffff8040I could not find the bar slot those buttons press.|r  I tried " .. table.concat(tried, ", ") .. ".  Your held-button settings: Shift=" .. tostring(Plain(Q("GetCVar", "GamePadEmulateShift"))) .. " Ctrl=" .. tostring(Plain(Q("GetCVar", "GamePadEmulateCtrl"))) .. " Alt=" .. tostring(Plain(Q("GetCVar", "GamePadEmulateAlt"))) .. ".  The mount button is on your cursor instead: drop it on a slot, or send this line to Claude.")
   end
+end
+-- /owl padinfo: writes down how this controller and its bars are wired (bindings, bar slots, the buttons on screen),
+-- then reloads so the notes are saved where Claude can read them. Nothing is changed.
+O.commands.padinfo = function()
+  local info = { at = Clock(), binds = {}, slots = {}, frames = {}, cvars = {} }
+  for _, cv in ipairs({ "GamePadEmulateShift", "GamePadEmulateCtrl", "GamePadEmulateAlt", "GamePadEnable", "GamePadCursorLeftClick", "GamePadCursorRightClick", "GamePadEmulateTapWindowMs", "GamePadAbbreviatedBindingReverse" }) do
+    info.cvars[cv] = tostring(Plain(Q("GetCVar", cv)))
+  end
+  pcall(function()
+    for i = 1, (Num(Plain(GetNumBindings())) or 0) do
+      local r = { GetBinding(i) }
+      local keys = {}
+      for k = 3, #r do if type(r[k]) == "string" and r[k]:find("PAD") then keys[#keys + 1] = r[k] end end
+      if #keys > 0 then info.binds[#info.binds + 1] = tostring(r[1]) .. " = " .. table.concat(keys, " | ") end
+    end
+  end)
+  pcall(function()
+    for _, mod in ipairs({ "", "SHIFT-", "CTRL-", "ALT-", "CTRL-SHIFT-", "ALT-SHIFT-", "ALT-CTRL-", "ALT-CTRL-SHIFT-" }) do
+      for _, b in ipairs({ "PADDDOWN", "PADDUP", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2", "PAD3", "PAD4", "PADLSHOULDER", "PADRSHOULDER", "PADLTRIGGER", "PADRTRIGGER" }) do
+        local a = Plain(Q("GetBindingAction", mod .. b, true))
+        if type(a) == "string" and a ~= "" then info.binds[#info.binds + 1] = "KEY " .. mod .. b .. " -> " .. a end
+      end
+    end
+  end)
+  pcall(function()
+    for slot = 1, 180 do
+      if Plain(HasAction(slot)) then
+        local kind, id = GetActionInfo(slot)
+        local name
+        if kind == "spell" then
+          if C_Spell and C_Spell.GetSpellName then name = Plain(C_Spell.GetSpellName(id)) elseif type(GetSpellInfo) == "function" then name = Plain((GetSpellInfo(id))) end
+        elseif kind == "macro" and type(GetMacroInfo) == "function" then name = Plain((GetMacroInfo(id)))
+        elseif kind == "item" and type(GetItemInfo) == "function" then name = Plain((GetItemInfo(id))) end
+        info.slots[#info.slots + 1] = slot .. " " .. tostring(kind) .. " " .. tostring(id) .. " " .. tostring(name)
+      end
+    end
+  end)
+  pcall(function()
+    local f = EnumerateFrames()
+    local n = 0
+    while f and n < 400 do
+      pcall(function()
+        if f.IsVisible and f:IsVisible() and f.GetObjectType and (f:GetObjectType() == "CheckButton" or f:GetObjectType() == "Button") then
+          local action = f.action or (f.GetAttribute and f:GetAttribute("action"))
+          local name = f.GetName and f:GetName()
+          if action or (type(name) == "string" and (name:find("Action") or name:find("Gamepad") or name:find("GamePad") or name:find("ConsolePort") or name:find("CPB"))) then
+            local x, y = f:GetCenter()
+            local sc = f:GetEffectiveScale()
+            n = n + 1
+            info.frames[#info.frames + 1] = tostring(name) .. " action=" .. tostring(action) .. " at " .. floor((x or 0) * sc) .. "," .. floor((y or 0) * sc) .. " type=" .. tostring(f.GetAttribute and f:GetAttribute("type")) .. " parent=" .. tostring(f.GetParent and f:GetParent() and f:GetParent().GetName and f:GetParent():GetName())
+          end
+        end
+      end)
+      f = EnumerateFrames(f)
+    end
+  end)
+  info.screen = tostring(Plain(Q("GetScreenWidth"))) .. "x" .. tostring(Plain(Q("GetScreenHeight"))) .. " scale " .. tostring(UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
+  OwlHUDDB.padInfo = info
+  O.Print("noted how your controller is wired (" .. #info.binds .. " bindings, " .. #info.slots .. " filled slots, " .. #info.frames .. " buttons on screen). Reloading now so it is saved for Claude. If nothing happens, type /reload yourself.")
+  if type(ReloadUI) == "function" then pcall(ReloadUI) elseif C_UI and C_UI.Reload then pcall(C_UI.Reload) end
 end
 -- a controller combo that makes him listen: /owl talk combo lt rt down. The pad is only looked at, never taken over,
 -- so those buttons still do whatever else they are bound to.
@@ -23975,12 +24080,28 @@ O.commands.talk = function(arg, raw)
         end
       end)
     else
-      local names, bad = {}, nil
+      local names, bad, replace = {}, nil, false
       for word in combo:gmatch("%S+") do
         local name = A.PAD[word] or (word:upper():match("^PAD%w+$"))
-        if name then names[#names + 1] = name else bad = word end
+        if word == "replace" then replace = true elseif name then names[#names + 1] = name else bad = word end
       end
       if bad or #names < 2 then O.Print("I did not understand " .. (bad and ("\"" .. bad .. "\"") or "that") .. ".  Like this: /owl talk combo lt rt down") return end
+      local padSlot, padSays = A.PadSlot(names)
+      if padSlot and type(CreateMacro) == "function" then
+        if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("not in a fight. Try again when it is over.") return end
+        local okI, index = pcall(GetMacroIndexByName, "OwlTalk")
+        if not (okI and (Num(index) or 0) > 0) then
+          local okC, made = pcall(CreateMacro, "OwlTalk", "INV_Misc_Ear_Human_02", "/owl talk", false)
+          if not okC or not made then O.Print("could not make the macro. Your general macro list may be full: delete one and try again.") return end
+        end
+        local ok, there = A.PlaceMacro("OwlTalk", padSlot, replace)
+        if ok then
+          OwlHUDDB.aiTalkCombo = nil
+          A.Combo()
+          O.Print("|cff40ff40done:|r press |cffffd870" .. padSays .. "|r, wait for the beep, and speak to me" .. (there and (". It took the place of " .. there) or "") .. ".")
+        else O.Print("|cffff8040" .. padSays .. " already holds " .. tostring(there) .. "|r, so I left it alone. To push it out: /owl talk combo " .. combo:gsub("^%s+", ""):gsub("%s+$", "") .. " replace") end
+        return
+      end
       OwlHUDDB.aiTalkCombo = names
       A.Combo()
       local can = A.PadHeld(names) ~= nil
