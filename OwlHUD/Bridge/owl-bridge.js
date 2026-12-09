@@ -398,6 +398,7 @@ function systemPrompt(owl, cfg, acted, persona, search, memory, look) {
     '  barstyle                   switch the health bars between curved and straight.',
     '  name Hoot                  change your own name to the one they give.',
     '  chipin off                 how often you speak up on your own: off, rare, some or often.',
+    '  mount lt rt down           put their mount on one controller button or combo (or "mount F5" for a key): one press mounts, another dismounts. They must be mounted when you do it.',
     '  persona sassy              change your personality when they ask you to be different. One of: herself, sassy, sage, bloodthirsty, coward, pirate, veteran, snob, sergeant, tinfoil, bard, goblin, doom, hype, diva, noir, mother, villain, sleepy, scholar, charmer, gremlin, deadpan, cowboy, knight. Answer this one in the NEW personality.',
     '  plans                      open the Plans page.     book some word   open the encyclopedia at a word.     mounts   open the rare mount guide.',
     'If they ask for something not on that list, say plainly that you cannot do that one yet.',
@@ -688,7 +689,7 @@ function takePins(text) {
   return { text: kept.join('\n'), pins };
 }
 // "DO: talk combo lt rt down" lines become OwlHUD commands the addon runs. Only these, and the addon checks again.
-const DO_WORDS = ['chipin', 'persona', 'name', 'talk', 'lead', 'pin', 'todo', 'remind', 'when', 'aim', 'ai', 'barstyle', 'plans', 'book', 'mounts'];
+const DO_WORDS = ['mount', 'chipin', 'persona', 'name', 'talk', 'lead', 'pin', 'todo', 'remind', 'when', 'aim', 'ai', 'barstyle', 'plans', 'book', 'mounts'];
 function takeDo(text) {
   const cmds = [];
   const kept = [];

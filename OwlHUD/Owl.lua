@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 130, 130
+local BUILD, MEDIA_BUILD = 131, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23711,6 +23711,143 @@ function A.Bind()
 end
 O.On("PLAYER_LOGIN", function() if Str(OwlHUDDB.aiTalkKey) then O.Try("talk key", A.Bind) end end)
 O.On("PLAYER_REGEN_ENABLED", function() if A.bindLater then O.Try("talk key", A.Bind) end end)
+-- ---- your mount on one button: /owl mount lt rt down (or /owl mount F5). It makes a macro that mounts and dismounts,
+-- and puts it in the bar slot that those buttons press, or binds it to the key if that is no bar slot. ----
+do
+  local MACRO = "OwlMount"
+  -- what you ride: worked out from what you are sitting on right now, else from your mount list, spells and bags
+  local function FindMount()
+    local buffs = {}
+    for i = 1, 40 do
+      local name
+      if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then local okA, d = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL") name = okA and type(d) == "table" and Plain(d.name) or nil
+      elseif type(UnitBuff) == "function" then name = Plain((UnitBuff("player", i))) end
+      if type(name) ~= "string" then break end
+      buffs[name] = true
+    end
+    local journal
+    if C_MountJournal and C_MountJournal.GetMountIDs and C_MountJournal.GetMountInfoByID then
+      local okM, ids = pcall(C_MountJournal.GetMountIDs)
+      for _, id in ipairs(okM and type(ids) == "table" and ids or {}) do
+        local okI, name, _, _, active, usable, _, favourite, _, _, _, collected = pcall(C_MountJournal.GetMountInfoByID, id)
+        name = okI and Plain(name) or nil
+        if type(name) == "string" and Plain(collected) then
+          if Plain(active) then return "cast", name end
+          if Plain(usable) and (not journal or Plain(favourite)) then journal = name end
+        end
+      end
+    end
+    local bagged
+    local slots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+    if type(slots) == "function" and type(GetItemSpell) == "function" then
+      for bag = 0, 4 do
+        for slot = 1, (Num(Plain(slots(bag))) or 0) do
+          local link
+          if C_Container and C_Container.GetContainerItemInfo then local info = C_Container.GetContainerItemInfo(bag, slot) link = type(info) == "table" and info.hyperlink or nil
+          elseif type(GetContainerItemInfo) == "function" then link = select(7, GetContainerItemInfo(bag, slot)) end
+          link = Plain(link)
+          local item = type(link) == "string" and link:match("%[(.-)%]") or nil
+          if item then
+            local okS, spell = pcall(GetItemSpell, link)
+            spell = okS and Plain(spell) or nil
+            if type(spell) == "string" and buffs[spell] then return "use", item end
+            local low = item:lower()
+            if not bagged and (low:find("bridle") or low:find("^reins of") or low:find("^horn of the") or low:find("^whistle of") or low:find("mechanostrider") or low:find(" ram$") or low:find(" kodo$") or low:find("frostsaber") or low:find("nightsaber") or low:find("skeletal horse") or low:find("pinto") or low:find("palomino") or low:find(" steed$") or low:find(" mare$") or low:find(" stallion")) then bagged = item end
+          end
+        end
+      end
+    end
+    for _, spell in ipairs({ "Summon Charger", "Summon Warhorse", "Summon Dreadsteed", "Summon Felsteed" }) do
+      if buffs[spell] or buffs[spell:gsub("Summon ", "")] then return "cast", spell end
+    end
+    if journal then return "cast", journal end
+    if bagged then return "use", bagged end
+    for _, spell in ipairs({ "Summon Charger", "Summon Warhorse", "Summon Dreadsteed", "Summon Felsteed" }) do
+      local known = false
+      if C_Spell and C_Spell.GetSpellInfo then local okK, info = pcall(C_Spell.GetSpellInfo, spell) known = okK and info ~= nil
+      elseif type(GetSpellInfo) == "function" then known = Plain((GetSpellInfo(spell))) ~= nil end
+      if known then return "cast", spell end
+    end
+    return nil
+  end
+  -- the bar slot a key presses, if it presses one
+  local function SlotOf(key)
+    local action = Str(Plain(Q("GetBindingAction", key, true))) or Str(Plain(Q("GetBindingAction", key))) or ""
+    local n = tonumber(action:match("^ACTIONBUTTON(%d+)$"))
+    if n then return n + ((Num(Plain(Q("GetActionBarPage"))) or 1) - 1) * 12, action end
+    local bar, button = action:match("^MULTIACTIONBAR(%d)BUTTON(%d+)$")
+    local BASE = { ["1"] = 60, ["2"] = 48, ["3"] = 24, ["4"] = 36, ["5"] = 144, ["6"] = 156, ["7"] = 168 }
+    if bar and BASE[bar] then return BASE[bar] + tonumber(button), action end
+    return nil, action
+  end
+  O.commands.mount = function(arg, raw)
+    local text = tostring(arg or ""):lower():gsub("[%+,]", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("not in a fight. Try again when it is over.") return end
+    if type(CreateMacro) ~= "function" then O.Print("this game will not let an addon make that macro.") return end
+    local kind, name = FindMount()
+    local saved = type(OwlHUDDB.mount) == "table" and OwlHUDDB.mount or nil
+    if not kind and saved then kind, name = saved.kind, saved.name end
+    if not kind then O.Print("I cannot tell what you ride. Get on your mount first, then say that again: I will see what you are sitting on.") return end
+    OwlHUDDB.mount = { kind = kind, name = name }
+    local body = "#showtooltip\n/" .. kind .. " [nomounted] " .. name .. "\n/dismount [mounted]"
+    local okI, index = pcall(GetMacroIndexByName, MACRO)
+    index = okI and Num(index) or 0
+    if index > 0 then pcall(EditMacro, index, MACRO, "INV_Misc_QuestionMark", body)
+    else
+      local okC, made = pcall(CreateMacro, MACRO, "INV_Misc_QuestionMark", body, false)
+      if not okC or not made then O.Print("could not make the macro. Your general macro list may be full: delete one and try again.") return end
+    end
+    if text == "" then
+      if type(PickupMacro) == "function" then pcall(PickupMacro, MACRO) end
+      O.Print("your mount (|cffffd870" .. name .. "|r) is on your cursor as one button: drop it on a bar slot.  Or let me place it: |cffffd870/owl mount lt rt down|r  (controller buttons)  or  |cffffd870/owl mount F5|r  (a key).")
+      return
+    end
+    -- the buttons, as the game names the press: held triggers and bumpers become its modifier keys
+    local names, key = {}, nil
+    for word in text:gmatch("%S+") do names[#names + 1] = (A.PAD and A.PAD[word]) or word:upper() end
+    if #names == 1 then key = names[1] else key = A.ComboKey and A.ComboKey(names) or nil end
+    local tried = {}
+    local function place(k)
+      tried[#tried + 1] = k
+      local slot, action = SlotOf(k)
+      if slot then
+        if type(HasAction) == "function" and Plain(HasAction(slot)) and not (type(GetActionInfo) == "function" and select(1, GetActionInfo(slot)) == "macro" and select(2, GetActionInfo(slot)) == index and index > 0) then
+          local kindThere, idThere = GetActionInfo(slot)
+          local okN, there = pcall(GetMacroIndexByName, MACRO)
+          if not (kindThere == "macro" and okN and idThere == there) then
+            O.Print("|cffff8040" .. k .. " presses a bar slot that already holds something|r, so I left it alone. Empty that slot, or pick other buttons.")
+            return true
+          end
+        end
+        pcall(PickupMacro, MACRO)
+        pcall(PlaceAction, slot)
+        if type(ClearCursor) == "function" then pcall(ClearCursor) end
+        O.Print("|cff40ff40done:|r " .. name .. " is on the bar slot that |cffffd870" .. k .. "|r presses (" .. action .. "). One press mounts, another gets you off.")
+        return true
+      end
+      return false, action
+    end
+    local cands = {}
+    if key then cands[#cands + 1] = key end
+    if #names > 1 then
+      -- the usual ways the game spells two held buttons, in case its settings did not say
+      local last = names[#names]
+      for _, k in ipairs({ "CTRL-SHIFT-" .. last, "ALT-CTRL-" .. last, "ALT-SHIFT-" .. last, "ALT-CTRL-SHIFT-" .. last }) do if k ~= key then cands[#cands + 1] = k end end
+    end
+    for _, k in ipairs(cands) do if place(k) then return end end
+    if #names == 1 and type(SetBindingMacro) == "function" then
+      local okB, bound = pcall(SetBindingMacro, key, MACRO)
+      if okB and bound ~= false then
+        local set = type(GetCurrentBindingSet) == "function" and GetCurrentBindingSet() or 1
+        if type(AttemptToSaveBindings) == "function" then pcall(AttemptToSaveBindings, set) elseif type(SaveBindings) == "function" then pcall(SaveBindings, set) end
+        O.Print("|cff40ff40done:|r |cffffd870" .. key .. "|r now mounts you on " .. name .. ", and gets you off again.")
+        return
+      end
+    end
+    if type(PickupMacro) == "function" then pcall(PickupMacro, MACRO) end
+    O.Print("|cffff8040I could not find the bar slot those buttons press.|r  I tried " .. table.concat(tried, ", ") .. ".  Your held-button settings: Shift=" .. tostring(Plain(Q("GetCVar", "GamePadEmulateShift"))) .. " Ctrl=" .. tostring(Plain(Q("GetCVar", "GamePadEmulateCtrl"))) .. " Alt=" .. tostring(Plain(Q("GetCVar", "GamePadEmulateAlt"))) .. ".  The mount button is on your cursor instead: drop it on a slot, or send this line to Claude.")
+  end
+end
 -- a controller combo that makes him listen: /owl talk combo lt rt down. The pad is only looked at, never taken over,
 -- so those buttons still do whatever else they are bound to.
 do
@@ -24039,7 +24176,7 @@ function A.Deliver(p, r)
     if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
     -- things he was asked to do: only from this short list, whatever the answer says
     if type(r.cmds) == "table" then
-      local MAY = { chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
+      local MAY = { mount = true, chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
       for i = 1, math.min(#r.cmds, 3) do
         local cmd = type(r.cmds[i]) == "string" and r.cmds[i]:gsub("[|%c]", " ") or ""
         local word, rest = cmd:match("^(%S+)%s*(.-)%s*$")
@@ -24345,6 +24482,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Your mount on one button: get on it, then /owl mount lt rt down (or /owl mount F5). One press mounts, another gets you off.",
   "The arrow that leads you is new: a ring with the distance inside it, and a gold point that travels round the rim toward where you are going.",
   "He sees far more: your gear, bags, talents, skills, buffs, party, target, what is around you, recent chat and loot. And he has eyes: ask him to look at your screen. /owl aichat stops him hearing chat.",
   "He chips in: a line of his own when you level, die, hand in a quest, find something rare or reach a new place. /owl chipin off, rare, some or often.",
