@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 129, 117
+local BUILD, MEDIA_BUILD = 130, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23618,15 +23618,25 @@ function A.Lead()
   A.guide = place
   if not A.arrow then
     local f = CreateFrame("Frame", "OwlHUDLead", UIParent)
-    f:SetSize(46, 46)
+    f:SetSize(76, 76)
     if f.SetFrameStrata then f:SetFrameStrata("MEDIUM") end
     local pos = type(OwlHUDDB.aiArrowPos) == "table" and OwlHUDDB.aiArrowPos or nil
     f:SetPoint("CENTER", UIParent, "CENTER", pos and Num(pos.x) or 0, pos and Num(pos.y) or 190)
+    -- a ring that stays still with the distance inside it, and a gold point that travels round its rim.
+    -- (Until the game has been restarted since these pictures arrived, the old plain arrow stands in.)
+    f.fresh = not (Owl.update and Owl.update.stale == true)
+    if f.fresh then
+      f.ring = f:CreateTexture(nil, "BACKGROUND")
+      f.ring:SetAllPoints()
+      f.ring:SetTexture(MEDIA .. "lead_ring.tga")
+    end
     f.tex = f:CreateTexture(nil, "ARTWORK")
     f.tex:SetAllPoints()
-    f.tex:SetTexture(MEDIA .. "arrow.tga")
+    f.tex:SetTexture(MEDIA .. (f.fresh and "lead_point.tga" or "arrow.tga"))
+    f.num = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.num:SetPoint("CENTER", f, "CENTER", 0, 0)
     f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.name:SetPoint("TOP", f, "BOTTOM", 0, -2)
+    f.name:SetPoint("TOP", f, "BOTTOM", 0, f.fresh and 8 or -2)
     f.far = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.far:SetPoint("TOP", f.name, "BOTTOM", 0, -1)
     if f.EnableMouse then
@@ -23662,10 +23672,15 @@ function A.Lead()
       if not okW then far, turn, note = nil, nil, "I have lost the way." end
       if turn and self.tex.SetRotation then
         self.tex:Show()
-        self.tex:SetRotation(turn + math.pi)          -- the picture points down, so half a turn makes "ahead" point up
+        self.tex:SetRotation(self.fresh and turn or (turn + math.pi))          -- the old picture points down, the new one up
       else self.tex:SetShown(false) end
       self.name:SetText(tostring(g.label))
-      self.far:SetText(far and (far >= 1000 and ("%.1fk yards"):format(far / 1000) or (floor(far) .. " yards")) or (note or tostring(g.zone)))
+      if self.fresh then
+        self.num:SetText(far and (far >= 1000 and ("%.1fk"):format(far / 1000) or tostring(floor(far))) or "?")
+        self.far:SetText(far and "" or (note or tostring(g.zone)))
+      else
+        self.far:SetText(far and (far >= 1000 and ("%.1fk yards"):format(far / 1000) or (floor(far) .. " yards")) or (note or tostring(g.zone)))
+      end
       if far and far < 12 then
         A.StopLead()
         O.Print("|cff63e3cfHere we are:|r " .. tostring(g.label) .. ".")
@@ -24330,6 +24345,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The arrow that leads you is new: a ring with the distance inside it, and a gold point that travels round the rim toward where you are going.",
   "He sees far more: your gear, bags, talents, skills, buffs, party, target, what is around you, recent chat and loot. And he has eyes: ask him to look at your screen. /owl aichat stops him hearing chat.",
   "He chips in: a line of his own when you level, die, hand in a quest, find something rare or reach a new place. /owl chipin off, rare, some or often.",
   "Personalities: /owl persona lists twenty-five (sassy, pirate, coward, villain, doom prophet...) and /owl persona custom makes your own. Or just tell him to be sassier.",
