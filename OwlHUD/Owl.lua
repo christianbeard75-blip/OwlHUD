@@ -14194,7 +14194,7 @@ local function BuildSettings(page)
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
-    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aivoice", "personanext", "chipin" } },
+    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aieyes", "handsfree", "aivoice", "personanext", "chipin" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 133, 130
+local BUILD, MEDIA_BUILD = 134, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -24297,7 +24297,7 @@ function A.Deliver(p, r)
     if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
     -- things he was asked to do: only from this short list, whatever the answer says
     if type(r.cmds) == "table" then
-      local MAY = { mount = true, chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
+      local MAY = { tell = true, psay = true, gsay = true, selljunk = true, mount = true, chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
       for i = 1, math.min(#r.cmds, 3) do
         local cmd = type(r.cmds[i]) == "string" and r.cmds[i]:gsub("[|%c]", " ") or ""
         local word, rest = cmd:match("^(%S+)%s*(.-)%s*$")
@@ -24406,7 +24406,10 @@ function A.Send(text, said, listen, chip)
   p.due = p.plan[1]
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
   local context = A.Context(chip and not chip.full)
+  -- v: read the answer aloud. l: listen to the microphone for the question. c: a remark of his own.
+  -- e: he may glance at the screen first. w: hands-free is wanted, so the bridge listens for his name.
   local flags = (OwlHUDDB.aiVoice ~= false and "v" or "") .. (listen and "l" or "") .. (chip and "c" or "")
+    .. ((chip and chip.eyes and OwlHUDDB.aiEyes ~= false) and "e" or "") .. (OwlHUDDB.aiHandsFree and "w" or "")
   local persona = A.Persona()
   if persona == "herself" then persona = "" end
   local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 3 - #flags - #persona
@@ -24457,7 +24460,7 @@ do
     return (m == "off" or GAP[m]) and m or "some"
   end
   -- what = what happened, in the player's words. weight: big moments may come a little sooner than the gap
-  function A.Chip(what, big, full)
+  function A.Chip(what, big, full, eyes)
     local mode = A.ChipMode()
     if mode == "off" or A.pending then return false end
     local now = Now()
@@ -24465,7 +24468,7 @@ do
     if now - (A.chipAt or -9999) < GAP[mode] * (big and 0.35 or 1) then return false end
     if (A.stats.chips or 0) >= 70 then return false end           -- enough for one sitting
     A.chipAt = now
-    A.Send(what, "", nil, { full = full })
+    A.Send(what, "", nil, { full = full, eyes = eyes })
     return A.pending ~= nil and A.pending.chip ~= nil
   end
   O.On("PLAYER_LEVEL_UP", function(level)
@@ -24475,7 +24478,7 @@ do
   O.On("PLAYER_DEAD", function()
     A.deaths = (A.deaths or 0) + 1
     if C_Timer and C_Timer.After then C_Timer.After(3, function()
-      O.Try("chip", A.Chip, "I just died in " .. Zone() .. "." .. (A.deaths > 1 and (" That is death number " .. A.deaths .. " this session.") or ""), A.deaths <= 3)
+      O.Try("chip", A.Chip, "I just died in " .. Zone() .. "." .. (A.deaths > 1 and (" That is death number " .. A.deaths .. " this session.") or "") .. (A.lastFoes and (" Just before, I was fighting: " .. A.lastFoes .. ".") or ""), A.deaths <= 3, true, true)
     end) end
   end)
   O.On("ZONE_CHANGED_NEW_AREA", function()
@@ -24484,7 +24487,7 @@ do
       if z == "parts unknown" or seenZone[z] then return end
       local first = next(seenZone) == nil
       seenZone[z] = true
-      if not first then O.Try("chip", A.Chip, "I just walked into " .. z .. ".") end       -- not the zone you logged in to
+      if not first then O.Try("chip", A.Chip, "I just walked into " .. z .. ".", false, false, true) end       -- not the zone you logged in to
     end) end
   end)
   O.On("QUEST_TURNED_IN", function(questID)
@@ -24505,6 +24508,46 @@ do
     local kind = (colour == "ff0070dd" and "rare (blue)") or (colour == "ffa335ee" and "epic (purple)") or (colour == "ffff8000" and "legendary") or nil
     if you and kind then O.Try("chip", A.Chip, "I just looted " .. item .. ", a " .. kind .. " item!", true) end
   end)
+  -- who you were fighting, noted while the fight is on, so a death or a narrow escape can be talked about after
+  local fight = CreateFrame("Frame")
+  fight.wait = 0
+  fight:SetScript("OnUpdate", function(self, e)
+    self.wait = self.wait + (e or 0)
+    if self.wait < 1 then return end
+    self.wait = 0
+    if not Plain(UnitAffectingCombat("player")) then return end
+    pcall(function()
+      local seen, order = {}, {}
+      local function note(unit)
+        if not UnitExists(unit) or not Plain(UnitCanAttack("player", unit)) then return end
+        local name = Plain(UnitName(unit))
+        if type(name) ~= "string" then return end
+        local lvl = Num(Plain(UnitLevel(unit)))
+        local key = name .. " (level " .. ((lvl and lvl > 0) and lvl or "??") .. ")"
+        if not seen[key] then seen[key] = 0 order[#order + 1] = key end
+        seen[key] = seen[key] + 1
+      end
+      if C_NamePlate and C_NamePlate.GetNamePlates then
+        for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
+          local unit = plate.namePlateUnitToken
+          if unit and Plain(UnitAffectingCombat(unit)) then note(unit) end
+        end
+      end
+      if #order == 0 then note("target") end
+      local list = {}
+      for i = 1, math.min(#order, 6) do list[#list + 1] = order[i] .. (seen[order[i]] > 1 and (" x" .. seen[order[i]]) or "") end
+      if #list > 0 then A.lastFoes, A.lastFoesAt = table.concat(list, ", "), Now() end
+      local hp, top = Num(Plain(UnitHealth("player"))), Num(Plain(UnitHealthMax("player")))
+      if hp and top and top > 0 then local pct = hp / top * 100 if not A.fightLow or pct < A.fightLow then A.fightLow = pct end end
+    end)
+  end)
+  O.On("PLAYER_REGEN_ENABLED", function()
+    local low = A.fightLow
+    A.fightLow = nil
+    if low and low < 20 and not Plain(Q("UnitIsDeadOrGhost", "player")) and A.lastFoes and Now() - (A.lastFoesAt or 0) < 15 then
+      O.Try("chip", A.Chip, "I just barely survived a fight: my health dropped to " .. floor(low) .. "%. I was fighting: " .. A.lastFoes .. ".", false, true)
+    end
+  end)
   -- nothing has happened for a long while: a passing thought, never in a fight
   local idle = CreateFrame("Frame")
   idle.wait = 0
@@ -24519,7 +24562,12 @@ do
     if now - math.max(A.chipAt or 0, A.idleFrom) < every then return end
     if Plain(UnitAffectingCombat("player")) or Plain(Q("UnitIsDeadOrGhost", "player")) then return end
     A.idleFrom = now
-    O.Try("chip", A.Chip, "Nothing in particular. We have been in " .. Zone() .. " a while. Say a passing thought: about this place, one of my quests, or yourself.", false, true)
+    A.idleCount = (A.idleCount or 0) + 1
+    if A.idleCount % 2 == 1 then
+      O.Try("chip", A.Chip, "Nothing in particular is happening. Look around at what is on the screen and say a passing remark about something you see.", false, false, true)
+    else
+      O.Try("chip", A.Chip, "Nothing in particular. We have been in " .. Zone() .. " a while. Say a passing thought: about this place, one of my quests, or yourself.", false, true)
+    end
   end)
   O.commands.chipin = function(arg)
     local w = tostring(arg or ""):lower():gsub("%s+", "")
@@ -24563,6 +24611,138 @@ O.commands.ai = function(arg, raw)
 end
 O.commands.aistatus = function() A.Status() end
 O.commands.aivoice = function() O.commands.ai("voice", "voice") end
+-- ---- things he does for you when asked: send a message, sell the junk ----
+do
+  local function send(text, kind, to)
+    text = tostring(text or ""):gsub("[%c|]", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "" then return false end
+    if #text > 250 then text = text:sub(1, 250) end
+    local f = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if type(f) ~= "function" then return false end
+    return pcall(f, text, kind, nil, to)
+  end
+  -- someone you know: in your group, a friend, one of the flock, or someone who has just spoken near you
+  local function Known(name)
+    local low = name:lower()
+    local found
+    pcall(function()
+      local n = Num(Plain(GetNumGroupMembers())) or 0
+      local raid = Plain(Q("IsInRaid"))
+      for i = 1, (raid and n or 4) do
+        local who = Plain(UnitName((raid and "raid" or "party") .. i))
+        if type(who) == "string" and who:lower() == low then found = who end
+      end
+    end)
+    if found then return found end
+    for _, line in ipairs(A.heard or {}) do
+      local who = line:match("^(%S+) %(") or line:match("^I whisper to (%S+):")
+      if who and who:lower() == low then return who end
+    end
+    pcall(function()
+      if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+        for i = 1, (Num(Plain(C_FriendList.GetNumFriends())) or 0) do
+          local info = C_FriendList.GetFriendInfoByIndex(i)
+          local who = type(info) == "table" and Plain(info.name) or nil
+          if type(who) == "string" and who:gsub("%-.*", ""):lower() == low then found = who end
+        end
+      end
+    end)
+    if found then return found end
+    pcall(function()
+      for _, m in ipairs(Owl.flockApi and Owl.flockApi.Members and Owl.flockApi.Members() or {}) do
+        local who = type(m) == "table" and (m.name or m.who) or m
+        if type(who) == "string" and who:gsub("%-.*", ""):lower() == low then found = who end
+      end
+    end)
+    return found
+  end
+  O.commands.tell = function(arg, raw)
+    local name, text = tostring(raw or arg or ""):match("^%s*(%S+)%s+(.+)$")
+    if not name then O.Print("like this: /owl tell Lyle on my way") return end
+    local who = Known(name:gsub("[,:]$", ""))
+    if not who then O.Print("|cffff8040I only whisper people you know|r (your group, your friends, the flock, or someone who has just spoken to you), and I do not see " .. name .. " among them.") return end
+    if send(text, "WHISPER", who) then O.Print("|cff63e3cfI told " .. who .. ":|r " .. text) else O.Print("the game would not send that.") end
+  end
+  O.commands.psay = function(arg, raw)
+    local text = tostring(raw or arg or "")
+    local kind = Plain(Q("IsInRaid")) and "RAID" or ((Num(Plain(Q("GetNumGroupMembers"))) or 0) > 1 and "PARTY" or nil)
+    if not kind then O.Print("you are not in a group, so there is nobody to say that to.") return end
+    if send(text, kind) then O.Print("|cff63e3cfI said in " .. kind:lower() .. " chat:|r " .. text) else O.Print("the game would not send that.") end
+  end
+  O.commands.gsay = function(arg, raw)
+    local text = tostring(raw or arg or "")
+    if not Plain(Q("IsInGuild")) then O.Print("you are not in a guild.") return end
+    if send(text, "GUILD") then O.Print("|cff63e3cfI said in guild chat:|r " .. text) else O.Print("the game would not send that.") end
+  end
+  O.commands.selljunk = function()
+    if not (_G.MerchantFrame and _G.MerchantFrame.IsShown and _G.MerchantFrame:IsShown()) then O.Print("open a vendor's window first, then ask me again.") return end
+    if C_MerchantFrame and type(C_MerchantFrame.SellAllJunkItems) == "function" then
+      pcall(C_MerchantFrame.SellAllJunkItems)
+      O.Print("|cff63e3cfsold your junk.|r")
+      return
+    end
+    local slots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+    local use = (C_Container and C_Container.UseContainerItem) or UseContainerItem
+    if type(slots) ~= "function" or type(use) ~= "function" then O.Print("this game will not let me sell for you.") return end
+    local sold = 0
+    for bag = 0, 4 do
+      for slot = 1, (Num(Plain(slots(bag))) or 0) do
+        local link, noValue
+        if C_Container and C_Container.GetContainerItemInfo then
+          local info = C_Container.GetContainerItemInfo(bag, slot)
+          if type(info) == "table" then link, noValue = Plain(info.hyperlink), info.hasNoValue end
+        elseif type(GetContainerItemInfo) == "function" then
+          local r = { GetContainerItemInfo(bag, slot) }
+          link, noValue = Plain(r[7]), r[9]
+        end
+        if type(link) == "string" and link:lower():find("|cff9d9d9d", 1, true) and not noValue then
+          pcall(use, bag, slot)
+          sold = sold + 1
+        end
+      end
+    end
+    O.Print(sold > 0 and ("|cff63e3cfsold your junk:|r " .. sold .. (sold == 1 and " lot." or " lots.")) or "you have no junk to sell.")
+  end
+end
+O.commands.aieyes = function()
+  OwlHUDDB.aiEyes = OwlHUDDB.aiEyes == false
+  O.Print("glancing at your screen on my own before I speak up: " .. (OwlHUDDB.aiEyes and "|cff40ff40on|r" or "|cffff4040off|r") .. "  (when you ask me to look, I always can.)")
+end
+-- hands-free: the bridge listens for his name on the PC and rings the game; he then listens as if you had pressed talk
+do
+  local watch
+  function A.HandsFree()
+    if not OwlHUDDB.aiHandsFree then if watch then watch:Hide() end return end
+    if not watch then
+      watch = CreateFrame("Frame")
+      watch.wait = 0
+      watch:SetScript("OnUpdate", function(self, e)
+        self.wait = self.wait + (e or 0)
+        if self.wait < 0.5 then return end
+        self.wait = 0
+        if not OwlHUDDB.aiHandsFree then self:Hide() return end
+        if A.pending or not A.Signals() then return end
+        local nextId = (Num(OwlHUDDB.aiSeq) or 0) % IDS + 1
+        if A.wakeSeen ~= nextId and A.Rings(("sig\\%03d.wav"):format(nextId)) and not A.Rings(("ack\\%03d.wav"):format(nextId)) then
+          A.wakeSeen = nextId
+          O.Try("hands-free", A.Listen)
+        end
+      end)
+    end
+    watch:Show()
+  end
+  O.On("PLAYER_LOGIN", function() O.Try("hands-free", A.HandsFree) end)
+  O.commands.handsfree = function(arg)
+    local w = tostring(arg or ""):lower():gsub("%s+", "")
+    if w == "on" then OwlHUDDB.aiHandsFree = true elseif w == "off" then OwlHUDDB.aiHandsFree = nil else OwlHUDDB.aiHandsFree = (not OwlHUDDB.aiHandsFree) or nil end
+    A.HandsFree()
+    if OwlHUDDB.aiHandsFree then
+      O.Print("hands-free: |cff40ff40on|r.  Ask me one thing the usual way first (that tells the bridge to start listening for my name). After that, say |cffffd870" .. Name() .. "|r, wait for the beep, and speak.  It is new and may mishear: /owl handsfree turns it off.")
+    else
+      O.Print("hands-free: |cffff4040off|r.  It stops on the PC after your next question.")
+    end
+  end
+end
 O.commands.aichat = function()
   OwlHUDDB.aiChat = OwlHUDDB.aiChat == false
   O.Print("letting me hear the chat around you (say, party, raid, guild, whispers) and pass it to the AI with your questions: " .. (OwlHUDDB.aiChat and "|cff40ff40on|r" or "|cffff4040off|r"))
@@ -24576,6 +24756,8 @@ if Owl.moreSets then
     { "Asking the AI: what is working", "aistatus", function() return A.Installed() and (A.Signals() and "ready" or "ready, on a timer") or "bridge not set up" end },
     { "Tell the AI about my character", "aicontext", function() return OwlHUDDB.aiContext ~= false end },
     { "Let him hear the chat around me", "aichat", function() return OwlHUDDB.aiChat ~= false end },
+    { "Let him glance at my screen on his own", "aieyes", function() return OwlHUDDB.aiEyes ~= false end },
+    { "Hands-free: wake him by name", "handsfree", function() return OwlHUDDB.aiHandsFree and true or false end },
     { "Read his answers out loud", "aivoice", function() return OwlHUDDB.aiVoice ~= false end },
     { "His personality", "personanext", function() local _, name = A.Persona() return name end },
     { "He speaks up on his own", "chipin", function() return A.ChipMode() end },
@@ -24603,6 +24785,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He does more: \"tell Lyle I am on my way\", \"say thanks in party\", \"sell my junk\" at a vendor, \"read that to me\". He glances at your screen before some remarks (/owl aieyes), has something to say after a death or a close call, and /owl handsfree lets you wake him by name.",
   "Your mount on one button: get on it, then /owl mount lt rt down (or /owl mount F5). One press mounts, another gets you off.",
   "The arrow that leads you is new: a ring with the distance inside it, and a gold point that travels round the rim toward where you are going.",
   "He sees far more: your gear, bags, talents, skills, buffs, party, target, what is around you, recent chat and loot. And he has eyes: ask him to look at your screen. /owl aichat stops him hearing chat.",
