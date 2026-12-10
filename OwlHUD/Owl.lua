@@ -14194,7 +14194,7 @@ local function BuildSettings(page)
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
-    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aieyes", "handsfree", "aivoice", "personanext", "chipin" } },
+    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aieyes", "handsfree", "openmic", "aivoice", "personanext", "chipin" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -22630,7 +22630,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 135, 130
+local BUILD, MEDIA_BUILD = 136, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23092,28 +23092,63 @@ do
 local A = { slot = 0, cells = {}, used = 0, stats = { asked = 0, answered = 0, lost = 0, slots = 0 } }
 Owl.ai = A
 local CELL, COLS, ROWS, SLOTS, IDS = 4, 200, 90, 100, 200
+A.REQS = 600          -- wake signals: the bridge rings one when it hears his name, or hears you start to speak with the microphone open
 local AI = MEDIA .. "ai\\"
 local floor = math.floor
 -- when to open a mailbox unasked, in seconds after the question. With the ring working these are only a net.
 local BLIND = { 6, 12, 20, 30, 45, 60, 80, 100, 125 }
 local NET = { 40, 80, 120 }
 
--- does this sound file play? The bridge rings by writing a real, silent sound over an empty file.
-function A.Rings(path)
+-- The bridge rings by writing a real file over an empty one, twice: a silent sound and a tiny font. Game clients differ
+-- in which of the two they can tell from an empty file, so both are tried (A.Signals) and the one that works is used.
+-- does this sound file play?
+function A.Plays(path)
   if type(PlaySoundFile) ~= "function" then return false end
-  local ok, played, handle = pcall(PlaySoundFile, AI .. path, "Master")
+  local ok, played, handle = pcall(PlaySoundFile, AI .. path .. ".ogg", "Master")
   if ok and played then
     if handle and type(StopSound) == "function" then pcall(StopSound, handle, 0) end
     return true
   end
   return false
 end
--- can he hear the ring at all? A real sound must play and an empty one must not. (No: the game's sound is off, or
--- the files were made after the game started.)
+-- does this font file load?
+function A.Loads(path)
+  if not A.fontProbe then
+    local okF, holder = pcall(CreateFrame, "Frame")
+    if not okF or not holder then return false end
+    pcall(holder.Hide, holder)
+    local okS, probe = pcall(holder.CreateFontString, holder, nil, "OVERLAY")
+    if not okS or not probe then return false end
+    A.fontProbe = probe
+  end
+  local ok, set = pcall(A.fontProbe.SetFont, A.fontProbe, AI .. path .. ".ttf", 10, "")
+  return ok and set == true
+end
+-- has this signal been rung?
+function A.Rings(path)
+  path = path:gsub("%.ogg$", "")
+  if A.chan == "t" then return A.Loads(path) end
+  if A.chan == "o" then return A.Plays(path) end
+  return false
+end
+-- can he hear the ring at all? A real file must play (or load) and an empty one must not. (No: the files were made
+-- after the game started, or this client cannot tell them apart.)
 function A.Signals()
   if A.deaf then return false end
-  if not A.signals then A.signals = A.Rings("ctl\\valid.ogg") and not A.Rings("ctl\\empty.ogg") end
+  if not A.signals and Now() >= (A.sigNext or 0) then
+    A.sigNext = Now() + 10
+    local ov, oe, tv, te = A.Plays("ctl\\valid"), A.Plays("ctl\\empty"), A.Loads("ctl\\valid"), A.Loads("ctl\\empty")
+    A.sigBits = (ov and "1" or "0") .. (oe and "1" or "0") .. (tv and "1" or "0") .. (te and "1" or "0")
+    if tv and not te and not A.triedT then A.chan = "t" elseif ov and not oe then A.chan = "o" else A.chan = nil end
+    A.signals = A.chan ~= nil
+  end
   return A.signals
+end
+-- an answer came, but its ring was never heard: try the other kind of ring, and failing that, timers from now on
+function A.Unheard()
+  local b = A.sigBits or "0000"
+  if A.chan == "t" and not A.triedT and b:sub(1, 1) == "1" and b:sub(2, 2) == "0" then A.triedT = true A.chan = "o" return end
+  A.deaf = true
 end
 function A.MailName(i) return ("OwlMail_%03d"):format(i) end
 -- has the bridge made its mailboxes, and has the game been started since?
@@ -24255,6 +24290,8 @@ function A.Deliver(p, r)
     if type(Say) == "function" then pcall(Say, "aichip" .. p.token, { line }, 0) end
     return
   end
+  if p.open and (r.skip or r.status ~= "done") then return end      -- overheard, and not meant for him
+  A.lastHeard = p.heard and true or false
   if p.listen then
     local heard = type(r.heard) == "string" and r.heard or nil
     if heard then
@@ -24273,7 +24310,7 @@ function A.Deliver(p, r)
   if text == "" then text = "(He had nothing to say.)" end
   local bad = r.status ~= "done"
   if bad then A.stats.lost = A.stats.lost + 1 else A.stats.answered = A.stats.answered + 1 end
-  if p.signals and not p.heard then A.deaf = true end        -- it came, but he never heard the ring: timers from now on
+  if p.signals and not p.heard then A.Unheard() end          -- it came, but he never heard the ring
   A.Show("|cff8cccffYou:|r " .. A.Clean(p.text) .. "\n\n" .. (bad and "|cffff8040" or "|cffffd870") .. Name() .. ":|r " .. text)
   local first = true
   for line in (text .. "\n"):gmatch("(.-)\n") do
@@ -24297,7 +24334,7 @@ function A.Deliver(p, r)
     if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
     -- things he was asked to do: only from this short list, whatever the answer says
     if type(r.cmds) == "table" then
-      local MAY = { tell = true, psay = true, gsay = true, selljunk = true, mount = true, chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
+      local MAY = { openmic = true, tell = true, psay = true, gsay = true, selljunk = true, mount = true, chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
       for i = 1, math.min(#r.cmds, 3) do
         local cmd = type(r.cmds[i]) == "string" and r.cmds[i]:gsub("[|%c]", " ") or ""
         local word, rest = cmd:match("^(%S+)%s*(.-)%s*$")
@@ -24320,6 +24357,27 @@ function A.Tick()
   local p = A.pending
   if not p then A.Done() return end
   local t = Now() - p.at
+  if p.open or p.beacon then
+    -- beacon: only tells the bridge how things stand. open: the facts that go with what the open microphone is hearing;
+    -- its answer, if there is one, is rung like any other, and nothing is opened on a guess.
+    if not p.strip and (t > 2.5 or (p.beacon and p.signals and A.Rings(("ack\\%03d"):format(p.id)))) then
+      p.strip = "timed"
+      A.strip:Hide()
+      if p.beacon then A.Done(p) return end
+    end
+    if p.beacon then return end
+    if p.signals and not p.rung and A.Rings(("sig\\%03d"):format(p.id)) then p.rung, p.heard, p.due, p.tries = true, true, t, 0 end
+    if p.due and t >= p.due then
+      local mail, why = A.LoadSlot()
+      local r = type(mail) == "table" and type(mail.replies) == "table" and mail.replies[p.token] or nil
+      if type(r) == "table" and (r.status == "done" or r.status == "error") then A.Deliver(p, r) return end
+      p.tries = (p.tries or 0) + 1
+      p.due = (why ~= "EMPTY" and p.tries < 4) and (t + 2) or nil
+      if not p.due then A.Done(p) return end
+    end
+    if t > 75 then A.Done(p) end
+    return
+  end
   if not p.strip then
     if p.signals and A.Rings(("ack\\%03d.ogg"):format(p.id)) then
       p.strip, p.heard = "read", true
@@ -24393,39 +24451,47 @@ function A.Listen()
   if A.pending and A.pending.listen and Now() - A.pending.at < 3 then return end       -- the same press, seen twice
   A.Send("", "", true)
 end
-function A.Send(text, said, listen, chip)
-  if A.pending and A.pending.chip and not chip then A.Done(A.pending) end        -- a remark of his own gives way to you
+function A.Send(text, said, listen, chip, mode)
+  -- mode "beacon": no question, only how things stand. mode "open": the facts for what the open microphone is hearing.
+  if mode == "beacon" and A.pending and not (A.pending.open or A.pending.beacon) then return end
+  if A.pending and (A.pending.chip or A.pending.open or A.pending.beacon) and not chip then A.Done(A.pending) end        -- these give way to you
   if A.pending then
     if chip then return end
     A.Tell("One at a time: I am still " .. (A.pending.listen and "listening" or ("thinking about \"" .. A.Clean(A.pending.text) .. "\"")) .. ".  /owl ai cancel drops it.")
     return
   end
   if chip and (not A.Installed() or (SLOTS - A.slot) < 15) then return end
+  if mode and not A.Installed() then return end
   if not A.Installed() then
     A.Tell("|cffff8040I cannot think that far yet.|r  On the PC, start Owl Bridge once (Start Owl Bridge.bat, in the OwlHUD\\Bridge folder), then exit the game fully and start it again. After that, ask me anything.")
     return
   end
   local id, hears = A.NextId()
   if chip and not hears then return end                       -- remarks only when the ring works: a timer would waste mailboxes
-  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1, listen = listen, chip = chip }
+  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1, listen = listen, chip = chip, open = mode == "open" or nil, beacon = mode == "beacon" or nil }
   -- "lead me to Hogger", "track the mining trainer": the arrow starts as soon as he knows where
   p.lead = (said:find(" lead me ") or said:find(" take me ") or said:find(" guide me ") or said:find(" track ") or said:find(" show me the way ")) and true or nil
   p.plan = hears and NET or BLIND
   p.due = p.plan[1]
+  if mode then p.due = nil end
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
-  local context = A.Context(chip and not chip.full)
+  local context = A.Context((chip and not chip.full) or (mode == "beacon" and not A.beaconFull))
   -- v: read the answer aloud. l: listen to the microphone for the question. c: a remark of his own.
   -- e: he may glance at the screen first. w: hands-free is wanted, so the bridge listens for his name.
   local flags = (OwlHUDDB.aiVoice ~= false and "v" or "") .. (listen and "l" or "") .. (chip and "c" or "")
     .. ((chip and chip.eyes and OwlHUDDB.aiEyes ~= false) and "e" or "") .. (OwlHUDDB.aiHandsFree and "w" or "")
+    .. (OwlHUDDB.aiOpenMic and "m" or "") .. (mode == "open" and "o" or "") .. (mode == "beacon" and "k" or "")
+  -- w: the wake signal he is watching. s: which rings this client can tell from an empty file (sound, font) and whether
+  -- the last one was heard. c: the kind he listens for.
+  local more = "w=" .. A.WakeAt() .. ";s=" .. (A.sigBits or "0000") .. (A.lastHeard and "1" or "0") .. ";c=" .. ((hears and A.chan) or "-")
   local persona = A.Persona()
   if persona == "herself" then persona = "" end
-  local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 3 - #flags - #persona
+  local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 4 - #flags - #persona - #more
   if #context > room then context = context:sub(1, math.max(0, room)) end
   A.pending = p
-  if not chip then A.stats.asked = A.stats.asked + 1 end
-  A.Paint(A.Frame(id, head .. "\031" .. context .. "\031" .. flags .. "\031" .. persona))
-  if not chip then A.Show(listen and ("|cff909090" .. Name() .. " is turning to listen...|r") or ("|cff8cccffYou:|r " .. A.Clean(text) .. "\n\n|cff909090" .. Name() .. " is thinking...|r")) end
+  if not chip and not mode then A.stats.asked = A.stats.asked + 1 end
+  A.Paint(A.Frame(id, head .. "\031" .. context .. "\031" .. flags .. "\031" .. persona .. "\031" .. more))
+  if not chip and not mode then A.Show(listen and ("|cff909090" .. Name() .. " is turning to listen...|r") or ("|cff8cccffYou:|r " .. A.Clean(text) .. "\n\n|cff909090" .. Name() .. " is thinking...|r")) end
   if not A.ticker then
     A.ticker = CreateFrame("Frame")
     A.ticker.wait = 0
@@ -24445,11 +24511,12 @@ function A.Status()
   lines[#lines + 1] = "  Mailboxes: " .. (installed and ("|cff40ff40found|r, " .. (SLOTS - A.slot) .. " of " .. SLOTS .. " unopened (a /reload refills them)")
     or "|cffff8040not found|r. Start Owl Bridge on the PC once, then exit the game fully and start it again.")
   local hears = A.Signals()
-  lines[#lines + 1] = "  The ring that says an answer is ready: " .. (hears and "|cff40ff40he can hear it|r"
+  lines[#lines + 1] = "  The ring that says an answer is ready: " .. (hears and ("|cff40ff40he can hear it|r (" .. (A.chan == "t" and "font" or "sound") .. " ring)")
     or (A.deaf and "|cffffd870not heard last time, so he checks on a timer instead (a little slower)|r"
     or "|cffffd870he cannot hear it (is the game's sound off?), so he checks on a timer instead (a little slower)|r"))
   lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "all he can see: gear, bags, quests, talents, skills, buffs, party, target, what is around, recent chat") .. "  (/owl aicontext)"
   lines[#lines + 1] = "  Talking to him: /owl talk" .. (Str(OwlHUDDB.aiTalkKey) and (", or press " .. OwlHUDDB.aiTalkKey) or "  (/owl talk key F8 puts it on a key)") .. ". Needs an ElevenLabs key on the PC."
+  lines[#lines + 1] = "  Open mic: " .. (OwlHUDDB.aiOpenMic and ("|cff40ff40on|r, just talk" .. (hears and "" or "; by voice only until he can hear the ring (no arrow, pins or commands from it)")) or "off") .. "  (/owl openmic)"
   lines[#lines + 1] = "  Speaking up on his own: " .. A.ChipMode() .. ", " .. (A.stats.chips or 0) .. " so far  (/owl chipin off, rare, some, often)"
   lines[#lines + 1] = "  Personality: " .. select(2, A.Persona()) .. "  (/owl persona)"
   lines[#lines + 1] = "  Reading answers out loud: " .. (OwlHUDDB.aiVoice ~= false and "on" or "off") .. "  (/owl ai voice)"
@@ -24716,38 +24783,105 @@ O.commands.aieyes = function()
   OwlHUDDB.aiEyes = OwlHUDDB.aiEyes == false
   O.Print("glancing at your screen on my own before I speak up: " .. (OwlHUDDB.aiEyes and "|cff40ff40on|r" or "|cffff4040off|r") .. "  (when you ask me to look, I always can.)")
 end
--- hands-free: the bridge listens for his name on the PC and rings the game; he then listens as if you had pressed talk
+-- hands-free and the open microphone: the bridge listens on the PC and rings the game, which then sends what it can see.
+-- Hands-free wakes on his name and listens as if you had pressed talk. With the microphone open there is no name and no
+-- button: the bridge is already recording when it rings, and the facts sent here go with what you are saying.
+function A.WakeAt()
+  local w = floor(Num(OwlHUDDB.aiWake) or 1)
+  if w < 1 or w > A.REQS then w = 1 end
+  return w
+end
+function A.Wanted() return (OwlHUDDB.aiOpenMic or OwlHUDDB.aiHandsFree) and true or false end
+-- tell the bridge how things stand (what is wanted, which signal he watches, a look at the character), with no question
+function A.Beacon(full)
+  if A.pending and not (A.pending.chip or A.pending.open or A.pending.beacon) then A.beaconDue = true A.HandsFree() return end
+  A.beaconDue = nil
+  A.beaconFull = full
+  A.beaconAt = Now()
+  A.Send("", "", nil, nil, "beacon")
+end
+function A.Woken()
+  if OwlHUDDB.aiOpenMic then A.Send("", "", true, nil, "open") else A.Listen() end
+end
 do
   local watch
   function A.HandsFree()
-    if not OwlHUDDB.aiHandsFree then if watch then watch:Hide() end return end
+    if not A.Wanted() and not A.beaconDue then if watch then watch:Hide() end return end
     if not watch then
       watch = CreateFrame("Frame")
       watch.wait = 0
       watch:SetScript("OnUpdate", function(self, e)
         self.wait = self.wait + (e or 0)
-        if self.wait < 0.5 then return end
+        if self.wait < 0.25 then return end
         self.wait = 0
-        if not OwlHUDDB.aiHandsFree then self:Hide() return end
-        if A.pending or not A.Signals() then return end
-        local nextId = (Num(OwlHUDDB.aiSeq) or 0) % IDS + 1
-        if A.wakeSeen ~= nextId and A.Rings(("sig\\%03d.ogg"):format(nextId)) and not A.Rings(("ack\\%03d.ogg"):format(nextId)) then
-          A.wakeSeen = nextId
-          O.Try("hands-free", A.Listen)
+        local p = A.pending
+        if A.beaconDue and not p then A.Beacon(true) return end
+        if not A.Wanted() then if not A.beaconDue then self:Hide() end return end
+        if p and not (p.chip or p.open or p.beacon) then return end
+        if not A.Installed() then return end
+        if not A.Signals() then
+          -- he cannot hear the bridge: with the microphone open, tell it now and then how things stand, so that it can
+          -- at least answer by voice
+          if OwlHUDDB.aiOpenMic and not p and Now() - (A.beaconAt or -999) > 60 then A.Beacon(false) end
+          return
         end
+        if A.wakeSpent then return end
+        local at, hit = A.WakeAt(), nil
+        for i = 0, 2 do
+          local n = (at - 1 + i) % A.REQS + 1
+          if A.Rings(("req\\%03d"):format(n)) then hit = n end
+        end
+        if not hit then return end
+        local nxt, run = hit % A.REQS + 1, 0
+        while run < 20 and A.Rings(("req\\%03d"):format(nxt)) do nxt, run = nxt % A.REQS + 1, run + 1 end
+        OwlHUDDB.aiWake = nxt
+        if run >= 20 then
+          A.wakeSpent = true
+          O.Print("|cffffd870I have used up my wake signals for this run of the game.|r  The talk button still works; exit the game fully and start it again to refill them.")
+          return
+        end
+        if p then A.Done(p) end
+        O.Try("wake", A.Woken)
       end)
     end
     watch:Show()
   end
-  O.On("PLAYER_LOGIN", function() O.Try("hands-free", A.HandsFree) end)
+  O.On("PLAYER_LOGIN", function()
+    O.Try("hands-free", A.HandsFree)
+    -- a few seconds in, tell the bridge what is wanted, so it need not wait for your first question
+    if A.Wanted() and C_Timer and type(C_Timer.After) == "function" then
+      pcall(C_Timer.After, 8, function() if A.Wanted() then O.Try("beacon", A.Beacon, true) end end)
+    end
+  end)
   O.commands.handsfree = function(arg)
     local w = tostring(arg or ""):lower():gsub("%s+", "")
     if w == "on" then OwlHUDDB.aiHandsFree = true elseif w == "off" then OwlHUDDB.aiHandsFree = nil else OwlHUDDB.aiHandsFree = (not OwlHUDDB.aiHandsFree) or nil end
     A.HandsFree()
+    A.Beacon(true)
     if OwlHUDDB.aiHandsFree then
-      O.Print("hands-free: |cff40ff40on|r.  Ask me one thing the usual way first (that tells the bridge to start listening for my name). After that, say |cffffd870" .. Name() .. "|r, wait for the beep, and speak.  It is new and may mishear: /owl handsfree turns it off.")
+      O.Print("hands-free: |cff40ff40on|r.  Say |cffffd870" .. Name() .. "|r, wait for the beep, and speak."
+        .. (A.Signals() and "" or "  |cffffd870I cannot hear the bridge's ring yet, so this will not work until the game has been exited fully and started again.|r")
+        .. (OwlHUDDB.aiOpenMic and "  (The open mic is on as well, and it comes first: /owl openmic off.)" or "") .. "  /owl handsfree turns it off.")
     else
-      O.Print("hands-free: |cffff4040off|r.  It stops on the PC after your next question.")
+      O.Print("hands-free: |cffff4040off|r.")
+    end
+  end
+  O.commands.openmic = function(arg)
+    local w = tostring(arg or ""):lower():gsub("%s+", "")
+    if w == "on" then OwlHUDDB.aiOpenMic = true elseif w == "off" then OwlHUDDB.aiOpenMic = nil else OwlHUDDB.aiOpenMic = (not OwlHUDDB.aiOpenMic) or nil end
+    A.HandsFree()
+    A.Beacon(true)
+    if OwlHUDDB.aiOpenMic then
+      if not A.Installed() then
+        O.Print("open mic: |cff40ff40on|r, but |cffff8040the bridge is not set up|r. Start Owl Bridge on the PC, then exit the game fully and start it again.")
+        return
+      end
+      O.Print("open mic: |cff40ff40on|r.  Just talk: no button, no name. I answer what is meant for me and let the rest go by.  While it is on, everything your microphone picks up is sent to ElevenLabs to be turned into words.  |cffffd870/owl openmic|r turns it off, or tell me to close the mic.")
+      if not A.Signals() then
+        print("   |cffffd870For now I answer by voice only|r (no arrow, pins or commands from what you say, and my reply is not written in chat), because I cannot hear the bridge's ring. Exit the game fully and start it again; /owl ai status then says whether I can.")
+      end
+    else
+      O.Print("open mic: |cffff4040off|r.")
     end
   end
 end
@@ -24766,6 +24900,7 @@ if Owl.moreSets then
     { "Let him hear the chat around me", "aichat", function() return OwlHUDDB.aiChat ~= false end },
     { "Let him glance at my screen on his own", "aieyes", function() return OwlHUDDB.aiEyes ~= false end },
     { "Hands-free: wake him by name", "handsfree", function() return OwlHUDDB.aiHandsFree and true or false end },
+    { "Open mic: just talk, no button", "openmic", function() return OwlHUDDB.aiOpenMic and true or false end },
     { "Read his answers out loud", "aivoice", function() return OwlHUDDB.aiVoice ~= false end },
     { "His personality", "personanext", function() local _, name = A.Persona() return name end },
     { "He speaks up on his own", "chipin", function() return A.ChipMode() end },
@@ -24793,6 +24928,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Open mic: /owl openmic and just talk to him, with no button and no name. He answers what is meant for him and lets the rest go by. (Exit the game fully and start it again once, so he can hear the bridge.)",
   "He does more: \"tell Lyle I am on my way\", \"say thanks in party\", \"sell my junk\" at a vendor, \"read that to me\". He glances at your screen before some remarks (/owl aieyes), has something to say after a death or a close call, and /owl handsfree lets you wake him by name.",
   "Your mount on one button: get on it, then /owl mount lt rt down (or /owl mount F5). One press mounts, another gets you off.",
   "The arrow that leads you is new: a ring with the distance inside it, and a gold point that travels round the rim toward where you are going.",
