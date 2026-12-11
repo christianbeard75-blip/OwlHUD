@@ -22640,7 +22640,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 139, 130
+local BUILD, MEDIA_BUILD = 140, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -24512,6 +24512,7 @@ function A.Send(text, said, listen, chip, mode)
   if mode == "open" or mode == "beacon" then p.due = nil end
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
   local context = A.Context((chip and not chip.full) or (mode == "beacon" and not A.beaconFull) or mode == "reply")
+  if mode == "reply" and A.replyThread then context = A.replyThread .. "\n" .. context end
   -- v: read the answer aloud. l: listen to the microphone for the question. c: a remark of his own.
   -- e: he may glance at the screen first. w: hands-free is wanted, so the bridge listens for his name.
   local flags = ((OwlHUDDB.aiVoice ~= false and mode ~= "reply") and "v" or "") .. (mode == "reply" and "r" or "") .. (listen and "l" or "") .. (chip and "c" or "")
@@ -24833,7 +24834,16 @@ do
   end
   -- ---- answering your whispers for you (/owl autoreply): he writes back himself, and says who he is ----
   -- Only to people you know, unless you ask for everyone: friends, Battle.net friends, your group, your guild, the flock.
-  A.inbox, A.answered, A.mine = {}, {}, {}
+  A.inbox, A.answered, A.mine, A.threads = {}, {}, {}, {}
+  -- the last few lines between you, him and each person, so that an answer follows on from what was said
+  function A.Thread(key, who, text)
+    text = Plain(text)
+    if not key or type(text) ~= "string" then return end
+    local t = A.threads[key] or {}
+    A.threads[key] = t
+    t[#t + 1] = who .. ": " .. text:gsub("[%c|]", " "):sub(1, 220)
+    while #t > 8 do table.remove(t, 1) end
+  end
   local function Close(name, guid)
     local low = tostring(name or ""):gsub("%-.*", ""):lower()
     if low == "" then return false end
@@ -24879,6 +24889,7 @@ do
       if OwlHUDDB.aiAutoReply ~= "all" and not Close(sender, guid) then return end
       key, shown = sender:lower(), sender:gsub("%-.*", "")
     end
+    A.Thread(key, shown, msg)
     local now = Now()
     if now - (A.mine[key] or -999) < 120 then return end             -- you have just written to them yourself: it is your conversation
     local log = A.answered[key] or { n = 0, from = now }
@@ -24921,7 +24932,10 @@ do
       if A.pending then return end
       local item = table.remove(A.inbox, 1)
       O.Try("autoreply", function()
+        local t = A.threads[item.key]
+        A.replyThread = (t and #t > 1) and ("the whispers between us and " .. item.shown .. " so far, oldest first (the last one is the one to answer):\n- " .. table.concat(t, "\n- ")) or nil
         A.Send(item.shown .. " whispers: " .. item.msg, "", nil, nil, "reply")
+        A.replyThread = nil
         if A.pending and A.pending.mode == "reply" then A.pending.reply = item end
       end)
     end)
@@ -24932,8 +24946,20 @@ do
   O.On("CHAT_MSG_BN_WHISPER", function(msg, sender, ...) A.Whispered(msg, sender, nil, tonumber(Plain((select(11, ...))))) end)
   -- when you write to someone yourself, he leaves that conversation to you for a couple of minutes
   -- (the game tells of a sent whisper a moment after it is sent, so his own are known by their words)
-  O.On("CHAT_MSG_WHISPER_INFORM", function(msg, target) if not A.Marked(msg) and type(Plain(target)) == "string" then A.mine[Plain(target):lower()] = Now() end end)
-  O.On("CHAT_MSG_BN_WHISPER_INFORM", function(msg, _, ...) local bn = tonumber(Plain((select(11, ...)))) if not A.Marked(msg) and bn then A.mine["bn" .. bn] = Now() end end)
+  O.On("CHAT_MSG_WHISPER_INFORM", function(msg, target)
+    target = Plain(target)
+    if type(target) ~= "string" then return end
+    local mine = not A.Marked(msg)
+    A.Thread(target:lower(), mine and Me() or Name(), msg)
+    if mine then A.mine[target:lower()] = Now() end
+  end)
+  O.On("CHAT_MSG_BN_WHISPER_INFORM", function(msg, _, ...)
+    local bn = tonumber(Plain((select(11, ...))))
+    if not bn then return end
+    local mine = not A.Marked(msg)
+    A.Thread("bn" .. bn, mine and Me() or Name(), msg)
+    if mine then A.mine["bn" .. bn] = Now() end
+  end)
   O.commands.autoreply = function(arg)
     local w = tostring(arg or ""):lower():gsub("%s+", "")
     if w == "on" or w == "friends" then OwlHUDDB.aiAutoReply = "friends"
