@@ -21147,7 +21147,7 @@ O.commands.whistle = function(arg)
 end
 -- emote buttons: like the whistle button, for other emotes that make a sound. /owl emote flee shows or hides one,
 -- /owl emote flee bar puts it on the cursor as a macro, /owl emote flee lt rt up puts it on those controller buttons.
-Owl.emo = { buttons = {}, seed = { "cry", "applaud" }, order = { "flee", "thank", "train", "chicken", "roar", "cheer", "laugh", "charge", "helpme", "healme", "oom", "incoming", "followme", "wait", "cry", "rude", "kiss", "applaud", "hello", "bye", "silly", "flirt" },
+Owl.emo = { buttons = {}, seed = { "cry", "applaud", "incoming" }, order = { "flee", "thank", "train", "chicken", "roar", "cheer", "laugh", "charge", "helpme", "healme", "oom", "incoming", "followme", "wait", "cry", "rude", "kiss", "applaud", "hello", "bye", "silly", "flirt" },
   list = {    -- the game's name for it, what the button is called, its picture
     flee = { "FLEE", "Flee", "Ability_Rogue_Sprint" }, thank = { "THANK", "Thank", "INV_Misc_Gift_01" }, train = { "TRAIN", "Train", "INV_Misc_Horn_01" },
     chicken = { "CHICKEN", "Chicken", "Spell_Magic_PolymorphChicken" }, roar = { "ROAR", "Roar", "Ability_Druid_DemoralizingRoar" }, cheer = { "CHEER", "Cheer", "INV_Misc_Drum_01" },
@@ -22795,7 +22795,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 143, 130
+local BUILD, MEDIA_BUILD = 144, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25322,7 +25322,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
-  "Emote buttons: Flee, Thank, Cry and Applaud are on your screen next to the whistle. Drag them where you like. /owl emote lists twenty more you can turn on (train, chicken, roar, cheer...), and /owl emote flee lt rt up puts one on the controller.",
+  "Emote buttons: Flee, Thank, Cry, Applaud and Incoming are on your screen next to the whistle. Drag them where you like. /owl emote lists twenty more you can turn on (train, chicken, roar, cheer...), and /owl emote flee lt rt up puts one on the controller.",
   "He answers your whispers for you: /owl autoreply (or ask him to). He tells each person he is your owl companion, then answers and passes the message on. Friends, group and guild only, unless you say /owl autoreply everyone.",
   "He can whisper your Battle.net friends: \"tell Paul Bunyan I am on my way\" finds the friend by character or Battle.net name, spaces or not, and he now sees which friends are online.",
   "Open mic: /owl openmic and just talk to him, with no button and no name. He answers what is meant for him and lets the rest go by. (Exit the game fully and start it again once, so he can hear the bridge.)",
