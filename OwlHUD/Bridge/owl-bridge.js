@@ -412,6 +412,7 @@ function systemPrompt(owl, cfg, acted, persona, search, memory, look) {
     'Talk like a companion, not a help desk. When the player is only chatting, joking or thinking aloud, chat back in one to three sentences and leave it there: do not steer the reply toward advice, their quest log or what they should do next. Give help when they ask for help.',
     'The facts may include "position": where the player stands on the zone map, as x, y from 0 to 100 (0, 0 is the top-left corner, so a larger y is further south). Use it for directions such as "north-east of you".',
     'When your answer points the player to a place, give its map coordinates in the text, and then end with one last line for each place (three at most), exactly in this form and with nothing after it:',
+    'QUESTS: in the facts, a quest line may end with  >> next: ... , Zone at X, Y   or   >> hand it in to ... , Zone at X, Y. That comes from the game\'s own quest data and is reliable: when they ask where to go for a quest, what to do next, or to be taken there, answer from it, give the zone and the two numbers, add a PIN line with exactly that zone and place, and if they asked to be led, taken or shown the way, add   DO: lead   as well. If they say "this quest" and you cannot tell which one they mean, reply LOOK to see their screen (the quest they have open or are tracking), or ask. If a quest has no >> part, say what you know and offer to look it up.',
     'PIN: zone name | x | y | short label',
     'for example   PIN: Elwynn Forest | 42.1 | 65.9 | Goldshire inn   The owl puts those on the player\'s world map; the PIN lines themselves are not shown and do not count toward the word limit. Only pin a place you are confident of.',
     'You can also do a few things in OwlHUD for the player, but only when they ask for it. To do one, end with a line of the form   DO: command   (one line each, three at most, after any PIN lines). Say in your answer what you did. The commands you may use, and nothing else:',
@@ -420,8 +421,8 @@ function systemPrompt(owl, cfg, acted, persona, search, memory, look) {
     '  lead                       start the arrow to the last place you pinned.   lead stop   ends it.',
     '  pin some name              pin the spot where the player is standing now.',
     '  todo some text             add a to-do.',
-    '  remind 20 some text        remind them in 20 minutes (or "remind 8pm some text").',
-    '  when Ironforge: some text  remind them when they reach that place.',
+    '  remind 20 some text        remind them, aloud, in 20 minutes (or "remind 8pm some text").',
+    '  when Ironforge: some text  remind them, aloud, when they next arrive in that city, zone or village ("remind me to buy reagents when I get to Stormwind").',
     '  aim some text              add a goal.',
     '  ai voice off               stop reading answers aloud ("ai voice on" starts again).',
     '  barstyle                   switch the health bars between curved and straight.',
@@ -847,8 +848,18 @@ function createBridge(cfg, opts) {
     const attach = q.flags.includes('o') && q.flags.includes('l');      // the facts that go with what the open microphone is recording
     if (!attach) raise('ack', frame.id);
     if (seen.has(q.token)) return seen.get(q.token);
-    if (beacon && beacons.has(q.token)) return null;
+    const sayOnly = q.flags.includes('s');            // something to say aloud in his own manner: a reminder come due
+    if ((beacon || sayOnly) && beacons.has(q.token)) return null;
     note(frame, q);
+    if (sayOnly) {
+      if (beacons.size > 60) beacons.clear();
+      beacons.add(q.token);
+      B.hushEar();
+      B.busy();
+      log('a reminder to say (' + pad3(frame.id) + '): ' + q.question);
+      aloud(q);
+      return null;
+    }
     if (beacon) {                  // only news about the game: nothing to answer
       if (beacons.size > 60) beacons.clear();
       beacons.add(q.token);
@@ -870,6 +881,23 @@ function createBridge(cfg, opts) {
     log(listen ? 'listening for ' + q.owl + ' (' + pad3(frame.id) + ')...' : (q.flags.includes('r') ? 'a whisper to answer ' : chip ? 'a moment ' : 'question ') + pad3(frame.id) + ' from ' + q.owl + ': ' + q.question);
     run(q, frame.id, reply, null);
     return reply;
+  };
+  // say a thing out loud, put in his own words when the AI is there to do it; nothing goes back to the game
+  const aloud = (q) => {
+    working++;
+    chain = chain.then(async () => {
+      let line = '';
+      try {
+        const asked = Object.assign({}, q, { flags: 'cv', question: q.question + '  Tell them now, as yourself, in one or two short sentences. What the reminder is about must be said plainly so they cannot miss it.' });
+        const r = ask ? await ask(asked, [], cfg, { memory }) : null;
+        if (r && r.ok) line = takePins(takeDo(takeMemory(r.text, null).text).text).text.replace(/\s*\n+\s*/g, ' ').trim();
+      } catch (e) { /* the plain words will do */ }
+      if (!line) line = q.question.replace(/^.*?:\s*/, 'A reminder: ');
+      (opts.speak || speak)(tidy(line, cfg, false), cfg);
+      log('said: ' + stripTags(line).slice(0, 140));
+      working--;
+    }).catch((e) => { working = Math.max(0, working - 1); log('the bridge tripped:', e && e.message || e); });
+    return chain;
   };
   // answer one question. pre: a recording from the open microphone (pre.wav), perhaps with no frame of its own (pre.voiceOnly)
   let working = 0;

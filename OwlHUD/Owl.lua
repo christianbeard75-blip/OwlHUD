@@ -1839,6 +1839,7 @@ extraDriver:SetScript("OnUpdate", function(_, e)
         if type(list[i]) ~= "table" or type(list[i].at) ~= "number" then table.remove(list, i)
         elseif clock >= list[i].at then
           Say("remind" .. i .. clock, "Reminder: " .. tostring(list[i].text), 0, "uc")
+          if Owl.ai and Owl.ai.Aloud then O.Try("reminder aloud", Owl.ai.Aloud, "A reminder the player set for this moment has come due: " .. tostring(list[i].text)) end
           table.remove(list, i)
         end
       end
@@ -22838,7 +22839,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 145, 130
+local BUILD, MEDIA_BUILD = 146, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23044,6 +23045,7 @@ local function Arrived()
       P.stats.fired = P.stats.fired + 1
       Notice("You are in " .. e.place, { tostring(e.t) })
       Say("when" .. Now() .. i, "You are in " .. e.place .. ". You asked me to say: " .. tostring(e.t), 0, "c")
+      if Owl.ai and Owl.ai.Aloud then O.Try("reminder aloud", Owl.ai.Aloud, "The player has just arrived in " .. e.place .. ", and asked to be reminded of this when they got here: " .. tostring(e.t)) end
       Changed()
     end
   end
@@ -23498,6 +23500,91 @@ do
     end
   end)
 end
+-- where a quest wants you next, from Questie's own lists when Questie is installed: who to hand it in to, or where the
+-- next thing to kill, find or use is. One line, with a zone and a place on its map (0 to 100), or nil.
+function A.QuestSpot(id, done)
+  if type(id) ~= "number" then return nil end
+  local loader = rawget(_G, "QuestieLoader")
+  if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return nil end
+  local okD, DB = pcall(loader.ImportModule, loader, "QuestieDB")
+  if not okD or type(DB) ~= "table" or type(DB.GetQuest) ~= "function" then return nil end
+  local okQ, quest = pcall(DB.GetQuest, id)
+  if not okQ or type(quest) ~= "table" then return nil end
+  local okZ, ZD = pcall(loader.ImportModule, loader, "ZoneDB")
+  -- where I am, in Questie's zone numbers and on the map
+  local myArea, mx, my
+  pcall(function()
+    local map = C_Map.GetBestMapForUnit("player")
+    if okZ and type(ZD) == "table" and ZD.GetAreaIdByUiMapId then myArea = ZD:GetAreaIdByUiMapId(map) end
+    local pos = C_Map.GetPlayerMapPosition(map, "player")
+    if pos then mx, my = pos:GetXY() mx, my = mx * 100, my * 100 end
+  end)
+  local function zoneName(area)
+    local name
+    pcall(function() name = C_Map.GetAreaInfo(area) end)
+    if type(name) ~= "string" or name == "" then pcall(function() name = ZD.GetZoneName and ZD.GetZoneName(area) end) end
+    return type(name) == "string" and name ~= "" and name or nil
+  end
+  -- the best spot among a thing's spawns: the nearest in my zone, else the zone with the most of them
+  local function pick(spawns)
+    if type(spawns) ~= "table" then return nil end
+    local area, list = nil, nil
+    if myArea and type(spawns[myArea]) == "table" and #spawns[myArea] > 0 then area, list = myArea, spawns[myArea]
+    else for a, l in pairs(spawns) do if type(l) == "table" and #l > 0 and (not list or #l > #list) then area, list = a, l end end end
+    if not list then return nil end
+    local best, bestD = list[1], nil
+    if area == myArea and mx then
+      for _, c in ipairs(list) do
+        if type(c) == "table" and type(c[1]) == "number" and type(c[2]) == "number" then
+          local d = (c[1] - mx) ^ 2 + (c[2] - my) ^ 2
+          if not bestD or d < bestD then best, bestD = c, d end
+        end
+      end
+    end
+    if type(best) ~= "table" or type(best[1]) ~= "number" or type(best[2]) ~= "number" or best[1] < 0 then return nil end
+    local zone = zoneName(area)
+    if not zone then return nil end
+    return zone .. " at " .. ("%.0f, %.0f"):format(best[1], best[2]) .. (#list > 3 and (" (" .. #list .. " spots, this is " .. (bestD and "the nearest" or "one") .. ")") or "")
+  end
+  local function thing(kind, tid)
+    local okT, t
+    if kind == "monster" then okT, t = pcall(DB.GetNPC, DB, tid) elseif kind == "object" then okT, t = pcall(DB.GetObject, DB, tid) end
+    if okT and type(t) == "table" then return t.name, pick(t.spawns) end
+  end
+  if done then
+    -- Questie keeps who takes the quest as two lists of numbers: people, and things (a board, a chest)
+    local f = quest.Finisher
+    if type(f) == "table" then
+      for _, pair in ipairs({ { "monster", f.NPC }, { "object", f.GameObject } }) do
+        local ids = type(pair[2]) == "table" and pair[2] or (type(pair[2]) == "number" and { pair[2] } or {})
+        for _, tid in ipairs(ids) do
+          local name, at = thing(pair[1], tid)
+          if at then return "hand it in to " .. tostring(name or "the quest giver") .. ", " .. at end
+        end
+      end
+      if f.Id then           -- (an older shape of the same)
+        local name, at = thing(f.Type, f.Id)
+        if at then return "hand it in to " .. tostring(name or f.Name or "the quest giver") .. ", " .. at end
+      end
+    end
+    return nil
+  end
+  -- the first thing still to do that has a place
+  for i, o in ipairs(type(quest.Objectives) == "table" and quest.Objectives or {}) do
+    if type(o) == "table" and not o.Completed then
+      for tid, sp in pairs(type(o.spawnList) == "table" and o.spawnList or {}) do
+        local at = type(sp) == "table" and pick(sp.Spawns)
+        if at then return "next: " .. tostring(sp.Name or o.Description or "the objective") .. ", " .. at end
+      end
+      local data = type(quest.ObjectiveData) == "table" and quest.ObjectiveData[o.Index or i] or nil
+      if type(data) == "table" and data.Id then
+        local name, at = thing(data.Type, data.Id)
+        if at then return "next: " .. tostring(name or data.Name or "the objective") .. ", " .. at end
+      end
+    end
+  end
+  return nil
+end
 function A.Context(brief)
   if OwlHUDDB.aiContext == false then return "" end
   local out = {}
@@ -23706,12 +23793,14 @@ function A.Context(brief)
   -- the quest log, with how far along each one is. Last, so that a very full log is what gets cut short.
   if not brief then pcall(function()
     local lines = {}
-    local function line(title, level, done, objs)
+    local function line(title, level, done, objs, id)
       if type(title) ~= "string" or title == "" then return end
       local parts = {}
       for _, o in ipairs(objs) do if o ~= "" then parts[#parts + 1] = o end end
+      local okW, where = pcall(A.QuestSpot, id, done)
       lines[#lines + 1] = "- " .. title .. (type(level) == "number" and level > 0 and (" [" .. level .. "]") or "")
         .. (done and " (DONE, ready to hand in)" or (#parts > 0 and (": " .. table.concat(parts, "; ")) or ""))
+        .. ((okW and type(where) == "string") and ("  >> " .. where) or "")
     end
     if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
       for i = 1, (plain(C_QuestLog.GetNumQuestLogEntries()) or 0) do
@@ -23728,7 +23817,7 @@ function A.Context(brief)
               elseif plain(o.numRequired) then objs[#objs + 1] = tostring(plain(o.numFulfilled) or 0) .. "/" .. tostring(plain(o.numRequired)) end
             end
           end
-          line(plain(info.title), plain(info.level), done, objs)
+          line(plain(info.title), plain(info.level), done, objs, id)
         end
       end
     elseif type(GetNumQuestLogEntries) == "function" and type(GetQuestLogTitle) == "function" then
@@ -24681,7 +24770,7 @@ function A.Listen()
 end
 function A.Send(text, said, listen, chip, mode)
   -- mode "beacon": no question, only how things stand. mode "open": the facts for what the open microphone is hearing.
-  if mode == "beacon" and A.pending and not (A.pending.open or A.pending.beacon) then return end
+  if (mode == "beacon" or mode == "say") and A.pending and not (A.pending.open or A.pending.beacon) then return end
   if mode == "reply" and (A.pending or (SLOTS - A.slot) < 10) then return end
   if A.pending and A.pending.reply and not chip and not mode then          -- a whisper he was answering waits while you ask
     table.insert(A.inbox, 1, A.pending.reply)
@@ -24702,20 +24791,20 @@ function A.Send(text, said, listen, chip, mode)
   end
   local id, hears = A.NextId()
   if chip and not hears then return end                       -- remarks only when the ring works: a timer would waste mailboxes
-  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1, listen = listen, chip = chip, open = mode == "open" or nil, beacon = mode == "beacon" or nil, mode = mode }
+  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1, listen = listen, chip = chip, open = mode == "open" or nil, beacon = (mode == "beacon" or mode == "say") or nil, mode = mode }
   -- "lead me to Hogger", "track the mining trainer": the arrow starts as soon as he knows where
   p.lead = (said:find(" lead me ") or said:find(" take me ") or said:find(" guide me ") or said:find(" track ") or said:find(" show me the way ")) and true or nil
   p.plan = hears and NET or BLIND
   p.due = p.plan[1]
-  if mode == "open" or mode == "beacon" then p.due = nil end
+  if mode == "open" or mode == "beacon" or mode == "say" then p.due = nil end
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
-  local context = A.Context((chip and not chip.full) or (mode == "beacon" and not A.beaconFull) or mode == "reply")
+  local context = A.Context((chip and not chip.full) or (mode == "beacon" and not A.beaconFull) or mode == "reply" or mode == "say")
   if mode == "reply" and A.replyThread then context = A.replyThread .. "\n" .. context end
   -- v: read the answer aloud. l: listen to the microphone for the question. c: a remark of his own.
   -- e: he may glance at the screen first. w: hands-free is wanted, so the bridge listens for his name.
   local flags = ((OwlHUDDB.aiVoice ~= false and mode ~= "reply") and "v" or "") .. (mode == "reply" and "r" or "") .. (listen and "l" or "") .. (chip and "c" or "")
     .. ((chip and chip.eyes and OwlHUDDB.aiEyes ~= false) and "e" or "") .. (OwlHUDDB.aiHandsFree and "w" or "")
-    .. (OwlHUDDB.aiOpenMic and "m" or "") .. (mode == "open" and "o" or "") .. (mode == "beacon" and "k" or "")
+    .. (OwlHUDDB.aiOpenMic and "m" or "") .. (mode == "open" and "o" or "") .. (mode == "beacon" and "k" or "") .. (mode == "say" and "s" or "")
   -- w: the wake signal he is watching. s: which rings this client can tell from an empty file (sound, font) and whether
   -- the last one was heard. c: the kind he listens for.
   local more = "w=" .. A.WakeAt() .. ";s=" .. (A.sigBits or "0000") .. (A.lastHeard and "1" or "0") .. ";c=" .. ((hears and A.chan) or "-")
@@ -25222,6 +25311,18 @@ end
 -- hands-free and the open microphone: the bridge listens on the PC and rings the game, which then sends what it can see.
 -- Hands-free wakes on his name and listens as if you had pressed talk. With the microphone open there is no name and no
 -- button: the bridge is already recording when it rings, and the facts sent here go with what you are saying.
+-- say something out loud in his own voice and manner, with no question asked: a reminder that has come due
+function A.Aloud(what, tries)
+  if OwlHUDDB.aiVoice == false or not A.Installed() then return end
+  local p = A.pending
+  if p and not (p.chip or p.beacon) then          -- busy: try again shortly, a few times
+    tries = (tries or 0) + 1
+    if tries <= 6 and C_Timer and type(C_Timer.After) == "function" then pcall(C_Timer.After, 8, function() O.Try("aloud", A.Aloud, what, tries) end) end
+    return
+  end
+  if p then A.Done(p) end
+  A.Send(tostring(what):sub(1, 380), "", nil, nil, "say")
+end
 function A.WakeAt()
   local w = floor(Num(OwlHUDDB.aiWake) or 1)
   if w < 1 or w > A.REQS then w = 1 end
@@ -25365,6 +25466,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Reminders are spoken now: \"remind me in 20 minutes to check the auction house\" or \"remind me to buy reagents when I reach Stormwind\", and he says it aloud when it is due. And with Questie installed he knows where each quest wants you next: ask \"where do I go for this?\" or \"take me to my next quest\".",
   "The box that explains a buff no longer pops up when a spell lands under your hidden pointer. /owl bufftips brings it back.",
   "Emote buttons: Flee, Thank, Cry, Applaud and Incoming are on your screen next to the whistle. Drag them where you like. /owl emote lists twenty more you can turn on (train, chicken, roar, cheer...), and /owl emote flee lt rt up puts one on the controller.",
   "He answers your whispers for you: /owl autoreply (or ask him to). He tells each person he is your owl companion, then answers and passes the message on. Friends, group and guild only, unless you say /owl autoreply everyone.",
