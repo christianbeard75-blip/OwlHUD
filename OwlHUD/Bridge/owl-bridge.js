@@ -137,7 +137,7 @@ function parsePayload(buf) {
   const f = buf.toString('utf8').split('\x1f');
   if (f[0] !== '1' || f.length < 4) return null;
   if (!/^[a-z0-9]{4,12}$/.test(f[1])) return null;
-  return { token: f[1], owl: (f[2] || 'Owl').slice(0, 40), question: (f[3] || '').trim().slice(0, 400), context: (f[4] || '').slice(0, 9000), flags: (f[5] || '').slice(0, 20), persona: (f[6] || '').slice(0, 260), more: (f[7] || '').slice(0, 60) };
+  return { token: f[1], owl: (f[2] || 'Owl').slice(0, 40), question: (f[3] || '').trim().slice(0, 400), context: (f[4] || '').slice(0, 9000), flags: (f[5] || '').slice(0, 20), persona: (f[6] || '').slice(0, 260), more: (f[7] || '').slice(0, 140) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -822,11 +822,14 @@ function createBridge(cfg, opts) {
     const hands = q.flags.includes('w'), open = q.flags.includes('m');
     const w = /(?:^|;)w=(\d+)/.exec(q.more), c = /(?:^|;)c=([a-z-])/.exec(q.more), bits = /(?:^|;)s=([01]+)/.exec(q.more);
     const ring = c ? c[1] : '';
-    const report = bits ? bits[1] + ring : '';
+    const probe = /(?:^|;)d=([^;]*)/.exec(q.more), flip = /(?:^|;)f=([01])/.exec(q.more);
+    const report = bits ? bits[1] + ring + '|' + (probe ? probe[1] : '') + '|' + (flip ? flip[1] : '') : '';
+    // one signal is rung just so the game can say whether it notices a ring made after it started
+    if (flip && flip[1] === '0' && !isRung('req', REQS)) { raise('req', REQS); log('rang a test signal, to learn whether the game notices a ring made while it is running'); }
     if (report && state.ringSeen !== report) {
       const t = (ch) => (ch === '1' ? 'yes' : 'no');
       log('the game says about my ring: a sound plays ' + t(bits[1][0]) + ' / an empty one plays ' + t(bits[1][1]) + '; a font loads ' + t(bits[1][2]) + ' / an empty one loads ' + t(bits[1][3])
-        + '; heard my last ring ' + t(bits[1][4]) + '.  ' + (ring === 't' ? 'It listens for the font ring.' : ring === 'o' ? 'It listens for the sound ring.' : 'It cannot hear me, so it checks its mail on a timer.'));
+        + '; heard my last ring ' + t(bits[1][4]) + (probe ? '; font test ' + probe[1] : '') + (flip ? '; noticed the test ring ' + t(flip[1]) : '') + '.  ' + (ring === 't' ? 'It listens for the font ring.' : ring === 'o' ? 'It listens for the sound ring.' : 'It cannot hear me, so it checks its mail on a timer.'));
     }
     const wake = w ? Math.min(Math.max(parseInt(w[1], 10) || 0, 0), REQS) : 0;
     if (state.lastId !== frame.id || !!state.handsFree !== hands || !!state.openMic !== open || state.owl !== q.owl || (wake && state.wake !== wake) || (report && state.ringSeen !== report)) {

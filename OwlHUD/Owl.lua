@@ -22839,7 +22839,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 146, 130
+local BUILD, MEDIA_BUILD = 147, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23331,8 +23331,23 @@ function A.Loads(path)
     if not okS or not probe then return false end
     A.fontProbe = probe
   end
-  local ok, set = pcall(A.fontProbe.SetFont, A.fontProbe, AI .. path .. ".ttf", 10, "")
-  return ok and set == true
+  -- Some clients answer SetFont with true or false, some with nothing at all. So it is also measured: the ring's font
+  -- has very wide spaces, and a line set in it comes out far wider than the same line in the game's own font.
+  local probe, LINE = A.fontProbe, "A          A"
+  pcall(probe.SetFont, probe, "Fonts\\FRIZQT__.TTF", 10, "")
+  pcall(probe.SetText, probe, LINE)
+  local okB, wb = pcall(probe.GetStringWidth, probe)
+  local ok, set = pcall(probe.SetFont, probe, AI .. path .. ".ttf", 10, "")
+  pcall(probe.SetText, probe, LINE)
+  local okW, w = pcall(probe.GetStringWidth, probe)
+  wb, w = okB and Num(Plain(wb)) or 0, okW and Num(Plain(w)) or 0
+  A.lastProbe = { ok and set, wb, w }
+  return (ok and set == true) or (set ~= false and wb > 0 and w > wb * 1.35)
+end
+-- has a ring made after the game started been noticed? The bridge rings one signal just to find out (the last one).
+function A.Flip()
+  if not A.flip and A.Loads(("req\\%03d"):format(A.REQS)) then A.flip = true end
+  return A.flip and true or false
 end
 -- has this signal been rung?
 function A.Rings(path)
@@ -23347,7 +23362,14 @@ function A.Signals()
   if A.deaf then return false end
   if not A.signals and Now() >= (A.sigNext or 0) then
     A.sigNext = Now() + 10
-    local ov, oe, tv, te = A.Plays("ctl\\valid"), A.Plays("ctl\\empty"), A.Loads("ctl\\valid"), A.Loads("ctl\\empty")
+    local ov, oe = A.Plays("ctl\\valid"), A.Plays("ctl\\empty")
+    local function told(v) return v == true and "t" or v == false and "f" or v == nil and "n" or "o" end
+    local tv = A.Loads("ctl\\valid")
+    local pv = A.lastProbe or {}
+    local te = A.Loads("ctl\\empty")
+    local pe = A.lastProbe or {}
+    -- what the font test saw, for the bridge's log: SetFont's answer for the real and the empty file, then three widths
+    A.sigDiag = told(pv[1]) .. told(pe[1]) .. ("%d.%d.%d"):format(floor(pv[2] or 0), floor(pv[3] or 0), floor(pe[3] or 0))
     A.sigBits = (ov and "1" or "0") .. (oe and "1" or "0") .. (tv and "1" or "0") .. (te and "1" or "0")
     if tv and not te and not A.triedT then A.chan = "t" elseif ov and not oe then A.chan = "o" else A.chan = nil end
     A.signals = A.chan ~= nil
@@ -24807,7 +24829,7 @@ function A.Send(text, said, listen, chip, mode)
     .. (OwlHUDDB.aiOpenMic and "m" or "") .. (mode == "open" and "o" or "") .. (mode == "beacon" and "k" or "") .. (mode == "say" and "s" or "")
   -- w: the wake signal he is watching. s: which rings this client can tell from an empty file (sound, font) and whether
   -- the last one was heard. c: the kind he listens for.
-  local more = "w=" .. A.WakeAt() .. ";s=" .. (A.sigBits or "0000") .. (A.lastHeard and "1" or "0") .. ";c=" .. ((hears and A.chan) or "-")
+  local more = "w=" .. A.WakeAt() .. ";s=" .. (A.sigBits or "0000") .. (A.lastHeard and "1" or "0") .. ";c=" .. ((hears and A.chan) or "-") .. ";d=" .. (A.sigDiag or "-") .. ";f=" .. (A.Flip() and "1" or "0")
   local persona = A.Persona()
   if persona == "herself" then persona = "" end
   local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 4 - #flags - #persona - #more
