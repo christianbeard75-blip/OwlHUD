@@ -21082,7 +21082,7 @@ local function WhistleButton()
   if b.icon.SetTexCoord then b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
   b.glow = b:CreateTexture(nil, "OVERLAY") b.glow:SetAllPoints() b.glow:SetColorTexture(1, 1, 1, 0.18) b.glow:Hide()
   if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
-  b:SetScript("OnClick", function() if type(DoEmote) == "function" then pcall(DoEmote, "WHISTLE") end end)
+  b:SetScript("OnClick", function() if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, "WHISTLE") end end)
   b:SetScript("OnEnter", function(self)
     self.glow:Show()
     if GameTooltip and GameTooltip.SetOwner then
@@ -21110,7 +21110,7 @@ O.On("PLAYER_LOGIN", function() if OwlHUDDB.whistleButton then local ok, b = pca
 local W_MACRO, W_BODY, W_ICON = "OwlWhistle", "/whistle", "INV_Misc_Flute_01"
 O.commands.whistle = function(arg)
   arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
-  if arg == "now" then if type(DoEmote) == "function" then pcall(DoEmote, "WHISTLE") end return end
+  if arg == "now" then if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, "WHISTLE") end return end
   if arg == "" or arg == "on" or arg == "off" or arg == "reset" then
     if arg == "reset" then OwlHUDDB.whistlePos = nil OwlHUDDB.whistleButton = true
     else OwlHUDDB.whistleButton = (arg == "on") or (arg == "" and not OwlHUDDB.whistleButton) end
@@ -21144,6 +21144,156 @@ O.commands.whistle = function(arg)
   else
     O.Print("made the macro " .. W_MACRO .. ". Open /macro and drag it to an action button.")
   end
+end
+-- emote buttons: like the whistle button, for other emotes that make a sound. /owl emote flee shows or hides one,
+-- /owl emote flee bar puts it on the cursor as a macro, /owl emote flee lt rt up puts it on those controller buttons.
+Owl.emo = { buttons = {}, order = { "flee", "thank", "train", "chicken", "roar", "cheer", "laugh", "charge", "helpme", "healme", "oom", "incoming", "followme", "wait", "cry", "rude", "kiss", "applaud", "hello", "bye", "silly", "flirt" },
+  list = {    -- the game's name for it, what the button is called, its picture
+    flee = { "FLEE", "Flee", "Ability_Rogue_Sprint" }, thank = { "THANK", "Thank", "INV_Misc_Gift_01" }, train = { "TRAIN", "Train", "INV_Misc_Horn_01" },
+    chicken = { "CHICKEN", "Chicken", "Spell_Magic_PolymorphChicken" }, roar = { "ROAR", "Roar", "Ability_Druid_DemoralizingRoar" }, cheer = { "CHEER", "Cheer", "INV_Misc_Drum_01" },
+    laugh = { "LAUGH", "Laugh", "Spell_Shadow_Charm" }, charge = { "CHARGE", "Charge", "Ability_Warrior_Charge" }, helpme = { "HELPME", "Help me", "Spell_Holy_SealOfSacrifice" },
+    healme = { "HEALME", "Heal me", "Spell_Holy_Heal" }, oom = { "OOM", "Out of mana", "INV_Potion_76" }, incoming = { "INCOMING", "Incoming", "Ability_Warrior_BattleShout" },
+    followme = { "FOLLOWME", "Follow me", "Ability_Hunter_Pathfinding" }, wait = { "WAIT", "Wait", "Spell_Holy_SealOfProtection" }, cry = { "CRY", "Cry", "INV_Misc_Bandage_01" },
+    rude = { "RUDE", "Rude", "Ability_Rogue_Feint" }, kiss = { "KISS", "Kiss", "INV_ValentinesCandy" }, applaud = { "APPLAUD", "Applaud", "INV_Misc_Bell_01" },
+    hello = { "HELLO", "Hello", "INV_Misc_Note_01" }, bye = { "BYE", "Bye", "INV_Misc_Rune_01" }, silly = { "SILLY", "Joke", "INV_Misc_Toy_07" }, flirt = { "FLIRT", "Flirt", "INV_Misc_Flower_02" },
+  } }
+function Owl.emo.On(name)
+  if type(OwlHUDDB.emoButtons) ~= "table" then OwlHUDDB.emoButtons = { flee = true, thank = true } end     -- the two asked for first
+  return OwlHUDDB.emoButtons[name] and true or false
+end
+function Owl.emo.Home(name)
+  local n = 1
+  for i, v in ipairs(Owl.emo.order) do if v == name then n = i end end
+  return 260 + 46 * ((n - 1) % 8 + 1), -160 - 46 * math.floor((n - 1) / 8)
+end
+function Owl.emo.Button(name)
+  local E = Owl.emo
+  if E.buttons[name] then return E.buttons[name] end
+  local def = E.list[name]
+  local b = CreateFrame("Button", "OwlHUDEmote" .. def[1], UIParent)
+  b:SetSize(40, 40)
+  local pos = type(OwlHUDDB.emoPos) == "table" and type(OwlHUDDB.emoPos[name]) == "table" and OwlHUDDB.emoPos[name] or nil
+  local hx, hy = E.Home(name)
+  b:SetPoint("CENTER", UIParent, "CENTER", pos and Num(pos[1]) or hx, pos and Num(pos[2]) or hy)
+  if b.SetFrameStrata then b:SetFrameStrata("MEDIUM") end
+  if b.SetClampedToScreen then b:SetClampedToScreen(true) end
+  b.rim = b:CreateTexture(nil, "BACKGROUND") b.rim:SetAllPoints() b.rim:SetColorTexture(0.85, 0.66, 0.25, 0.9)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2) b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+  b.icon:SetTexture("Interface\\Icons\\" .. def[3])
+  if b.icon.SetTexCoord then b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+  -- its name under the picture, so you can tell them apart at a glance
+  b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  b.label:SetPoint("TOP", b, "BOTTOM", 0, -1)
+  pcall(b.label.SetFont, b.label, "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+  b.label:SetText(def[2])
+  b.glow = b:CreateTexture(nil, "OVERLAY") b.glow:SetAllPoints() b.glow:SetColorTexture(1, 1, 1, 0.18) b.glow:Hide()
+  if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
+  b:SetScript("OnClick", function() if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, def[1]) end end)
+  b:SetScript("OnEnter", function(self)
+    self.glow:Show()
+    if GameTooltip and GameTooltip.SetOwner then
+      pcall(function() GameTooltip:SetOwner(self, "ANCHOR_TOP") GameTooltip:SetText(def[2]) GameTooltip:AddLine("Click for /" .. name .. ". Drag to move.  /owl emote " .. name .. " hides it.", 0.8, 0.8, 0.8) GameTooltip:Show() end)
+    end
+  end)
+  b:SetScript("OnLeave", function(self) self.glow:Hide() if GameTooltip and GameTooltip.Hide then pcall(GameTooltip.Hide, GameTooltip) end end)
+  if b.SetMovable then
+    b:SetMovable(true) b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function(self) if not (type(InCombatLockdown) == "function" and Plain(InCombatLockdown())) then pcall(self.StartMoving, self) end end)
+    b:SetScript("OnDragStop", function(self)
+      pcall(self.StopMovingOrSizing, self)
+      local okc, cx, cy = pcall(self.GetCenter, self)
+      local okp, px, py = pcall(UIParent.GetCenter, UIParent)
+      if okc and okp and Num(cx) and Num(cy) and Num(px) and Num(py) then
+        if type(OwlHUDDB.emoPos) ~= "table" then OwlHUDDB.emoPos = {} end
+        OwlHUDDB.emoPos[name] = { math.floor(cx - px + 0.5), math.floor(cy - py + 0.5) }
+        self:ClearAllPoints() self:SetPoint("CENTER", UIParent, "CENTER", OwlHUDDB.emoPos[name][1], OwlHUDDB.emoPos[name][2])
+      end
+    end)
+  end
+  E.buttons[name] = b
+  return b
+end
+function Owl.emo.Refresh()
+  for _, name in ipairs(Owl.emo.order) do
+    if Owl.emo.On(name) then
+      local ok, b = pcall(Owl.emo.Button, name)
+      if ok and b then b:Show() else Owl.Oops("emote button", b) end
+    elseif Owl.emo.buttons[name] then Owl.emo.buttons[name]:Hide() end
+  end
+end
+O.On("PLAYER_LOGIN", function() O.Try("emote buttons", Owl.emo.Refresh) end)
+O.commands.emote = function(arg)
+  local E = Owl.emo
+  local words = {}
+  for w in tostring(arg or ""):lower():gsub("[%+,/]", " "):gmatch("%S+") do words[#words + 1] = w end
+  local name = words[1]
+  if name == "thanks" or name == "thankyou" or name == "ty" then name = "thank" elseif name == "follow" then name = "followme" elseif name == "joke" then name = "silly"
+  elseif name == "lol" then name = "laugh" elseif name == "clap" then name = "applaud" elseif name == "help" then name = "helpme" elseif name == "heal" then name = "healme" end
+  if not name or name == "list" or not (E.list[name] or name == "all" or name == "none" or name == "reset") then
+    local on, off = {}, {}
+    for _, n in ipairs(E.order) do if E.On(n) then on[#on + 1] = n else off[#off + 1] = n end end
+    O.Print("emote buttons: small buttons on your screen for emotes that make a sound.  |cffffd870/owl emote flee|r shows or hides one;  /owl emote flee bar  puts it on your cursor for a bar;  /owl emote flee lt rt up  puts it on those controller buttons;  /owl emote flee now  just does it.")
+    print("   On: " .. (#on > 0 and table.concat(on, ", ") or "none") .. ".")
+    print("   Others you can turn on: " .. table.concat(off, ", ") .. ".  (/owl emote reset puts them all back in their rows.)")
+    return
+  end
+  if name == "all" or name == "none" then
+    E.On("flee")
+    for _, n in ipairs(E.order) do OwlHUDDB.emoButtons[n] = (name == "all") or nil end
+    E.Refresh()
+    O.Print(name == "all" and "every emote button is on your screen. Drag them where you like; /owl emote none hides them all." or "emote buttons hidden.")
+    return
+  end
+  if name == "reset" then
+    OwlHUDDB.emoPos = nil
+    for n, b in pairs(E.buttons) do local x, y = E.Home(n) b:ClearAllPoints() b:SetPoint("CENTER", UIParent, "CENTER", x, y) end
+    O.Print("the emote buttons are back in their rows.")
+    return
+  end
+  local def = E.list[name]
+  local what = words[2]
+  if what == "now" then if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, def[1]) end return end
+  if not what or what == "on" or what == "off" then
+    E.On(name)
+    OwlHUDDB.emoButtons[name] = (what == "on" or (not what and not OwlHUDDB.emoButtons[name])) or nil
+    E.Refresh()
+    O.Print(OwlHUDDB.emoButtons[name] and ("the |cffffd870" .. def[2] .. "|r button is on your screen. Click it for /" .. name .. ", drag it to move it.") or ("the " .. def[2] .. " button is hidden."))
+    return
+  end
+  -- on a bar, a key or the controller: a macro of the emote
+  if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("not in a fight. Try again when it is over.") return end
+  if type(CreateMacro) ~= "function" then O.Print("this game will not let an addon make that macro.") return end
+  local macro, body = "Owl" .. def[1]:sub(1, 1) .. def[1]:sub(2):lower(), "/" .. name
+  local okI, index = pcall(GetMacroIndexByName, macro)
+  index = okI and Num(index) or 0
+  if index > 0 then pcall(EditMacro, index, macro, def[3], body)
+  else
+    local okC, made = pcall(CreateMacro, macro, def[3], body, false)
+    if not okC or not made then O.Print("could not make the macro. Your general macro list may be full: delete one and try again.") return end
+  end
+  if what == "bar" then
+    if type(PickupMacro) == "function" and pcall(PickupMacro, macro) then O.Print("the " .. def[2] .. " button is on your cursor: click an empty action button to drop it there.")
+    else O.Print("made the macro " .. macro .. ". Open /macro and drag it to an action button.") end
+    return
+  end
+  local names, replace = {}, false
+  for i = 2, #words do
+    if words[i] == "replace" then replace = true else names[#names + 1] = (Owl.ai and Owl.ai.PAD and Owl.ai.PAD[words[i]]) or words[i]:upper() end
+  end
+  local slot, says
+  if Owl.ai and Owl.ai.PadSlot then slot, says = Owl.ai.PadSlot(names) end
+  if slot then
+    local ok, there = Owl.ai.PlaceMacro(macro, slot, replace)
+    if ok then O.Print("|cff40ff40done:|r " .. def[2] .. " is on |cffffd870" .. says .. "|r" .. (there and (", in place of " .. there) or "") .. ".")
+    else O.Print("|cffff8040" .. says .. " already holds " .. tostring(there) .. "|r, so I left it alone. To push it out, add the word replace.") end
+    return
+  end
+  if #names == 1 then
+    local okB, bound = pcall(SetBindingMacro, names[1], macro)
+    if okB and bound ~= false then Save() O.Print("|cffffd870" .. names[1] .. "|r now does /" .. name .. ".") return end
+  end
+  O.Print("I could not find those buttons. Try  /owl emote " .. name .. " bar  and drop it on a bar yourself.")
 end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Controller", {
@@ -22640,7 +22790,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 140, 130
+local BUILD, MEDIA_BUILD = 141, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25167,6 +25317,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Emote buttons: Flee and Thank are on your screen next to the whistle. Drag them where you like. /owl emote lists twenty more you can turn on (train, chicken, roar, cheer...), and /owl emote flee lt rt up puts one on the controller.",
   "He answers your whispers for you: /owl autoreply (or ask him to). He tells each person he is your owl companion, then answers and passes the message on. Friends, group and guild only, unless you say /owl autoreply everyone.",
   "He can whisper your Battle.net friends: \"tell Paul Bunyan I am on my way\" finds the friend by character or Battle.net name, spaces or not, and he now sees which friends are online.",
   "Open mic: /owl openmic and just talk to him, with no button and no name. He answers what is meant for him and lets the rest go by. (Exit the game fully and start it again once, so he can hear the bridge.)",
