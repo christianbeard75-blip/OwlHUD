@@ -428,7 +428,7 @@ function systemPrompt(owl, cfg, acted, persona, search, memory, look) {
     '  name Hoot                  change your own name to the one they give.',
     '  chipin off                 how often you speak up on your own: off, rare, some or often.',
     '  mount lt rt down           put their mount on one controller button or combo (or "mount F5" for a key): one press mounts, another dismounts. They must be mounted when you do it.',
-    '  tell Lyle on my way        whisper that to a player they know (someone in their group, a friend, or someone in the recent chat).',
+    '  tell Lyle on my way        whisper that to a player they know (someone in their group, a friend who is online, or someone in the recent chat). Use the character name from "friends online" in what you can see; a Battle.net name works too, with or without spaces (tell Paul Bunyan on my way). If the person is not among the friends online, say they do not seem to be online instead of trying. Write the message yourself, in the words the player would want sent; do not ask them to spell a name that is in the list.',
     '  psay pulling in five       say that in party chat (or raid chat if they are in a raid).     gsay hello all   say that in guild chat.',
     '  selljunk                   sell every grey junk item, when a vendor window is open.',
     '  openmic on                 leave the microphone open so they can simply talk to you with no button ("openmic off" closes it).',

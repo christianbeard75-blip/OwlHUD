@@ -122,13 +122,23 @@ do
       total = okN and tonumber(Plain(total)) or 0
       for i = 1, math.min(total, 200) do
         local okC, count = pcall(bnet.GetFriendNumGameAccounts, i)
+        -- the name they go by on Battle.net (BattleTag, without the number), and the id a Battle.net whisper needs
+        local tag, bnId
+        if bnet.GetFriendAccountInfo then
+          local okA, acc = pcall(bnet.GetFriendAccountInfo, i)
+          if okA and type(acc) == "table" then
+            tag, bnId = Plain(acc.battleTag), tonumber(Plain(acc.bnetAccountID))
+            tag = type(tag) == "string" and tag:gsub("#.*", "") or nil
+            if tag == "" then tag = nil end
+          end
+        end
         for j = 1, math.min(okC and tonumber(Plain(count)) or 0, 6) do
           local ok, g = pcall(bnet.GetFriendGameAccountInfo, i, j)
           if ok and type(g) == "table" then
             local char, client, project = Plain(g.characterName), Plain(g.clientProgram), Plain(g.wowProjectID)
             local same = type(project) ~= "number" or type(_G.WOW_PROJECT_ID) ~= "number" or project == _G.WOW_PROJECT_ID
             if type(char) == "string" and char ~= "" and client == "WoW" and Plain(g.isOnline) and same then
-              out[#out + 1] = { name = char, connected = true, level = tonumber(Plain(g.characterLevel)), area = Plain(g.areaName), bnet = true, class = Plain(g.className), afk = Plain(g.isGameAFK) and true or false }
+              out[#out + 1] = { name = char, connected = true, level = tonumber(Plain(g.characterLevel)), area = Plain(g.areaName), bnet = true, class = Plain(g.className), afk = Plain(g.isGameAFK) and true or false, tag = tag, bnId = bnId }
             end
           end
         end
@@ -22630,7 +22640,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 136, 130
+local BUILD, MEDIA_BUILD = 137, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23373,6 +23383,18 @@ function A.Context(brief)
       end
     end
     add(raid and ("raid of " .. n) or ("party of " .. n), table.concat(names, ", "))
+  end)
+  -- friends who are online: these are the names he may whisper for you
+  pcall(function()
+    local names = {}
+    for i = 1, Owl.FL.GetNumFriends() do
+      local f = Owl.FL.GetFriendInfoByIndex(i)
+      if type(f) == "table" and f.connected and type(f.name) == "string" and #names < (brief and 6 or 12) then
+        local char = f.name:gsub("%-.*", "")
+        names[#names + 1] = char .. " (" .. tostring(f.level or "?") .. " " .. tostring(f.class or "") .. ((f.tag and f.tag:lower() ~= char:lower()) and (", known on Battle.net as " .. f.tag) or "") .. ((type(f.area) == "string" and f.area ~= "") and (", in " .. f.area) or "") .. ")"
+      end
+    end
+    if #names > 0 then add("friends online (whisper them with DO: tell <their character name> <message>)", table.concat(names, "; ")) end
   end)
   if brief then
     pcall(function() if type(date) == "function" then add("my clock", date("%A %H:%M")) end end)
@@ -24723,6 +24745,21 @@ do
       end
     end)
     if found then return found end
+    -- a Battle.net friend who is in the game: by the character's name or the Battle.net name, and never mind spaces
+    -- ("Paul Bunyan" finds Paulbunyan). These are whispered over Battle.net, which reaches them on any realm.
+    local bn
+    pcall(function()
+      local flat = low:gsub("[%s%p]", "")
+      if flat == "" then return end
+      for i = 1, Owl.FL.GetNumFriends() do
+        local f = Owl.FL.GetFriendInfoByIndex(i)
+        if type(f) == "table" and f.connected and type(f.name) == "string" then
+          local char = f.name:gsub("%-.*", "")
+          if char:lower():gsub("[%s%p]", "") == flat or (type(f.tag) == "string" and f.tag:lower():gsub("[%s%p]", "") == flat) then found, bn = char, f.bnId end
+        end
+      end
+    end)
+    if found then return found, bn end
     pcall(function()
       for _, m in ipairs(Owl.flockApi and Owl.flockApi.Members and Owl.flockApi.Members() or {}) do
         local who = type(m) == "table" and (m.name or m.who) or m
@@ -24732,10 +24769,36 @@ do
     return found
   end
   O.commands.tell = function(arg, raw)
-    local name, text = tostring(raw or arg or ""):match("^%s*(%S+)%s+(.+)$")
+    local line = tostring(raw or arg or "")
+    local name, text = line:match("^%s*(%S+)%s+(.+)$")
     if not name then O.Print("like this: /owl tell Lyle on my way") return end
-    local who = Known(name:gsub("[,:]$", ""))
-    if not who then O.Print("|cffff8040I only whisper people you know|r (your group, your friends, the flock, or someone who has just spoken to you), and I do not see " .. name .. " among them.") return end
+    -- the name may be two or three words ("Paul Bunyan"): try the longest that is someone you know
+    local who, bn
+    for words = 3, 1, -1 do
+      local n, t = line:match("^%s*(" .. ("%S+%s+"):rep(words - 1) .. "%S+)%s+(.+)$")
+      if n then
+        who, bn = Known((n:gsub("[,:]$", "")))
+        if who then name, text = n, t break end
+      end
+    end
+    if not who then
+      local on = {}
+      pcall(function()
+        for i = 1, Owl.FL.GetNumFriends() do
+          local f = Owl.FL.GetFriendInfoByIndex(i)
+          if type(f) == "table" and f.connected and #on < 8 then on[#on + 1] = f.name:gsub("%-.*", "") .. ((f.tag and f.tag:lower() ~= f.name:lower()) and (" (" .. f.tag .. ")") or "") end
+        end
+      end)
+      O.Print("|cffff8040I only whisper people you know|r (your group, your friends who are online, the flock, or someone who has just spoken to you), and I do not see " .. name .. " among them."
+        .. (#on > 0 and ("  Friends online now: " .. table.concat(on, ", ") .. ".") or "  None of your friends is online just now."))
+      return
+    end
+    if bn and type(_G.BNSendWhisper) == "function" then
+      text = tostring(text):gsub("[%c|]", " "):gsub("^%s+", ""):gsub("%s+$", "")
+      if #text > 250 then text = text:sub(1, 250) end
+      if text ~= "" and pcall(_G.BNSendWhisper, bn, text) then O.Print("|cff63e3cfI told " .. who .. " (over Battle.net):|r " .. text) else O.Print("the game would not send that.") end
+      return
+    end
     if send(text, "WHISPER", who) then O.Print("|cff63e3cfI told " .. who .. ":|r " .. text) else O.Print("the game would not send that.") end
   end
   O.commands.psay = function(arg, raw)
@@ -24928,6 +24991,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He can whisper your Battle.net friends: \"tell Paul Bunyan I am on my way\" finds the friend by character or Battle.net name, spaces or not, and he now sees which friends are online.",
   "Open mic: /owl openmic and just talk to him, with no button and no name. He answers what is meant for him and lets the rest go by. (Exit the game fully and start it again once, so he can hear the bridge.)",
   "He does more: \"tell Lyle I am on my way\", \"say thanks in party\", \"sell my junk\" at a vendor, \"read that to me\". He glances at your screen before some remarks (/owl aieyes), has something to say after a death or a close call, and /owl handsfree lets you wake him by name.",
   "Your mount on one button: get on it, then /owl mount lt rt down (or /owl mount F5). One press mounts, another gets you off.",
