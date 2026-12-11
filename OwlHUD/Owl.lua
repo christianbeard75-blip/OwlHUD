@@ -21170,7 +21170,7 @@ end
 function Owl.emo.Home(name)
   local n = 1
   for i, v in ipairs(Owl.emo.order) do if v == name then n = i end end
-  return 260 + 46 * ((n - 1) % 8 + 1), -160 - 46 * math.floor((n - 1) / 8)
+  return 260 + 46 * ((n - 1) % 8 + 1), -160 - 58 * math.floor((n - 1) / 8)
 end
 function Owl.emo.Button(name)
   local E = Owl.emo
@@ -22839,7 +22839,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 147, 130
+local BUILD, MEDIA_BUILD = 148, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23322,7 +23322,8 @@ function A.Plays(path)
   return false
 end
 -- does this font file load?
-function A.Loads(path)
+function A.Loads(path) return A.LoadsFile(AI .. path .. ".ttf") end
+function A.LoadsFile(file)
   if not A.fontProbe then
     local okF, holder = pcall(CreateFrame, "Frame")
     if not okF or not holder then return false end
@@ -23337,17 +23338,47 @@ function A.Loads(path)
   pcall(probe.SetFont, probe, "Fonts\\FRIZQT__.TTF", 10, "")
   pcall(probe.SetText, probe, LINE)
   local okB, wb = pcall(probe.GetStringWidth, probe)
-  local ok, set = pcall(probe.SetFont, probe, AI .. path .. ".ttf", 10, "")
+  local ok, set = pcall(probe.SetFont, probe, file, 10, "")
   pcall(probe.SetText, probe, LINE)
   local okW, w = pcall(probe.GetStringWidth, probe)
   wb, w = okB and Num(Plain(wb)) or 0, okW and Num(Plain(w)) or 0
   A.lastProbe = { ok and set, wb, w }
   return (ok and set == true) or (set ~= false and wb > 0 and w > wb * 1.35)
 end
--- has a ring made after the game started been noticed? The bridge rings one signal just to find out (the last one).
+-- has a ring made after the game started been noticed? The bridge rings two signals just to find out: the last one,
+-- which is looked at before and after it is rung, and the one before it, which is only looked at afterwards (in case
+-- the game remembers that a file was no good the first time it looked).
 function A.Flip()
   if not A.flip and A.Loads(("req\\%03d"):format(A.REQS)) then A.flip = true end
-  return A.flip and true or false
+  A.flipAt = A.flipAt or Now()
+  if A.fresh == nil and Now() - A.flipAt > 10 then A.fresh = A.Loads(("req\\%03d"):format(A.REQS - 1)) and true or false end
+  return (A.flip and "1" or "0") .. (A.fresh == nil and "-" or (A.fresh and "1" or "0"))
+end
+-- the same question asked of pictures, for the log: does a real picture load where an empty one does not, and one
+-- written after the game started? (what SetTexture answers, whether it counts as loaded, how wide it says it is)
+function A.TexDiag()
+  local out = {}
+  pcall(function()
+    if not A.texProbe then
+      local holder = CreateFrame("Frame")
+      holder:Hide()
+      A.texProbe = { holder:CreateTexture(nil, "ARTWORK"), holder:CreateTexture(nil, "ARTWORK"), holder:CreateTexture(nil, "ARTWORK") }
+      for i, name in ipairs({ "valid", "empty", "flip" }) do
+        local okS, ret = pcall(A.texProbe[i].SetTexture, A.texProbe[i], AI .. "ctl\\" .. name .. ".tga")
+        A.texProbe[i].owlRet = okS and ret
+      end
+    end
+    for i = 1, 3 do
+      local t = A.texProbe[i]
+      local loaded, w, got = "-", 0, nil
+      if t.IsObjectLoaded then local okL, l = pcall(t.IsObjectLoaded, t) loaded = (okL and Plain(l)) and "1" or "0" end
+      pcall(function() w = Num(Plain((t:GetSize()))) or 0 end)
+      pcall(function() got = Plain(t:GetTexture()) end)
+      local r = t.owlRet
+      out[#out + 1] = (r == true and "t" or r == false and "f" or r == nil and "n" or "o") .. loaded .. floor(w) .. (got == nil and "n" or type(got) == "number" and "#" or "s")
+    end
+  end)
+  return table.concat(out, ".")
 end
 -- has this signal been rung?
 function A.Rings(path)
@@ -23369,7 +23400,10 @@ function A.Signals()
     local te = A.Loads("ctl\\empty")
     local pe = A.lastProbe or {}
     -- what the font test saw, for the bridge's log: SetFont's answer for the real and the empty file, then three widths
-    A.sigDiag = told(pv[1]) .. told(pe[1]) .. ("%d.%d.%d"):format(floor(pv[2] or 0), floor(pv[3] or 0), floor(pe[3] or 0))
+    -- (third letter: the font the game itself is using, loaded the same way, to show the test is sound)
+    local known = false
+    pcall(function() local file = Plain((GameFontNormal:GetFont())) if type(file) == "string" then A.LoadsFile(file) known = (A.lastProbe or {})[1] end end)
+    A.sigDiag = told(pv[1]) .. told(pe[1]) .. told(known) .. ("%d.%d.%d"):format(floor(pv[2] or 0), floor(pv[3] or 0), floor(pe[3] or 0))
     A.sigBits = (ov and "1" or "0") .. (oe and "1" or "0") .. (tv and "1" or "0") .. (te and "1" or "0")
     if tv and not te and not A.triedT then A.chan = "t" elseif ov and not oe then A.chan = "o" else A.chan = nil end
     A.signals = A.chan ~= nil
@@ -24829,7 +24863,7 @@ function A.Send(text, said, listen, chip, mode)
     .. (OwlHUDDB.aiOpenMic and "m" or "") .. (mode == "open" and "o" or "") .. (mode == "beacon" and "k" or "") .. (mode == "say" and "s" or "")
   -- w: the wake signal he is watching. s: which rings this client can tell from an empty file (sound, font) and whether
   -- the last one was heard. c: the kind he listens for.
-  local more = "w=" .. A.WakeAt() .. ";s=" .. (A.sigBits or "0000") .. (A.lastHeard and "1" or "0") .. ";c=" .. ((hears and A.chan) or "-") .. ";d=" .. (A.sigDiag or "-") .. ";f=" .. (A.Flip() and "1" or "0")
+  local more = "w=" .. A.WakeAt() .. ";s=" .. (A.sigBits or "0000") .. (A.lastHeard and "1" or "0") .. ";c=" .. ((hears and A.chan) or "-") .. ";d=" .. (A.sigDiag or "-") .. ";f=" .. A.Flip() .. ";x=" .. A.TexDiag()
   local persona = A.Persona()
   if persona == "herself" then persona = "" end
   local room = floor(COLS * ROWS * 3 / 8) - 7 - #head - 4 - #flags - #persona - #more

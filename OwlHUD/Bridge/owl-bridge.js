@@ -137,7 +137,7 @@ function parsePayload(buf) {
   const f = buf.toString('utf8').split('\x1f');
   if (f[0] !== '1' || f.length < 4) return null;
   if (!/^[a-z0-9]{4,12}$/.test(f[1])) return null;
-  return { token: f[1], owl: (f[2] || 'Owl').slice(0, 40), question: (f[3] || '').trim().slice(0, 400), context: (f[4] || '').slice(0, 9000), flags: (f[5] || '').slice(0, 20), persona: (f[6] || '').slice(0, 260), more: (f[7] || '').slice(0, 140) };
+  return { token: f[1], owl: (f[2] || 'Owl').slice(0, 40), question: (f[3] || '').trim().slice(0, 400), context: (f[4] || '').slice(0, 9000), flags: (f[5] || '').slice(0, 20), persona: (f[6] || '').slice(0, 260), more: (f[7] || '').slice(0, 220) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -160,7 +160,28 @@ const mailName = (i) => 'OwlMail_' + pad3(i);
 // Every signal is rung two ways, a sound file and a font file, because game clients differ in which of the two they can
 // tell from an empty file. The game tests both when it starts and uses the one that works.
 const RING_TTF = 'AAEAAAAKAIAAAwAgT1MvMkUARDUAAAEoAAAAYGNtYXAAdABcAAABkAAAADxnbHlmTjxOOgAAAdQAAAA0aGVhZC/uVVwAAACsAAAANmhoZWEFegH2AAAA5AAAACRobXR4ArwAyAAAAYgAAAAIbG9jYQANACcAAAHMAAAACG1heHAABQAGAAABCAAAACBuYW1lTEaK1AAAAggAAABgcG9zdAAIACQAAAJoAAAAKAABAAAAAQAAdS2wTV8PPPUAAwPoAAAAAOdACOAAAAAA50AI4ABkAAAB9AK8AAAAAwACAAAAAAAAAAEAAAMg/zgAAAJYAGQAZAH0AAEAAAAAAAAAAAAAAAAAAAABAAEAAAADAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwJYAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAACAAQQMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAACWABkAGQAZAAAAAIAAAADAAAAFAADAAEAAAAUAAQAKAAAAAYABAABAAIAIABB//8AAAAgAEH////h/8EAAQAAAAAAAAAAAA0ADQAaAAEAZAAAAfQCvAADAAAzESERZAGQArz9RAAAAQBkAAAB9AK8AAMAADMRIRFkAZACvP1EAAAAAAQANgABAAAAAAABAAcAAAABAAAAAAACAAcABwADAAEECQABAA4ADgADAAEECQACAA4AHE93bFJpbmdSZWd1bGFyAE8AdwBsAFIAaQBuAGcAUgBlAGcAdQBsAGEAcgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAADACQ=';
-const ringTtf = () => Buffer.from(RING_TTF, 'base64');
+// The game turns a font into its own form before using it, and the tiny font above did not pass. So the ring is a
+// copy of a real font already on this PC: "ringFont" in config.json, else one that another addon ships, else Arial.
+let ringFontBytes = null;
+function ringTtf() {
+  if (ringFontBytes) return ringFontBytes;
+  const cfg = readJson(paths.config, {});
+  const addons = paths.addons;
+  const tries = [cfg.ringFont, path.join(addons, 'Prat-3.0', 'fonts', 'WHITRABT.TTF'), path.join(addons, 'Details', 'fonts', 'Accidental Presidency.ttf'),
+    path.join(addons, 'Plater', 'fonts', 'Accidental Presidency.ttf'), path.join(addons, 'MelloUI', 'Media', 'Fonts', 'Prototype.ttf'),
+    path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', 'arial.ttf')];
+  for (const f of tries) {
+    try { if (f && fs.existsSync(f) && fs.statSync(f).size > 1000) { ringFontBytes = fs.readFileSync(f); ringFontBytes.from = f; return ringFontBytes; } } catch (e) { /* next */ }
+  }
+  ringFontBytes = Buffer.from(RING_TTF, 'base64');
+  ringFontBytes.from = 'the small one built in';
+  return ringFontBytes;
+}
+// a small real picture (16 by 16, plain white), for the same test with pictures
+function ringTga() {
+  const head = Buffer.from([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 16, 0, 32, 8]);
+  return Buffer.concat([head, Buffer.alloc(16 * 16 * 4, 255)]);
+}
 const EXTS = ['ogg', 'ttf'];
 const ringBytes = (ext) => (ext === 'ttf' ? ringTtf() : silentOgg());
 const signalFile = (kind, id, ext) => path.join(paths.ai, kind, pad3(id) + '.' + (ext || 'ogg'));
@@ -198,8 +219,16 @@ function setup() {
   for (const ext of EXTS) {
     const empty = path.join(paths.ai, 'ctl', 'empty.' + ext), valid = path.join(paths.ai, 'ctl', 'valid.' + ext);
     if (!fs.existsSync(empty) || fs.statSync(empty).size !== 0) { fs.writeFileSync(empty, ''); made++; }
-    if (!fs.existsSync(valid) || fs.statSync(valid).size < 44) { fs.writeFileSync(valid, ringBytes(ext)); made++; }
+    const want = ringBytes(ext);
+    if (!fs.existsSync(valid) || fs.statSync(valid).size !== want.length) { fs.writeFileSync(valid, want); if (!fs.existsSync(valid)) made++; }
   }
+  // pictures: a real one, an empty one, and one that is empty until the game has started
+  const tga = (name) => path.join(paths.ai, 'ctl', name + '.tga');
+  try {
+    if (!fs.existsSync(tga('valid')) || fs.statSync(tga('valid')).size !== ringTga().length) { const fresh = !fs.existsSync(tga('valid')); fs.writeFileSync(tga('valid'), ringTga()); if (fresh) made++; }
+    if (!fs.existsSync(tga('empty')) || fs.statSync(tga('empty')).size !== 0) { const fresh = !fs.existsSync(tga('empty')); fs.writeFileSync(tga('empty'), ''); if (fresh) made++; }
+    if (!fs.existsSync(tga('flip'))) { fs.writeFileSync(tga('flip'), ''); made++; }
+  } catch (e) { /* the folder is read-only: said elsewhere */ }
   for (let i = 1; i <= SLOTS; i++) {
     const dir = path.join(paths.addons, mailName(i));
     const toc = path.join(dir, mailName(i) + '.toc');
@@ -234,6 +263,7 @@ function lowerAll() {
       if (rung) n++;
     }
   }
+  try { fs.writeFileSync(path.join(paths.ai, 'ctl', 'flip.tga'), ''); } catch (e) { /* in use */ }
   return n;
 }
 // a Lua string that holds exactly this text. The answer is data: nothing the AI writes is ever run as code.
@@ -822,14 +852,19 @@ function createBridge(cfg, opts) {
     const hands = q.flags.includes('w'), open = q.flags.includes('m');
     const w = /(?:^|;)w=(\d+)/.exec(q.more), c = /(?:^|;)c=([a-z-])/.exec(q.more), bits = /(?:^|;)s=([01]+)/.exec(q.more);
     const ring = c ? c[1] : '';
-    const probe = /(?:^|;)d=([^;]*)/.exec(q.more), flip = /(?:^|;)f=([01])/.exec(q.more);
-    const report = bits ? bits[1] + ring + '|' + (probe ? probe[1] : '') + '|' + (flip ? flip[1] : '') : '';
-    // one signal is rung just so the game can say whether it notices a ring made after it started
-    if (flip && flip[1] === '0' && !isRung('req', REQS)) { raise('req', REQS); log('rang a test signal, to learn whether the game notices a ring made while it is running'); }
+    const probe = /(?:^|;)d=([^;]*)/.exec(q.more), flip = /(?:^|;)f=([01-]+)/.exec(q.more), pics = /(?:^|;)x=([^;]*)/.exec(q.more);
+    const report = bits ? bits[1] + ring + '|' + (probe ? probe[1] : '') + '|' + (flip ? flip[1] : '') + '|' + (pics ? pics[1] : '') : '';
+    // two signals and a picture are rung just so the game can say whether it notices a ring made after it started
+    if (flip && state.testRung !== state.game) {
+      state.testRung = state.game;
+      raise('req', REQS); raise('req', REQS - 1);
+      try { fs.writeFileSync(path.join(paths.ai, 'ctl', 'flip.tga'), ringTga()); } catch (e) { /* no matter */ }
+      log('rang the test signals, to learn whether the game notices a ring made while it is running (the ring is a copy of ' + ringTtf().from + ')');
+    }
     if (report && state.ringSeen !== report) {
       const t = (ch) => (ch === '1' ? 'yes' : 'no');
       log('the game says about my ring: a sound plays ' + t(bits[1][0]) + ' / an empty one plays ' + t(bits[1][1]) + '; a font loads ' + t(bits[1][2]) + ' / an empty one loads ' + t(bits[1][3])
-        + '; heard my last ring ' + t(bits[1][4]) + (probe ? '; font test ' + probe[1] : '') + (flip ? '; noticed the test ring ' + t(flip[1]) : '') + '.  ' + (ring === 't' ? 'It listens for the font ring.' : ring === 'o' ? 'It listens for the sound ring.' : 'It cannot hear me, so it checks its mail on a timer.'));
+        + '; heard my last ring ' + t(bits[1][4]) + (probe ? '; font test ' + probe[1] : '') + (flip ? '; test rings ' + flip[1] : '') + (pics ? '; pictures ' + pics[1] : '') + '.  ' + (ring === 't' ? 'It listens for the font ring.' : ring === 'o' ? 'It listens for the sound ring.' : 'It cannot hear me, so it checks its mail on a timer.'));
     }
     const wake = w ? Math.min(Math.max(parseInt(w[1], 10) || 0, 0), REQS) : 0;
     if (state.lastId !== frame.id || !!state.handsFree !== hands || !!state.openMic !== open || state.owl !== q.owl || (wake && state.wake !== wake) || (report && state.ringSeen !== report)) {
