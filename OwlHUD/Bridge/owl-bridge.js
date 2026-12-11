@@ -428,7 +428,7 @@ function systemPrompt(owl, cfg, acted, persona, search, memory, look) {
     '  name Hoot                  change your own name to the one they give.',
     '  chipin off                 how often you speak up on your own: off, rare, some or often.',
     '  mount lt rt down           put their mount on one controller button or combo (or "mount F5" for a key): one press mounts, another dismounts. They must be mounted when you do it.',
-    '  tell Lyle on my way        whisper that to a player they know (someone in their group, a friend who is online, or someone in the recent chat). Use the character name from "friends online" in what you can see; a Battle.net name works too, with or without spaces (tell Paul Bunyan on my way). If the person is not among the friends online, say they do not seem to be online instead of trying. Write the message yourself, in the words the player would want sent; do not ask them to spell a name that is in the list.',
+    '  tell Lyle on my way        whisper that to a player they know (someone in their group, a friend who is online, or someone in the recent chat). Use the character name from "friends online" in what you can see; a Battle.net name works too, with or without spaces (tell Paul Bunyan on my way). If the person is not among the friends online, say they do not seem to be online instead of trying. Write the message yourself, in the words the player would want sent, in at most 200 characters; do not ask them to spell a name that is in the list.',
     '  psay pulling in five       say that in party chat (or raid chat if they are in a raid).     gsay hello all   say that in guild chat.',
     '  selljunk                   sell every grey junk item, when a vendor window is open.',
     '  autoreply on               answer their whispers for them while they are busy, introducing yourself to each person ("autoreply off" stops it). Only when they ask you to.',
@@ -766,9 +766,10 @@ function takeDo(text) {
   const cmds = [];
   const kept = [];
   for (const line of String(text || '').replace(/\r/g, '').split('\n')) {
-    const m = line.match(/^\s*\**DO:\**\s*\/?(?:owl\s+)?(.{1,120})$/i);
+    // a DO line never stays in what is shown or spoken, whatever its length; a long whisper is cut to what the game can send
+    const m = line.match(/^\s*\**DO:\**\s*\/?(?:owl\s+)?(.+)$/i);
     if (m) {
-      const cmd = m[1].replace(/[|\\"`]/g, '').replace(/[\x00-\x1f]/g, ' ').trim();
+      const cmd = m[1].replace(/[|\\"`]/g, '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 300);
       const word = cmd.split(/\s+/)[0].toLowerCase();
       const okAi = word !== 'ai' || /^ai\s+voice\s+(on|off)$/i.test(cmd);
       if (DO_WORDS.includes(word) && okAi && cmds.length < 3) cmds.push(cmd);
