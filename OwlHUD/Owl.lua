@@ -21300,6 +21300,49 @@ O.commands.emote = function(arg)
   end
   O.Print("I could not find those buttons. Try  /owl emote " .. name .. " bar  and drop it on a bar yourself.")
 end
+-- buff pop-ups: with a controller the hidden pointer often rests on the row of buffs, so every spell that puts a buff
+-- there throws up the box that explains it. /owl bufftips turns those boxes off (and on again).
+Owl.auraTips = { hooked = {} }
+function Owl.auraTips.Off() return OwlHUDDB.buffTips == false end
+function Owl.auraTips.Hush(tip)
+  if not Owl.auraTips.Off() or type(tip) ~= "table" then return end
+  Owl.auraTips.hidden = (Owl.auraTips.hidden or 0) + 1
+  if not pcall(tip.Hide, tip) then pcall(tip.SetAlpha, tip, 0) end
+end
+function Owl.auraTips.Hook()
+  local T = Owl.auraTips
+  -- this game's own box for buffs and debuffs
+  local own = rawget(_G, "AuraButtonTooltip")
+  if type(own) == "table" and not T.hooked.own then
+    local ok = pcall(own.HookScript, own, "OnShow", function(self) T.Hush(self) end)
+    T.hooked.own = ok and "hooked" or "refused"
+    if T.Off() and pcall(own.IsShown, own) and own:IsShown() then T.Hush(own) end
+  end
+  -- and the ordinary tooltip, when it is asked to show a buff or debuff
+  if type(GameTooltip) == "table" and not T.hooked.game then
+    local n = 0
+    for _, method in ipairs({ "SetUnitAura", "SetUnitBuff", "SetUnitDebuff", "SetUnitBuffByAuraInstanceID", "SetUnitDebuffByAuraInstanceID" }) do
+      if type(GameTooltip[method]) == "function" and pcall(hooksecurefunc, GameTooltip, method, function(self) T.auraAt = Now() T.Hush(self) end) then n = n + 1 end
+    end
+    -- whoever asked for it usually shows it again a moment later: that one goes too
+    pcall(GameTooltip.HookScript, GameTooltip, "OnShow", function(self) if T.auraAt and Now() - T.auraAt < 0.1 then T.Hush(self) end end)
+    T.hooked.game = n
+  end
+end
+O.On("PLAYER_LOGIN", function()
+  if OwlHUDDB.buffTipsAsked == nil then OwlHUDDB.buffTipsAsked, OwlHUDDB.buffTips = 1, false end      -- asked for off, once; /owl bufftips brings them back
+  O.Try("buff pop-ups", Owl.auraTips.Hook)
+  if C_Timer and type(C_Timer.After) == "function" then pcall(C_Timer.After, 5, function() O.Try("buff pop-ups", Owl.auraTips.Hook) end) end
+end)
+O.commands.bufftips = function(arg)
+  local w = tostring(arg or ""):lower():gsub("%s+", "")
+  if w == "on" then OwlHUDDB.buffTips = nil elseif w == "off" then OwlHUDDB.buffTips = false
+  elseif w ~= "status" then if OwlHUDDB.buffTips == false then OwlHUDDB.buffTips = nil else OwlHUDDB.buffTips = false end end
+  O.Try("buff pop-ups", Owl.auraTips.Hook)
+  local T = Owl.auraTips
+  O.Print("the box that explains a buff when the pointer is on it: " .. (T.Off() and "|cffff4040off|r" or "|cff40ff40on|r") .. ".  /owl bufftips switches it."
+    .. "  (this game's buff box: " .. tostring(T.hooked.own or "not found") .. "; ordinary tooltip: " .. tostring(T.hooked.game or 0) .. " ways covered; hidden so far: " .. tostring(T.hidden or 0) .. ")")
+end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Controller", {
     { "Right trigger: attack, never stop", "rt", function() return type(OwlHUDDB.rt) == "table" and "set" or "set up" end },
@@ -22795,7 +22838,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 144, 130
+local BUILD, MEDIA_BUILD = 145, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25322,6 +25365,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The box that explains a buff no longer pops up when a spell lands under your hidden pointer. /owl bufftips brings it back.",
   "Emote buttons: Flee, Thank, Cry, Applaud and Incoming are on your screen next to the whistle. Drag them where you like. /owl emote lists twenty more you can turn on (train, chicken, roar, cheer...), and /owl emote flee lt rt up puts one on the controller.",
   "He answers your whispers for you: /owl autoreply (or ask him to). He tells each person he is your owl companion, then answers and passes the message on. Friends, group and guild only, unless you say /owl autoreply everyone.",
   "He can whisper your Battle.net friends: \"tell Paul Bunyan I am on my way\" finds the friend by character or Battle.net name, spaces or not, and he now sees which friends are online.",
