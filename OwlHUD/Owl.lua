@@ -22640,7 +22640,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 138, 130
+local BUILD, MEDIA_BUILD = 139, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -24733,6 +24733,16 @@ do
     if type(f) ~= "function" then return false end
     return pcall(f, text, kind, nil, to)
   end
+  -- whispers he sent himself, by their first words, for a little while
+  A.owlSent = {}
+  local function key(text) return (tostring(text or ""):gsub("[%c|]", " "):gsub("%s+", " "):gsub("^%s+", ""):sub(1, 60)) end
+  function A.Mark(text) A.owlSent[key(text)] = Now() end
+  function A.Marked(text)
+    text = Plain(text)
+    if type(text) ~= "string" then return false end
+    local at = A.owlSent[key(text)]
+    return at ~= nil and Now() - at < 30
+  end
   -- someone you know: in your group, a friend, one of the flock, or someone who has just spoken near you
   local function Known(name)
     local low = name:lower()
@@ -24811,10 +24821,15 @@ do
     if bn and type(_G.BNSendWhisper) == "function" then
       text = tostring(text):gsub("[%c|]", " "):gsub("^%s+", ""):gsub("%s+$", "")
       if #text > 250 then text = text:sub(1, 250) end
-      if text ~= "" and pcall(_G.BNSendWhisper, bn, text) then O.Print("|cff63e3cfI told " .. who .. " (over Battle.net):|r " .. text) else O.Print("the game would not send that.") end
+      -- (A.Mark: a whisper he sends is not you writing, so it does not make him step back from answering them)
+      A.Mark(text)
+      local sent = text ~= "" and pcall(_G.BNSendWhisper, bn, text)
+      if sent then O.Print("|cff63e3cfI told " .. who .. " (over Battle.net):|r " .. text) else O.Print("the game would not send that.") end
       return
     end
-    if send(text, "WHISPER", who) then O.Print("|cff63e3cfI told " .. who .. ":|r " .. text) else O.Print("the game would not send that.") end
+    A.Mark(text)
+    local sent = send(text, "WHISPER", who)
+    if sent then O.Print("|cff63e3cfI told " .. who .. ":|r " .. text) else O.Print("the game would not send that.") end
   end
   -- ---- answering your whispers for you (/owl autoreply): he writes back himself, and says who he is ----
   -- Only to people you know, unless you ask for everyone: friends, Battle.net friends, your group, your guild, the flock.
@@ -24847,7 +24862,7 @@ do
     if not OwlHUDDB.aiAutoReply or not A.Installed() then return end
     msg, sender = Plain(msg), Plain(sender)
     if type(msg) ~= "string" or msg:gsub("%s", "") == "" then return end
-    if msg:find("%(an AI%)") or msg:find("^%S+ here again") or msg:find("^<") or msg:find("^%[") then return end      -- another companion, or an automatic line: no two owls talking for ever
+    if msg:find("owl companion", 1, true) or msg:find("^%S+ here again") or msg:find("^%S+ here, ") or msg:find("^<") or msg:find("^%[") then return end      -- another companion, or an automatic line: no two owls talking for ever
     local key, shown
     if bn then
       key = "bn" .. tostring(bn)
@@ -24880,14 +24895,13 @@ do
     A.answered[item.key] = log
     local me = Me()
     local first = not log.intro or Now() - log.intro > 1200
-    local front = first and (Name() .. " here, " .. me .. "'s owl companion (an AI), answering while " .. me .. " is busy. ") or (Name() .. " here again. ")
+    local front = first and (Name() .. " here, " .. me .. "'s owl companion, answering while " .. me .. " is busy. ") or (Name() .. " here again. ")
     line = tostring(line):gsub("[%c|]", " "):gsub("%s+", " "):gsub("^%s+", "")
     local text = front .. line
     if #text > 250 then text = text:sub(1, 250) end
-    A.sending = true
+    A.Mark(text)
     local ok
     if item.bn then ok = type(_G.BNSendWhisper) == "function" and pcall(_G.BNSendWhisper, item.bn, text) else ok = send(text, "WHISPER", item.who) end
-    A.sending = nil
     if ok then
       log.n, log.last, log.intro = log.n + 1, Now(), Now()
       A.stats.wrote = (A.stats.wrote or 0) + 1
@@ -24917,8 +24931,9 @@ do
   O.On("CHAT_MSG_WHISPER", function(msg, sender, ...) A.Whispered(msg, sender, Plain((select(10, ...))), nil) end)
   O.On("CHAT_MSG_BN_WHISPER", function(msg, sender, ...) A.Whispered(msg, sender, nil, tonumber(Plain((select(11, ...))))) end)
   -- when you write to someone yourself, he leaves that conversation to you for a couple of minutes
-  O.On("CHAT_MSG_WHISPER_INFORM", function(_, target) if not A.sending and type(Plain(target)) == "string" then A.mine[Plain(target):lower()] = Now() end end)
-  O.On("CHAT_MSG_BN_WHISPER_INFORM", function(_, _, ...) local bn = tonumber(Plain((select(11, ...)))) if not A.sending and bn then A.mine["bn" .. bn] = Now() end end)
+  -- (the game tells of a sent whisper a moment after it is sent, so his own are known by their words)
+  O.On("CHAT_MSG_WHISPER_INFORM", function(msg, target) if not A.Marked(msg) and type(Plain(target)) == "string" then A.mine[Plain(target):lower()] = Now() end end)
+  O.On("CHAT_MSG_BN_WHISPER_INFORM", function(msg, _, ...) local bn = tonumber(Plain((select(11, ...)))) if not A.Marked(msg) and bn then A.mine["bn" .. bn] = Now() end end)
   O.commands.autoreply = function(arg)
     local w = tostring(arg or ""):lower():gsub("%s+", "")
     if w == "on" or w == "friends" then OwlHUDDB.aiAutoReply = "friends"
@@ -24933,7 +24948,7 @@ do
     end
     if not A.Installed() then O.Print("answering your whispers for you: |cff40ff40on|r, but |cffff8040the bridge is not set up|r, so I cannot write anything yet.") return end
     O.Print("answering your whispers for you: |cff40ff40on|r, for " .. (OwlHUDDB.aiAutoReply == "all" and "|cffffd870anyone who whispers you|r" or "people you know (friends, Battle.net friends, your group, your guild, the flock)")
-      .. ".  I start with \"" .. Name() .. " here, " .. Me() .. "'s owl companion (an AI)...\" and after that \"" .. Name() .. " here again.\"  I make no promises for you, and I stay out of it for two minutes whenever you write to them yourself.  |cffffd870/owl autoreply|r turns it off;  /owl autoreply everyone  answers strangers as well.")
+      .. ".  I start with \"" .. Name() .. " here, " .. Me() .. "'s owl companion...\" and after that \"" .. Name() .. " here again.\"  I make no promises for you, and I stay out of it for two minutes whenever you write to them yourself.  |cffffd870/owl autoreply|r turns it off;  /owl autoreply everyone  answers strangers as well.")
   end
   O.commands.psay = function(arg, raw)
     local text = tostring(raw or arg or "")
@@ -25126,7 +25141,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
-  "He answers your whispers for you: /owl autoreply (or ask him to). He tells each person he is your owl companion, an AI, then answers and passes the message on. Friends, group and guild only, unless you say /owl autoreply everyone.",
+  "He answers your whispers for you: /owl autoreply (or ask him to). He tells each person he is your owl companion, then answers and passes the message on. Friends, group and guild only, unless you say /owl autoreply everyone.",
   "He can whisper your Battle.net friends: \"tell Paul Bunyan I am on my way\" finds the friend by character or Battle.net name, spaces or not, and he now sees which friends are online.",
   "Open mic: /owl openmic and just talk to him, with no button and no name. He answers what is meant for him and lets the rest go by. (Exit the game fully and start it again once, so he can hear the bridge.)",
   "He does more: \"tell Lyle I am on my way\", \"say thanks in party\", \"sell my junk\" at a vendor, \"read that to me\". He glances at your screen before some remarks (/owl aieyes), has something to say after a death or a close call, and /owl handsfree lets you wake him by name.",
