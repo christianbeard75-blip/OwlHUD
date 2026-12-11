@@ -14204,7 +14204,7 @@ local function BuildSettings(page)
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
-    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aieyes", "handsfree", "openmic", "aivoice", "personanext", "chipin" } },
+    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aieyes", "handsfree", "openmic", "autoreply", "aivoice", "personanext", "chipin" } },
     { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -22640,7 +22640,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 137, 130
+local BUILD, MEDIA_BUILD = 138, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -24293,6 +24293,7 @@ function A.Done(p)
 end
 function A.Fail(p, line)
   A.Done(p)
+  if p.mode == "reply" then return end        -- a whisper he could not answer: nothing is sent, and nothing said
   A.stats.lost = A.stats.lost + 1
   A.Show("|cff8cccffYou:|r " .. A.Clean(p.text) .. "\n\n|cffff8040" .. line .. "|r")
   O.Print("|cffff8040" .. line .. "|r")
@@ -24313,6 +24314,13 @@ function A.Deliver(p, r)
     return
   end
   if p.open and (r.skip or r.status ~= "done") then return end      -- overheard, and not meant for him
+  if p.mode == "reply" then
+    if p.signals and not p.heard then A.Unheard() end
+    A.lastHeard = p.heard and true or false
+    local line = A.Clean(r.text):gsub("\n", " ")
+    if r.status == "done" and not r.skip and line:gsub("%s", "") ~= "" and p.reply and OwlHUDDB.aiAutoReply then A.Answer(p.reply, line) end
+    return
+  end
   A.lastHeard = p.heard and true or false
   if p.listen then
     local heard = type(r.heard) == "string" and r.heard or nil
@@ -24356,7 +24364,7 @@ function A.Deliver(p, r)
     if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
     -- things he was asked to do: only from this short list, whatever the answer says
     if type(r.cmds) == "table" then
-      local MAY = { openmic = true, tell = true, psay = true, gsay = true, selljunk = true, mount = true, chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
+      local MAY = { autoreply = true, openmic = true, tell = true, psay = true, gsay = true, selljunk = true, mount = true, chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
       for i = 1, math.min(#r.cmds, 3) do
         local cmd = type(r.cmds[i]) == "string" and r.cmds[i]:gsub("[|%c]", " ") or ""
         local word, rest = cmd:match("^(%S+)%s*(.-)%s*$")
@@ -24425,7 +24433,7 @@ function A.Tick()
       p.strip = "unread"
       A.strip:Hide()
       A.Show("|cff8cccffYou:|r " .. A.Clean(p.text) .. "\n\n|cffff8040I cannot tell whether the bridge read that.|r\nIs Owl Bridge running on your PC? (Start Owl Bridge.bat, in the OwlHUD\\Bridge folder.)\nI will keep listening for a minute in case it did.")
-      O.Print("|cffff8040I cannot tell whether the bridge read that.|r  Is Owl Bridge running on your PC? I will keep listening for a minute in case it did.")
+      if p.mode ~= "reply" then O.Print("|cffff8040I cannot tell whether the bridge read that.|r  Is Owl Bridge running on your PC? I will keep listening for a minute in case it did.") end
     end
   end
   if p.signals and not p.rung and A.Rings(("sig\\%03d.ogg"):format(p.id)) then
@@ -24476,6 +24484,12 @@ end
 function A.Send(text, said, listen, chip, mode)
   -- mode "beacon": no question, only how things stand. mode "open": the facts for what the open microphone is hearing.
   if mode == "beacon" and A.pending and not (A.pending.open or A.pending.beacon) then return end
+  if mode == "reply" and (A.pending or (SLOTS - A.slot) < 10) then return end
+  if A.pending and A.pending.reply and not chip and not mode then          -- a whisper he was answering waits while you ask
+    table.insert(A.inbox, 1, A.pending.reply)
+    A.Done(A.pending)
+    if A.replyPump then A.replyPump:Show() end
+  end
   if A.pending and (A.pending.chip or A.pending.open or A.pending.beacon) and not chip then A.Done(A.pending) end        -- these give way to you
   if A.pending then
     if chip then return end
@@ -24490,17 +24504,17 @@ function A.Send(text, said, listen, chip, mode)
   end
   local id, hears = A.NextId()
   if chip and not hears then return end                       -- remarks only when the ring works: a timer would waste mailboxes
-  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1, listen = listen, chip = chip, open = mode == "open" or nil, beacon = mode == "beacon" or nil }
+  local p = { id = id, token = A.Token(), text = text, at = Now(), signals = hears, step = 1, listen = listen, chip = chip, open = mode == "open" or nil, beacon = mode == "beacon" or nil, mode = mode }
   -- "lead me to Hogger", "track the mining trainer": the arrow starts as soon as he knows where
   p.lead = (said:find(" lead me ") or said:find(" take me ") or said:find(" guide me ") or said:find(" track ") or said:find(" show me the way ")) and true or nil
   p.plan = hears and NET or BLIND
   p.due = p.plan[1]
-  if mode then p.due = nil end
+  if mode == "open" or mode == "beacon" then p.due = nil end
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
-  local context = A.Context((chip and not chip.full) or (mode == "beacon" and not A.beaconFull))
+  local context = A.Context((chip and not chip.full) or (mode == "beacon" and not A.beaconFull) or mode == "reply")
   -- v: read the answer aloud. l: listen to the microphone for the question. c: a remark of his own.
   -- e: he may glance at the screen first. w: hands-free is wanted, so the bridge listens for his name.
-  local flags = (OwlHUDDB.aiVoice ~= false and "v" or "") .. (listen and "l" or "") .. (chip and "c" or "")
+  local flags = ((OwlHUDDB.aiVoice ~= false and mode ~= "reply") and "v" or "") .. (mode == "reply" and "r" or "") .. (listen and "l" or "") .. (chip and "c" or "")
     .. ((chip and chip.eyes and OwlHUDDB.aiEyes ~= false) and "e" or "") .. (OwlHUDDB.aiHandsFree and "w" or "")
     .. (OwlHUDDB.aiOpenMic and "m" or "") .. (mode == "open" and "o" or "") .. (mode == "beacon" and "k" or "")
   -- w: the wake signal he is watching. s: which rings this client can tell from an empty file (sound, font) and whether
@@ -24538,6 +24552,7 @@ function A.Status()
     or "|cffffd870he cannot hear it (is the game's sound off?), so he checks on a timer instead (a little slower)|r"))
   lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "all he can see: gear, bags, quests, talents, skills, buffs, party, target, what is around, recent chat") .. "  (/owl aicontext)"
   lines[#lines + 1] = "  Talking to him: /owl talk" .. (Str(OwlHUDDB.aiTalkKey) and (", or press " .. OwlHUDDB.aiTalkKey) or "  (/owl talk key F8 puts it on a key)") .. ". Needs an ElevenLabs key on the PC."
+  lines[#lines + 1] = "  Answering your whispers for you: " .. (OwlHUDDB.aiAutoReply and ("|cff40ff40on|r, for " .. (OwlHUDDB.aiAutoReply == "all" and "anyone" or "people you know") .. ", " .. (A.stats.wrote or 0) .. " written so far") or "off") .. "  (/owl autoreply)"
   lines[#lines + 1] = "  Open mic: " .. (OwlHUDDB.aiOpenMic and ("|cff40ff40on|r, just talk" .. (hears and "" or "; by voice only until he can hear the ring (no arrow, pins or commands from it)")) or "off") .. "  (/owl openmic)"
   lines[#lines + 1] = "  Speaking up on his own: " .. A.ChipMode() .. ", " .. (A.stats.chips or 0) .. " so far  (/owl chipin off, rare, some, often)"
   lines[#lines + 1] = "  Personality: " .. select(2, A.Persona()) .. "  (/owl persona)"
@@ -24801,6 +24816,125 @@ do
     end
     if send(text, "WHISPER", who) then O.Print("|cff63e3cfI told " .. who .. ":|r " .. text) else O.Print("the game would not send that.") end
   end
+  -- ---- answering your whispers for you (/owl autoreply): he writes back himself, and says who he is ----
+  -- Only to people you know, unless you ask for everyone: friends, Battle.net friends, your group, your guild, the flock.
+  A.inbox, A.answered, A.mine = {}, {}, {}
+  local function Close(name, guid)
+    local low = tostring(name or ""):gsub("%-.*", ""):lower()
+    if low == "" then return false end
+    local yes = false
+    pcall(function()
+      if guid and C_FriendList and C_FriendList.IsFriend and Plain(C_FriendList.IsFriend(guid)) then yes = true end
+      if guid and type(IsGuildMember) == "function" and Plain(IsGuildMember(guid)) then yes = true end
+      if type(UnitInParty) == "function" and Plain(UnitInParty(low)) then yes = true end
+      if type(UnitInRaid) == "function" and Plain(UnitInRaid(low)) then yes = true end
+    end)
+    if yes then return true end
+    pcall(function()
+      for i = 1, Owl.FL.GetNumFriends() do
+        local f = Owl.FL.GetFriendInfoByIndex(i)
+        if type(f) == "table" and type(f.name) == "string" and f.name:gsub("%-.*", ""):lower() == low then yes = true end
+      end
+      for _, m in ipairs(Owl.flockApi and Owl.flockApi.Members and Owl.flockApi.Members() or {}) do
+        local who = type(m) == "table" and (m.name or m.who) or m
+        if type(who) == "string" and who:gsub("%-.*", ""):lower() == low then yes = true end
+      end
+    end)
+    return yes
+  end
+  -- a whisper has come in: should he answer it?
+  function A.Whispered(msg, sender, guid, bn)
+    if not OwlHUDDB.aiAutoReply or not A.Installed() then return end
+    msg, sender = Plain(msg), Plain(sender)
+    if type(msg) ~= "string" or msg:gsub("%s", "") == "" then return end
+    if msg:find("%(an AI%)") or msg:find("^%S+ here again") or msg:find("^<") or msg:find("^%[") then return end      -- another companion, or an automatic line: no two owls talking for ever
+    local key, shown
+    if bn then
+      key = "bn" .. tostring(bn)
+      pcall(function()
+        for i = 1, Owl.FL.GetNumFriends() do
+          local f = Owl.FL.GetFriendInfoByIndex(i)
+          if type(f) == "table" and f.bnId == bn then shown = f.name:gsub("%-.*", "") .. (f.tag and (" (" .. f.tag .. " on Battle.net)") or "") end
+        end
+      end)
+      shown = shown or "a Battle.net friend"
+    else
+      if type(sender) ~= "string" or sender == "" then return end
+      if sender:gsub("%-.*", "") == Me() then return end
+      if OwlHUDDB.aiAutoReply ~= "all" and not Close(sender, guid) then return end
+      key, shown = sender:lower(), sender:gsub("%-.*", "")
+    end
+    local now = Now()
+    if now - (A.mine[key] or -999) < 120 then return end             -- you have just written to them yourself: it is your conversation
+    local log = A.answered[key] or { n = 0, from = now }
+    if now - log.from > 300 then log.n, log.from = 0, now end
+    if log.n >= 5 or now - (log.last or -999) < 5 then return end     -- not a flood, whoever it is
+    A.answered[key] = log
+    while #A.inbox >= 5 do table.remove(A.inbox, 1) end
+    A.inbox[#A.inbox + 1] = { key = key, who = sender, bn = bn, shown = shown, msg = msg:gsub("[%c|]", " "):sub(1, 300), at = now }
+    if A.replyPump then A.replyPump:Show() end
+  end
+  -- send what he wrote, with who he is in front of it
+  function A.Answer(item, line)
+    local log = A.answered[item.key] or { n = 0, from = Now() }
+    A.answered[item.key] = log
+    local me = Me()
+    local first = not log.intro or Now() - log.intro > 1200
+    local front = first and (Name() .. " here, " .. me .. "'s owl companion (an AI), answering while " .. me .. " is busy. ") or (Name() .. " here again. ")
+    line = tostring(line):gsub("[%c|]", " "):gsub("%s+", " "):gsub("^%s+", "")
+    local text = front .. line
+    if #text > 250 then text = text:sub(1, 250) end
+    A.sending = true
+    local ok
+    if item.bn then ok = type(_G.BNSendWhisper) == "function" and pcall(_G.BNSendWhisper, item.bn, text) else ok = send(text, "WHISPER", item.who) end
+    A.sending = nil
+    if ok then
+      log.n, log.last, log.intro = log.n + 1, Now(), Now()
+      A.stats.wrote = (A.stats.wrote or 0) + 1
+      O.Print("|cff63e3cf" .. Name() .. " answered " .. item.shown .. " for you:|r " .. line)
+    end
+  end
+  do
+    local pump = CreateFrame("Frame")
+    pump.wait = 0
+    pump:SetScript("OnUpdate", function(self, e)
+      self.wait = self.wait + (e or 0)
+      if self.wait < 0.5 then return end
+      self.wait = 0
+      if not OwlHUDDB.aiAutoReply then A.inbox = {} self:Hide() return end
+      while A.inbox[1] and Now() - A.inbox[1].at > 150 do table.remove(A.inbox, 1) end
+      if not A.inbox[1] then self:Hide() return end
+      if A.pending then return end
+      local item = table.remove(A.inbox, 1)
+      O.Try("autoreply", function()
+        A.Send(item.shown .. " whispers: " .. item.msg, "", nil, nil, "reply")
+        if A.pending and A.pending.mode == "reply" then A.pending.reply = item end
+      end)
+    end)
+    pump:Hide()
+    A.replyPump = pump
+  end
+  O.On("CHAT_MSG_WHISPER", function(msg, sender, ...) A.Whispered(msg, sender, Plain((select(10, ...))), nil) end)
+  O.On("CHAT_MSG_BN_WHISPER", function(msg, sender, ...) A.Whispered(msg, sender, nil, tonumber(Plain((select(11, ...))))) end)
+  -- when you write to someone yourself, he leaves that conversation to you for a couple of minutes
+  O.On("CHAT_MSG_WHISPER_INFORM", function(_, target) if not A.sending and type(Plain(target)) == "string" then A.mine[Plain(target):lower()] = Now() end end)
+  O.On("CHAT_MSG_BN_WHISPER_INFORM", function(_, _, ...) local bn = tonumber(Plain((select(11, ...)))) if not A.sending and bn then A.mine["bn" .. bn] = Now() end end)
+  O.commands.autoreply = function(arg)
+    local w = tostring(arg or ""):lower():gsub("%s+", "")
+    if w == "on" or w == "friends" then OwlHUDDB.aiAutoReply = "friends"
+    elseif w == "all" or w == "everyone" or w == "anyone" then OwlHUDDB.aiAutoReply = "all"
+    elseif w == "off" then OwlHUDDB.aiAutoReply = nil
+    else OwlHUDDB.aiAutoReply = (not OwlHUDDB.aiAutoReply) and "friends" or nil end
+    if not OwlHUDDB.aiAutoReply then
+      A.inbox = {}
+      if A.pending and A.pending.mode == "reply" then A.Done(A.pending) end
+      O.Print("answering your whispers for you: |cffff4040off|r.")
+      return
+    end
+    if not A.Installed() then O.Print("answering your whispers for you: |cff40ff40on|r, but |cffff8040the bridge is not set up|r, so I cannot write anything yet.") return end
+    O.Print("answering your whispers for you: |cff40ff40on|r, for " .. (OwlHUDDB.aiAutoReply == "all" and "|cffffd870anyone who whispers you|r" or "people you know (friends, Battle.net friends, your group, your guild, the flock)")
+      .. ".  I start with \"" .. Name() .. " here, " .. Me() .. "'s owl companion (an AI)...\" and after that \"" .. Name() .. " here again.\"  I make no promises for you, and I stay out of it for two minutes whenever you write to them yourself.  |cffffd870/owl autoreply|r turns it off;  /owl autoreply everyone  answers strangers as well.")
+  end
   O.commands.psay = function(arg, raw)
     local text = tostring(raw or arg or "")
     local kind = Plain(Q("IsInRaid")) and "RAID" or ((Num(Plain(Q("GetNumGroupMembers"))) or 0) > 1 and "PARTY" or nil)
@@ -24964,6 +25098,7 @@ if Owl.moreSets then
     { "Let him glance at my screen on his own", "aieyes", function() return OwlHUDDB.aiEyes ~= false end },
     { "Hands-free: wake him by name", "handsfree", function() return OwlHUDDB.aiHandsFree and true or false end },
     { "Open mic: just talk, no button", "openmic", function() return OwlHUDDB.aiOpenMic and true or false end },
+    { "Answer my whispers for me", "autoreply", function() return OwlHUDDB.aiAutoReply and (OwlHUDDB.aiAutoReply == "all" and "everyone" or "friends") or false end },
     { "Read his answers out loud", "aivoice", function() return OwlHUDDB.aiVoice ~= false end },
     { "His personality", "personanext", function() local _, name = A.Persona() return name end },
     { "He speaks up on his own", "chipin", function() return A.ChipMode() end },
@@ -24991,6 +25126,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "He answers your whispers for you: /owl autoreply (or ask him to). He tells each person he is your owl companion, an AI, then answers and passes the message on. Friends, group and guild only, unless you say /owl autoreply everyone.",
   "He can whisper your Battle.net friends: \"tell Paul Bunyan I am on my way\" finds the friend by character or Battle.net name, spaces or not, and he now sees which friends are online.",
   "Open mic: /owl openmic and just talk to him, with no button and no name. He answers what is meant for him and lets the rest go by. (Exit the game fully and start it again once, so he can hear the bridge.)",
   "He does more: \"tell Lyle I am on my way\", \"say thanks in party\", \"sell my junk\" at a vendor, \"read that to me\". He glances at your screen before some remarks (/owl aieyes), has something to say after a death or a close call, and /owl handsfree lets you wake him by name.",
