@@ -21305,29 +21305,77 @@ end
 -- there throws up the box that explains it. /owl bufftips turns those boxes off (and on again).
 Owl.auraTips = { hooked = {} }
 function Owl.auraTips.Off() return OwlHUDDB.buffTips == false end
+-- is this box explaining a buff or debuff? Asked three ways, since games differ: what the box says it holds, what it
+-- hangs from (a buff button, or anything inside the game's own buff rows), and whether it was just handed a buff.
+function Owl.auraTips.IsAura(tip)
+  local T = Owl.auraTips
+  if tip == rawget(_G, "AuraButtonTooltip") then return true, "the buff box" end
+  local why
+  pcall(function()
+    local data = tip.GetPrimaryTooltipData and tip:GetPrimaryTooltipData() or (tip.GetTooltipData and tip:GetTooltipData()) or nil
+    local kind = type(data) == "table" and Plain(data.type) or nil
+    local aura = type(Enum) == "table" and type(Enum.TooltipDataType) == "table" and Enum.TooltipDataType.UnitAura or nil
+    if kind ~= nil and aura ~= nil and kind == aura then why = "holds a buff" end
+  end)
+  if why then return true, why end
+  pcall(function()
+    local f = tip:GetOwner()
+    for depth = 1, 5 do
+      if type(f) ~= "table" then break end
+      local kind = f.GetObjectType and Plain(f:GetObjectType()) or ""
+      local name = f.GetName and Plain(f:GetName()) or ""
+      T.lastOwner = (T.lastOwner and depth > 1) and T.lastOwner or (tostring(kind) .. ":" .. tostring(name))
+      if kind == "AuraContainer" or kind == "AuraButton" or (type(name) == "string" and (name:find("Aura") or name:find("Buff") or name:find("Debuff"))) then why = "hangs from " .. tostring(kind) .. " " .. tostring(name) break end
+      f = f.GetParent and f:GetParent() or nil
+    end
+  end)
+  if why then return true, why end
+  if T.auraAt and Now() - T.auraAt < 0.3 then return true, "was just given a buff" end
+  return false
+end
 function Owl.auraTips.Hush(tip)
-  if not Owl.auraTips.Off() or type(tip) ~= "table" then return end
-  Owl.auraTips.hidden = (Owl.auraTips.hidden or 0) + 1
-  if not pcall(tip.Hide, tip) then pcall(tip.SetAlpha, tip, 0) end
+  local T = Owl.auraTips
+  if not T.Off() or type(tip) ~= "table" then return end
+  local okS, shown = pcall(tip.IsShown, tip)
+  if not okS or not shown then return end
+  local is, why = T.IsAura(tip)
+  if not is then
+    if tip.owlDim then tip.owlDim = nil pcall(tip.SetAlpha, tip, 1) end       -- an ordinary tooltip again: seen as usual
+    return
+  end
+  T.hidden = (T.hidden or 0) + 1
+  T.lastWhy = why
+  if not pcall(tip.Hide, tip) or (pcall(tip.IsShown, tip) and tip:IsShown()) then tip.owlDim = true pcall(tip.SetAlpha, tip, 0) end
 end
 function Owl.auraTips.Hook()
   local T = Owl.auraTips
-  -- this game's own box for buffs and debuffs
   local own = rawget(_G, "AuraButtonTooltip")
   if type(own) == "table" and not T.hooked.own then
-    local ok = pcall(own.HookScript, own, "OnShow", function(self) T.Hush(self) end)
-    T.hooked.own = ok and "hooked" or "refused"
-    if T.Off() and pcall(own.IsShown, own) and own:IsShown() then T.Hush(own) end
+    T.hooked.own = pcall(own.HookScript, own, "OnShow", function(self) T.Hush(self) end) and "hooked" or "watched"
   end
-  -- and the ordinary tooltip, when it is asked to show a buff or debuff
   if type(GameTooltip) == "table" and not T.hooked.game then
     local n = 0
     for _, method in ipairs({ "SetUnitAura", "SetUnitBuff", "SetUnitDebuff", "SetUnitBuffByAuraInstanceID", "SetUnitDebuffByAuraInstanceID" }) do
       if type(GameTooltip[method]) == "function" and pcall(hooksecurefunc, GameTooltip, method, function(self) T.auraAt = Now() T.Hush(self) end) then n = n + 1 end
     end
-    -- whoever asked for it usually shows it again a moment later: that one goes too
-    pcall(GameTooltip.HookScript, GameTooltip, "OnShow", function(self) if T.auraAt and Now() - T.auraAt < 0.1 then T.Hush(self) end end)
+    pcall(GameTooltip.HookScript, GameTooltip, "OnShow", function(self) T.Hush(self) end)
     T.hooked.game = n
+  end
+  -- and a look ten times a second, for a box the game shows without telling anyone
+  if not T.watch then
+    T.watch = CreateFrame("Frame")
+    T.watch.wait = 0
+    T.watch:SetScript("OnUpdate", function(self, e)
+      self.wait = self.wait + (e or 0)
+      if self.wait < 0.1 then return end
+      self.wait = 0
+      if not T.Off() then
+        for _, tip in ipairs({ GameTooltip, rawget(_G, "AuraButtonTooltip") }) do if type(tip) == "table" and tip.owlDim then tip.owlDim = nil pcall(tip.SetAlpha, tip, 1) end end
+        return
+      end
+      T.Hush(GameTooltip)
+      T.Hush(rawget(_G, "AuraButtonTooltip"))
+    end)
   end
 end
 O.On("PLAYER_LOGIN", function()
@@ -21342,7 +21390,8 @@ O.commands.bufftips = function(arg)
   O.Try("buff pop-ups", Owl.auraTips.Hook)
   local T = Owl.auraTips
   O.Print("the box that explains a buff when the pointer is on it: " .. (T.Off() and "|cffff4040off|r" or "|cff40ff40on|r") .. ".  /owl bufftips switches it."
-    .. "  (this game's buff box: " .. tostring(T.hooked.own or "not found") .. "; ordinary tooltip: " .. tostring(T.hooked.game or 0) .. " ways covered; hidden so far: " .. tostring(T.hidden or 0) .. ")")
+    .. "  (this game's buff box: " .. tostring(T.hooked.own or "not found") .. "; ordinary tooltip: " .. tostring(T.hooked.game or 0) .. " ways covered; hidden so far: " .. tostring(T.hidden or 0)
+    .. (T.lastWhy and (", the last because it " .. T.lastWhy) or "") .. "; the last tooltip hung from " .. tostring(T.lastOwner or "nothing I saw") .. ")")
 end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Controller", {
@@ -22839,7 +22888,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 148, 130
+local BUILD, MEDIA_BUILD = 149, 130
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
