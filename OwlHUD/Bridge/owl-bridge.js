@@ -167,8 +167,9 @@ function ringTtf() {
   if (ringFontBytes) return ringFontBytes;
   const cfg = readJson(paths.config, {});
   const addons = paths.addons;
-  const tries = [cfg.ringFont, path.join(addons, 'Prat-3.0', 'fonts', 'WHITRABT.TTF'), path.join(addons, 'Details', 'fonts', 'Accidental Presidency.ttf'),
-    path.join(addons, 'Plater', 'fonts', 'Accidental Presidency.ttf'), path.join(addons, 'MelloUI', 'Media', 'Fonts', 'Prototype.ttf'),
+  // (a font the game is already known to load comes first: MelloUI's are in use on this PC)
+  const tries = [cfg.ringFont, path.join(addons, 'MelloUI', 'Media', 'Fonts', 'Fredoka', 'Fredoka-Regular.ttf'), path.join(addons, 'MelloUI', 'Media', 'Fonts', 'Prototype.ttf'),
+    path.join(addons, 'Details', 'fonts', 'Accidental Presidency.ttf'), path.join(addons, 'Plater', 'fonts', 'Accidental Presidency.ttf'),
     path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', 'arial.ttf')];
   for (const f of tries) {
     try { if (f && fs.existsSync(f) && fs.statSync(f).size > 1000) { ringFontBytes = fs.readFileSync(f); ringFontBytes.from = f; return ringFontBytes; } } catch (e) { /* next */ }

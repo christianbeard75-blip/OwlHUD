@@ -5,6 +5,8 @@
 #   WOW <process id> <start time>     the game was found
 #   NOWOW                             the game is not running
 #   CELLS <digits>                    a strip is showing: one digit (0-7) for each square
+# The strip comes in two kinds, and both are read: the big bright one (squares of 4 pixels, 200 across) and the small
+# dim one (squares of 2 pixels, 600 across, in dark colours). A colour counts as on from a brightness of 24 in 255.
 #   ERR <text>                        something went wrong
 param([int]$Cols = 200, [int]$Rows = 40, [int]$Cell = 4, [int]$IntervalMs = 250, [switch]$Probe)
 $ErrorActionPreference = 'Stop'
@@ -29,6 +31,7 @@ public static class OwlEye {
 
   // the first five squares of every strip: the bytes B7 0A
   const string MAGIC = "55605";
+  const int SMALL_COLS = 600, SMALL_ROWS = 30, SMALL_CELL = 2, ON = 24;
 
   public static void Init() {
     try { if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return; } catch (Exception) { }
@@ -73,7 +76,7 @@ public static class OwlEye {
           int line = (y * cell + mid) * d.Stride;
           for (int x = 0; x < cols; x++) {
             int at = line + (x * cell + mid) * 4;
-            int v = (px[at + 2] > 127 ? 4 : 0) | (px[at + 1] > 127 ? 2 : 0) | (px[at] > 127 ? 1 : 0);
+            int v = (px[at + 2] > ON ? 4 : 0) | (px[at + 1] > ON ? 2 : 0) | (px[at] > ON ? 1 : 0);
             sb.Append((char)('0' + v));
           }
         }
@@ -89,7 +92,7 @@ public static class OwlEye {
     if (p == null) return "NOWOW";
     RECT r; GetClientRect(p.MainWindowHandle, out r);
     POINT o = new POINT(); ClientToScreen(p.MainWindowHandle, ref o);
-    string head = Read(p.MainWindowHandle, 12, 1, cell);
+    string head = Read(p.MainWindowHandle, 12, 1, cell) + " (small: " + Read(p.MainWindowHandle, 12, 1, SMALL_CELL) + ")";
     string all = Read(p.MainWindowHandle, cols, rows, cell);
     int lit = 0;
     foreach (char c in all) { if (c != '0') lit++; }
@@ -114,9 +117,11 @@ public static class OwlEye {
         string tag = "WOW " + game.Id + " " + StartOf(game);
         if (state != tag) { state = tag; Say(tag); }
         // a quick look at the first few squares; the whole strip is only read when they say a strip is there
-        string head = Read(game.MainWindowHandle, 5, 1, cell);
+        string head = Read(game.MainWindowHandle, 5, 1, SMALL_CELL);
+        bool small = head == MAGIC;
+        if (!small) head = Read(game.MainWindowHandle, 5, 1, cell);
         if (head == MAGIC) {
-          string cells = Read(game.MainWindowHandle, cols, rows, cell);
+          string cells = small ? Read(game.MainWindowHandle, SMALL_COLS, SMALL_ROWS, SMALL_CELL) : Read(game.MainWindowHandle, cols, rows, cell);
           if (cells.StartsWith(MAGIC) && (cells != last || (DateTime.UtcNow - lastAt).TotalSeconds > 2)) {
             last = cells; lastAt = DateTime.UtcNow;
             Say("CELLS " + cells);

@@ -22888,7 +22888,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 149, 130
+local BUILD, MEDIA_BUILD = 150, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23523,22 +23523,34 @@ function A.Fit()
   local f = A.Strip()
   local h
   if type(GetPhysicalScreenSize) == "function" then
-    local ok, _, ph = pcall(GetPhysicalScreenSize)
-    if ok then h = Plain(ph) end
+    local ok, pw, ph = pcall(GetPhysicalScreenSize)
+    if ok then h = Plain(ph) A.pw = Num(Plain(pw)) end
   end
   if type(h) ~= "number" or h < 300 then A.px = false f:SetScale(1) return end      -- cannot tell: the bridge will not read it, and he says so
   A.px = h
   f:SetScale(768 / h)
 end
-function A.Cell(i, v)
+-- The small strip: squares of two pixels, six hundred across, in dark colours, so that a question is a thin dim line
+-- along the top edge and not a bright box. The bridge reads either kind. /owl strip old brings the big one back, and
+-- he goes back to it by himself if a question painted small is never answered.
+A.SLIVER = { cols = 600, cell = 2, level = 0.25 }
+function A.Sliver()
+  return OwlHUDDB.aiStrip ~= "old" and A.px and (A.pw or 0) >= 1400 and true or false
+end
+function A.Cell(i, v, small)
+  local cols, cell, level = small and A.SLIVER.cols or COLS, small and A.SLIVER.cell or CELL, small and A.SLIVER.level or 1
   local t = A.cells[i]
   if not t then
     t = A.strip:CreateTexture(nil, "ARTWORK")
-    t:SetSize(CELL, CELL)
-    t:SetPoint("TOPLEFT", A.strip, "TOPLEFT", ((i - 1) % COLS) * CELL, -floor((i - 1) / COLS) * CELL)
     A.cells[i] = t
   end
-  t:SetColorTexture(v >= 4 and 1 or 0, (v % 4) >= 2 and 1 or 0, (v % 2) == 1 and 1 or 0, 1)
+  if t.owlSmall ~= small then
+    t.owlSmall = small
+    t:ClearAllPoints()
+    t:SetSize(cell, cell)
+    t:SetPoint("TOPLEFT", A.strip, "TOPLEFT", ((i - 1) % cols) * cell, -floor((i - 1) / cols) * cell)
+  end
+  t:SetColorTexture(v >= 4 and level or 0, (v % 4) >= 2 and level or 0, (v % 2) == 1 and level or 0, 1)
   t:Show()
 end
 -- B7 0A, the id, the length in two bytes, the words, and a Fletcher-16 sum so a half-read strip is refused
@@ -23556,6 +23568,8 @@ end
 function A.Paint(bytes)
   local f = A.Strip()
   A.Fit()
+  local small = A.Sliver()
+  A.small = small
   local acc, nbits, n = 0, 0, 0
   for i = 1, #bytes do
     acc = acc * 256 + bytes[i]
@@ -23566,13 +23580,14 @@ function A.Paint(bytes)
       acc = acc - v * unit
       nbits = nbits - 3
       n = n + 1
-      A.Cell(n, v)
+      A.Cell(n, v, small)
     end
   end
-  if nbits > 0 then n = n + 1 A.Cell(n, acc * 2 ^ (3 - nbits)) end
+  if nbits > 0 then n = n + 1 A.Cell(n, acc * 2 ^ (3 - nbits), small) end
   for i = n + 1, A.used do if A.cells[i] then A.cells[i]:Hide() end end
   A.used = n
-  f:SetSize(COLS * CELL, (floor((n - 1) / COLS) + 1) * CELL)
+  local cols, cell = small and A.SLIVER.cols or COLS, small and A.SLIVER.cell or CELL
+  f:SetSize(cols * cell, (floor((n - 1) / cols) + 1) * cell)
   f:Show()
   return n
 end
@@ -24682,10 +24697,15 @@ function A.Done(p)
   A.pending = nil
   if A.strip then A.strip:Hide() end
   if A.ticker then A.ticker:Hide() end
+  if A.Sign and type(p) == "table" and p.sign then A.Sign(nil) end      -- (only the question the sign was showing for)
 end
 function A.Fail(p, line)
   A.Done(p)
   if p.mode == "reply" then return end        -- a whisper he could not answer: nothing is sent, and nothing said
+  if p.small and not OwlHUDDB.aiStripOk and OwlHUDDB.aiStrip ~= "old" then        -- the small strip has never yet been answered: perhaps it cannot be read here
+    OwlHUDDB.aiStrip = "old"
+    line = line .. "  (I had written that small and dim along the top edge. In case the bridge could not read it, I am back to the big bright strip: ask again.  /owl strip small  tries the small one again.)"
+  end
   A.stats.lost = A.stats.lost + 1
   A.Show("|cff8cccffYou:|r " .. A.Clean(p.text) .. "\n\n|cffff8040" .. line .. "|r")
   O.Print("|cffff8040" .. line .. "|r")
@@ -24714,6 +24734,7 @@ function A.Deliver(p, r)
     return
   end
   A.lastHeard = p.heard and true or false
+  if p.small then OwlHUDDB.aiStripOk = true end
   if p.listen then
     local heard = type(r.heard) == "string" and r.heard or nil
     if heard then
@@ -24733,6 +24754,8 @@ function A.Deliver(p, r)
   local bad = r.status ~= "done"
   if bad then A.stats.lost = A.stats.lost + 1 else A.stats.answered = A.stats.answered + 1 end
   if p.signals and not p.heard then A.Unheard() end          -- it came, but he never heard the ring
+  -- her eyes light for about as long as she speaks
+  if not bad then A.Sign("answer", OwlHUDDB.aiVoice ~= false and math.max(5, math.min(24, #text / 13 + 2)) or 6) end
   A.Show("|cff8cccffYou:|r " .. A.Clean(p.text) .. "\n\n" .. (bad and "|cffff8040" or "|cffffd870") .. Name() .. ":|r " .. text)
   local first = true
   for line in (text .. "\n"):gmatch("(.-)\n") do
@@ -24920,6 +24943,11 @@ function A.Send(text, said, listen, chip, mode)
   A.pending = p
   if not chip and not mode then A.stats.asked = A.stats.asked + 1 end
   A.Paint(A.Frame(id, head .. "\031" .. context .. "\031" .. flags .. "\031" .. persona .. "\031" .. more))
+  p.small = A.small
+  if not chip and (not mode or mode == "open") then p.sign = true A.Sign(listen and mode ~= "open" and "listen" or "think") end
+  if listen and not mode and C_Timer and type(C_Timer.After) == "function" then        -- after a few words she is thinking, not listening
+    pcall(C_Timer.After, 7, function() if A.pending == p and A.sign.state == "listen" then A.Sign("think") end end)
+  end
   if not chip and not mode then A.Show(listen and ("|cff909090" .. Name() .. " is turning to listen...|r") or ("|cff8cccffYou:|r " .. A.Clean(text) .. "\n\n|cff909090" .. Name() .. " is thinking...|r")) end
   if not A.ticker then
     A.ticker = CreateFrame("Frame")
@@ -25428,6 +25456,152 @@ function A.Aloud(what, tries)
   if p then A.Done(p) end
   A.Send(tostring(what):sub(1, 380), "", nil, nil, "say")
 end
+-- ---- her sign: an owl's face in stars, in place of the bright box. A few stars while she listens, the lines join up
+-- while she thinks, and her eyes light when she answers. Pictures: Media\owlsign_*.tga (new files: after a full restart).
+A.sign = { EYES = { { -35, 20 }, { 35, 20 } }, BIG = { { -75, 110 }, { 75, 110 }, { 0, -96 }, { -84, 23 }, { 84, 23 } }, STAGES = 8 }
+function A.SignFrame()
+  local G = A.sign
+  if G.f then return G.f end
+  local SIGN = "Interface\\AddOns\\OwlHUD\\Media\\owlsign_"
+  local f = CreateFrame("Frame", "OwlHUDSign", UIParent)
+  f:SetSize(256, 256)
+  local pos = type(OwlHUDDB.signPos) == "table" and OwlHUDDB.signPos or nil
+  f:SetPoint("CENTER", UIParent, "CENTER", pos and Num(pos[1]) or 0, pos and Num(pos[2]) or 300)
+  f:SetScale(0.55 * (Num(OwlHUDDB.signSize) or 1))
+  if f.SetFrameStrata then f:SetFrameStrata("HIGH") end
+  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+  local function tex(file, layer, mode, sub)
+    local t = f:CreateTexture(nil, layer, nil, sub)
+    t:SetTexture(SIGN .. file .. ".tga")
+    if mode and t.SetBlendMode then t:SetBlendMode(mode) end
+    return t
+  end
+  f.back = tex("back", "BACKGROUND") f.back:SetPoint("CENTER", f, "CENTER", 0, -8) f.back:SetSize(300, 300)
+  f.haze = tex("haze", "BORDER", "ADD") f.haze:SetAllPoints()
+  f.a = tex("sheet", "ARTWORK", "ADD", 1) f.a:SetAllPoints()
+  f.b = tex("sheet", "ARTWORK", "ADD", 2) f.b:SetAllPoints()
+  f.stars = {}
+  local function flare(x, y, size, r, g, b)
+    local t = tex("star", "OVERLAY", "ADD")
+    t:SetSize(size, size) t:SetPoint("CENTER", f, "CENTER", x, y) t:SetVertexColor(r, g, b) t:SetAlpha(0)
+    return t
+  end
+  f.eyes = { flare(G.EYES[1][1], G.EYES[1][2], 76, 0.45, 1, 0.65), flare(G.EYES[2][1], G.EYES[2][2], 76, 0.45, 1, 0.65) }
+  for i, p in ipairs(G.BIG) do f.stars[i] = flare(p[1], p[2], 56, 1, 1, 1) f.stars[i].phase = i * 1.7 end
+  f.sparks = {}
+  for i = 1, 6 do f.sparks[i] = flare(0, 0, 34, i % 3 == 0 and 0.7 or 0.45, i % 3 == 1 and 1 or 0.6, 1) end
+  f:EnableMouse(true)
+  if f.SetMovable then
+    f:SetMovable(true) f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) pcall(self.StartMoving, self) end)
+    f:SetScript("OnDragStop", function(self)
+      pcall(self.StopMovingOrSizing, self)
+      local okc, cx, cy = pcall(self.GetCenter, self)
+      local okp, px, py = pcall(UIParent.GetCenter, UIParent)
+      local sc = self:GetScale() or 1
+      if okc and okp and Num(cx) and Num(py) then
+        OwlHUDDB.signPos = { floor(cx * sc - px + 0.5), floor(cy * sc - py + 0.5) }
+        self:ClearAllPoints() self:SetPoint("CENTER", UIParent, "CENTER", OwlHUDDB.signPos[1] / sc, OwlHUDDB.signPos[2] / sc)
+      end
+    end)
+  end
+  -- which of the eight pictures on the sheet (four across, two down)
+  local function stage(t, n)
+    n = math.max(1, math.min(G.STAGES, n))
+    local col, row = (n - 1) % 4, floor((n - 1) / 4)
+    t:SetTexCoord(col / 4, (col + 1) / 4, row / 2, (row + 1) / 2)
+  end
+  f:SetScript("OnUpdate", function(self, e)
+    local now = Now()
+    local t = now - (G.at or now)
+    local level, glow, eyes, alpha = 1, 0.5, 0, 1       -- level: 1 to 8, in between is a blend of two pictures
+    if G.state == "listen" then
+      level = 1.5 + 0.5 * math.sin(t * 2.2)
+      glow = 0.45 + 0.2 * math.sin(t * 2.2)
+      alpha = math.min(1, t / 0.4)
+    elseif G.state == "think" then
+      local from = G.from or 1
+      level = math.min(7, from + (7 - from) * math.min(1, t / 9))
+      glow = 0.6 + 0.25 * math.sin(t * 3)
+      alpha = math.min(1, 0.4 + t / 0.4)
+    elseif G.state == "answer" then
+      level = math.min(8, 7 + t / 0.5)
+      glow = 0.9
+      eyes = math.min(1, t / 0.5) * (0.75 + 0.25 * math.sin(t * 5))
+      local left = (G.dur or 6) - t
+      if left < 1.2 then alpha = math.max(0, left / 1.2) end
+      if left <= 0 then G.state = nil self:Hide() return end
+    else            -- going away
+      level = G.level or 1
+      alpha = math.max(0, 1 - t / 0.5)
+      if alpha <= 0 then self:Hide() return end
+    end
+    if G.state then G.level = level end
+    local lo = floor(level)
+    stage(self.a, lo) stage(self.b, lo + 1)
+    local part = level - lo
+    self.a:SetAlpha(alpha) self.b:SetAlpha(lo + 1 > G.STAGES and 0 or alpha * part)
+    self.haze:SetAlpha(alpha * glow)
+    self.back:SetAlpha(alpha * 0.9)
+    for _, eye in ipairs(self.eyes) do eye:SetAlpha(alpha * eyes) end
+    for i, s in ipairs(self.stars) do
+      local lit = (i <= 2 and level >= 1) or (i >= 4 and level >= 2.2) or (i == 3 and level >= 4)        -- tufts, cheeks, chin: as their lines arrive
+      s:SetAlpha(lit and alpha * (0.35 + 0.35 * math.sin(now * 2.6 + s.phase)) or 0)
+    end
+    for i, s in ipairs(self.sparks) do
+      if G.state == "answer" then
+        local k = (t * 0.9 + i / 6) % 1
+        local ang = i * 1.047 + 0.4
+        s:ClearAllPoints() s:SetPoint("CENTER", self, "CENTER", math.cos(ang) * (70 + 60 * k), 6 + math.sin(ang) * (70 + 60 * k))
+        s:SetAlpha(alpha * math.sin(k * math.pi))
+      else s:SetAlpha(0) end
+    end
+  end)
+  f:Hide()
+  G.f = f
+  return f
+end
+-- "listen", "think", "answer" (for so many seconds), or nil to let it fade
+function A.Sign(state, dur)
+  local G = A.sign
+  if OwlHUDDB.sign == false or (Owl.update and Owl.update.stale == true) then return end       -- switched off, or its pictures are not found yet
+  if not state and not (G.f and G.f:IsShown()) then return end
+  local ok, f = pcall(A.SignFrame)
+  if not ok or not f then Owl.Oops("her sign", f) return end
+  if state == "think" then G.from = (G.state == "listen" or G.state == "think") and (G.level or 1) or 1 end
+  if not state and G.state == "answer" then return end           -- an answer is showing: it goes in its own time
+  G.state, G.at, G.dur = state, Now(), dur
+  f:Show()
+end
+O.commands.strip = function(arg)
+  local w = tostring(arg or ""):lower():gsub("%s+", "")
+  if w == "old" or w == "big" or w == "bright" then OwlHUDDB.aiStrip = "old" elseif w == "small" or w == "dark" or w == "new" then OwlHUDDB.aiStrip, OwlHUDDB.aiStripOk = nil, nil end
+  A.Fit()
+  O.Print("how I write a question on the screen for the bridge: " .. (A.Sliver() and "|cff40ff40small|r, a thin dim line along the top edge" or ("the |cffffd870big bright strip|r" .. (OwlHUDDB.aiStrip ~= "old" and " (this window is too narrow for the small one)" or "")))
+    .. ".  /owl strip small  or  /owl strip old.")
+end
+O.commands.sign = function(arg)
+  local w, n = tostring(arg or ""):lower():match("^%s*(%S*)%s*(%S*)")
+  if w == "off" then OwlHUDDB.sign = false if A.sign.f then A.sign.f:Hide() end O.Print("my sign in the stars: |cffff4040off|r.") return end
+  if w == "on" then OwlHUDDB.sign = nil end
+  if w == "size" and tonumber(n) then
+    OwlHUDDB.signSize = math.max(0.4, math.min(3, tonumber(n)))
+    if A.sign.f then A.sign.f:SetScale(0.55 * OwlHUDDB.signSize) end
+  end
+  if w == "reset" then
+    OwlHUDDB.signPos, OwlHUDDB.signSize = nil, nil
+    if A.sign.f then A.sign.f:SetScale(0.55) A.sign.f:ClearAllPoints() A.sign.f:SetPoint("CENTER", UIParent, "CENTER", 0, 300) end
+  end
+  if Owl.update and Owl.update.stale == true then O.Print("my sign in the stars needs its pictures, and the game only finds new pictures when it starts: |cffffd870exit the game fully and start it again|r.") return end
+  if OwlHUDDB.sign == false then O.Print("my sign in the stars is off.  /owl sign on") return end
+  -- a showing of it: listening, thinking, answering. Drag it where you want it while it is up.
+  A.Sign("listen")
+  if C_Timer and type(C_Timer.After) == "function" then
+    pcall(C_Timer.After, 3, function() if not A.pending then A.Sign("think") end end)
+    pcall(C_Timer.After, 11, function() if not A.pending then A.Sign("answer", 9) end end)
+  end
+  O.Print("my sign in the stars: a showing of it now (listening, thinking, answering). |cffffd870Drag it|r where you want it.  /owl sign size 1.5  makes it bigger (0.4 to 3),  /owl sign reset  puts it back,  /owl sign off  hides it for good.")
+end
 function A.WakeAt()
   local w = floor(Num(OwlHUDDB.aiWake) or 1)
   if w < 1 or w > A.REQS then w = 1 end
@@ -25571,6 +25745,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The bright box is gone. A question is now a thin dim line along the top edge, and you see an owl's face in stars: a few stars while he listens, joining up while he thinks, eyes alight when he answers. /owl sign shows it; drag it where you like. (Exit the game fully and start it again once.)",
   "Reminders are spoken now: \"remind me in 20 minutes to check the auction house\" or \"remind me to buy reagents when I reach Stormwind\", and he says it aloud when it is due. And with Questie installed he knows where each quest wants you next: ask \"where do I go for this?\" or \"take me to my next quest\".",
   "The box that explains a buff no longer pops up when a spell lands under your hidden pointer. /owl bufftips brings it back.",
   "Emote buttons: Flee, Thank, Cry, Applaud and Incoming are on your screen next to the whistle. Drag them where you like. /owl emote lists twenty more you can turn on (train, chicken, roar, cheer...), and /owl emote flee lt rt up puts one on the controller.",
