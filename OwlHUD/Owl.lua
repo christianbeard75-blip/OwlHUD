@@ -21304,21 +21304,35 @@ end
 -- buff pop-ups: with a controller the hidden pointer often rests on the row of buffs, so every spell that puts a buff
 -- there throws up the box that explains it. /owl bufftips turns those boxes off (and on again).
 Owl.auraTips = { hooked = {} }
-function Owl.auraTips.Off() return OwlHUDDB.buffTips == false end
+-- two switches: the boxes that explain buffs (/owl bufftips), and the boxes thrown up by the action bars and, in a
+-- fight, by whatever is under the hidden pointer (/owl bartips)
+function Owl.auraTips.Buffs() return OwlHUDDB.buffTips == false end
+function Owl.auraTips.Bars() return OwlHUDDB.barTips == false end
+function Owl.auraTips.Off() return OwlHUDDB.buffTips == false or OwlHUDDB.barTips == false end
 -- is this box explaining a buff or debuff? Asked three ways, since games differ: what the box says it holds, what it
 -- hangs from (a buff button, or anything inside the game's own buff rows), and whether it was just handed a buff.
 function Owl.auraTips.IsAura(tip)
   local T = Owl.auraTips
-  if tip == rawget(_G, "AuraButtonTooltip") then return true, "the buff box" end
   local why
-  -- In a fight, the box about whatever the hidden pointer (or the controller's aim) is resting on in the world: the
-  -- monster's name and level, thrown up again with every swing. It hangs from the screen itself, not from a button.
-  pcall(function()
-    if tip ~= GameTooltip or not (type(InCombatLockdown) == "function" and Plain(InCombatLockdown())) then return end
-    local owner = tip:GetOwner()
-    if owner == nil or owner == UIParent or owner == rawget(_G, "WorldFrame") then why = "is about something in the world, in a fight" end
-  end)
-  if why then return true, why end
+  if T.Bars() and tip == GameTooltip then
+    pcall(function()
+      local owner = tip:GetOwner()
+      local fight = type(InCombatLockdown) == "function" and Plain(InCombatLockdown())
+      -- in a fight, the box naming whatever the hidden pointer rests on in the world: it hangs from the screen itself
+      if fight and (owner == nil or owner == UIParent or owner == rawget(_G, "WorldFrame")) then why = "is about something in the world, in a fight" return end
+      -- a button on an action bar: with a controller the hidden pointer sits on one, and every press shows its box again
+      if type(owner) == "table" then
+        local name = owner.GetName and Plain(owner:GetName()) or ""
+        name = type(name) == "string" and name or ""
+        if type(rawget(owner, "action")) == "number" or rawget(owner, "melloSpell") ~= nil or name:find("PadBar") or name:find("ActionButton") or name:find("MultiBar") or name:find("ActionBar") or name:find("StanceButton") or name:find("PetAction") then
+          why = "hangs from the action button " .. name
+        end
+      end
+    end)
+    if why then return true, why end
+  end
+  if not T.Buffs() then return false end
+  if tip == rawget(_G, "AuraButtonTooltip") then return true, "the buff box" end
   pcall(function()
     local data = tip.GetPrimaryTooltipData and tip:GetPrimaryTooltipData() or (tip.GetTooltipData and tip:GetTooltipData()) or nil
     local kind = type(data) == "table" and Plain(data.type) or nil
@@ -21375,7 +21389,7 @@ function Owl.auraTips.Buttons(force)
     T.looked = guard
   end
   T.done = T.done or setmetatable({}, { __mode = "k" })
-  local want = T.Off()
+  local want = T.Buffs()
   local n, set, refused = 0, 0, 0
   for _, row in ipairs(T.rows) do
     local okC, kids = pcall(function() return { row:GetChildren() } end)
@@ -21467,7 +21481,8 @@ function Owl.auraTips.Hook()
   end
 end
 O.On("PLAYER_LOGIN", function()
-  if OwlHUDDB.buffTipsAsked == nil then OwlHUDDB.buffTipsAsked, OwlHUDDB.buffTips = 1, false end      -- asked for off, once; /owl bufftips brings them back
+  -- as asked: the buff boxes stay (to hover and read), the action bars' boxes go. Set once; the two commands change it.
+  if OwlHUDDB.tipsSet ~= 2 then OwlHUDDB.tipsSet, OwlHUDDB.buffTips, OwlHUDDB.barTips = 2, nil, false end
   O.Try("buff pop-ups", Owl.auraTips.Hook)
   if C_Timer and type(C_Timer.After) == "function" then pcall(C_Timer.After, 5, function() O.Try("buff pop-ups", Owl.auraTips.Hook) end) end
 end)
@@ -21476,13 +21491,21 @@ O.commands.bufftips = function(arg)
   local w = tostring(arg or ""):lower():gsub("%s+", "")
   if w == "on" then OwlHUDDB.buffTips = nil elseif w == "off" then OwlHUDDB.buffTips = false
   elseif w ~= "status" then if OwlHUDDB.buffTips == false then OwlHUDDB.buffTips = nil else OwlHUDDB.buffTips = false end end
-  O.Try("buff pop-ups", Owl.auraTips.Hook)
+  Owl.auraTips.Say()
+end
+O.commands.bartips = function(arg)
+  local w = tostring(arg or ""):lower():gsub("%s+", "")
+  if w == "on" then OwlHUDDB.barTips = nil elseif w == "off" then OwlHUDDB.barTips = false
+  elseif w ~= "status" then if OwlHUDDB.barTips == false then OwlHUDDB.barTips = nil else OwlHUDDB.barTips = false end end
+  Owl.auraTips.Say()
+end
+function Owl.auraTips.Say()
   local T = Owl.auraTips
+  O.Try("buff pop-ups", T.Hook)
   T.sweptAt = nil
   O.Try("buff buttons", T.Buttons, true)
-  O.Print("the box that explains a buff when the pointer is on it: " .. (T.Off() and "|cffff4040off|r" or "|cff40ff40on|r") .. ".  /owl bufftips switches it."
-    .. "  (this game's buff box: " .. tostring(T.hooked.own or "not found") .. "; ordinary tooltip: " .. tostring(T.hooked.game or 0) .. " ways covered; hidden so far: " .. tostring(T.hidden or 0)
-    .. (T.lastWhy and (", the last because it " .. T.lastWhy) or "") .. "; the last tooltip hung from " .. tostring(T.lastOwner or "nothing I saw") .. "; the game's buff buttons: " .. tostring(T.counts or "none found") .. ", " .. tostring(T.how or "nothing set") .. "; its own box: " .. tostring(T.box) .. ")")
+  O.Print("pop-up boxes.  On your action bars, and in a fight for whatever is under the pointer: " .. (T.Bars() and "|cffff4040off|r" or "|cff40ff40on|r") .. " (/owl bartips).  Explaining a buff when you hover it: " .. (T.Buffs() and "|cffff4040off|r" or "|cff40ff40on|r") .. " (/owl bufftips).")
+  print("   (hidden so far: " .. tostring(T.hidden or 0) .. (T.lastWhy and (", the last because it " .. T.lastWhy) or "") .. "; buff buttons: " .. tostring(T.counts or "none found") .. ", " .. tostring(T.how or "nothing set") .. "; the game's buff box: " .. tostring(T.box) .. ")")
   for i, v in ipairs(type(OwlHUDDB.tipSeen) == "table" and OwlHUDDB.tipSeen or {}) do print("   seen in a fight " .. i .. ": " .. v) end
 end
 if Owl.moreSets then
@@ -22980,7 +23003,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 153, 150
+local BUILD, MEDIA_BUILD = 154, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25837,7 +25860,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
-  "No more boxes thrown up in a fight: the one naming the monster under your hidden pointer, and the ones explaining buffs, stay shut while you fight. /owl bufftips brings them back.",
+  "The boxes your action bars throw up each time you press an attack are off (/owl bartips brings them back). Hovering a buff shows what it is again.",
   "The bright box is gone. A question is now a thin dim line along the top edge, and you see an owl's face in stars: a few stars while he listens, joining up while he thinks, eyes alight when he answers. /owl sign shows it; drag it where you like. (Exit the game fully and start it again once.)",
   "Reminders are spoken now: \"remind me in 20 minutes to check the auction house\" or \"remind me to buy reagents when I reach Stormwind\", and he says it aloud when it is due. And with Questie installed he knows where each quest wants you next: ask \"where do I go for this?\" or \"take me to my next quest\".",
   "The box that explains a buff no longer pops up when a spell lands under your hidden pointer. /owl bufftips brings it back.",
