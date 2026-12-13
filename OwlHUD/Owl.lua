@@ -21347,6 +21347,43 @@ function Owl.auraTips.Hush(tip)
   T.lastWhy = why
   if not pcall(tip.Hide, tip) or (pcall(tip.IsShown, tip) and tip:IsShown()) then tip.owlDim = true pcall(tip.SetAlpha, tip, 0) end
 end
+-- This game draws buffs with buttons of its own, whose box an addon cannot catch as it opens. But each button can be
+-- told to keep its box shut in a fight, and not to notice the pointer at all: that is done here, for every buff button
+-- there is (yours, your target's, the ones over heads), and again as new ones are made.
+function Owl.auraTips.Buttons(force)
+  local T = Owl.auraTips
+  local now = Now()
+  T.rows = T.rows or {}
+  if type(EnumerateFrames) == "function" and (not T.sweptAt or now - T.sweptAt > 20) then
+    T.sweptAt = now
+    local seen, f, guard = {}, EnumerateFrames(), 0
+    while f and guard < 60000 do
+      guard = guard + 1
+      local okT, kind = pcall(f.GetObjectType, f)
+      if okT and kind == "AuraContainer" then seen[#seen + 1] = f end
+      f = EnumerateFrames(f)
+    end
+    T.rows = seen
+  end
+  T.done = T.done or setmetatable({}, { __mode = "k" })
+  local want = T.Off()
+  local n, set, refused = 0, 0, 0
+  for _, row in ipairs(T.rows) do
+    local okC, kids = pcall(function() return { row:GetChildren() } end)
+    for _, b in ipairs(okC and kids or {}) do
+      if type(b) == "table" and type(b.SetHideTooltipInCombat) == "function" then
+        n = n + 1
+        if force or T.done[b] ~= want then
+          local ok1 = pcall(b.SetHideTooltipInCombat, b, want)
+          local ok2 = type(b.SetMouseMotionEnabled) == "function" and pcall(b.SetMouseMotionEnabled, b, not want)
+          if ok1 or ok2 then T.done[b] = want set = set + 1 T.how = (ok1 and "shut in fights" or "") .. ((ok1 and ok2) and ", " or "") .. (ok2 and "pointer ignored" or "") else refused = refused + 1 end
+        end
+      end
+    end
+  end
+  T.counts = #T.rows .. " rows, " .. n .. " buttons" .. (refused > 0 and (", " .. refused .. " refused just now") or "")
+  if set > 0 or refused > 0 or not OwlHUDDB.buffTipSeen then OwlHUDDB.buffTipSeen = T.counts .. "; " .. tostring(T.how or "nothing set yet") end
+end
 function Owl.auraTips.Hook()
   local T = Owl.auraTips
   local own = rawget(_G, "AuraButtonTooltip")
@@ -21369,6 +21406,8 @@ function Owl.auraTips.Hook()
       self.wait = self.wait + (e or 0)
       if self.wait < 0.1 then return end
       self.wait = 0
+      self.slow = (self.slow or 0) + 1
+      if self.slow >= 10 then self.slow = 0 O.Try("buff buttons", T.Buttons) end        -- once a second
       if not T.Off() then
         for _, tip in ipairs({ GameTooltip, rawget(_G, "AuraButtonTooltip") }) do if type(tip) == "table" and tip.owlDim then tip.owlDim = nil pcall(tip.SetAlpha, tip, 1) end end
         return
@@ -21383,15 +21422,18 @@ O.On("PLAYER_LOGIN", function()
   O.Try("buff pop-ups", Owl.auraTips.Hook)
   if C_Timer and type(C_Timer.After) == "function" then pcall(C_Timer.After, 5, function() O.Try("buff pop-ups", Owl.auraTips.Hook) end) end
 end)
+O.On("PLAYER_REGEN_DISABLED", function() O.Try("buff buttons", Owl.auraTips.Buttons, true) end)      -- the last moment before a fight locks them
 O.commands.bufftips = function(arg)
   local w = tostring(arg or ""):lower():gsub("%s+", "")
   if w == "on" then OwlHUDDB.buffTips = nil elseif w == "off" then OwlHUDDB.buffTips = false
   elseif w ~= "status" then if OwlHUDDB.buffTips == false then OwlHUDDB.buffTips = nil else OwlHUDDB.buffTips = false end end
   O.Try("buff pop-ups", Owl.auraTips.Hook)
   local T = Owl.auraTips
+  T.sweptAt = nil
+  O.Try("buff buttons", T.Buttons, true)
   O.Print("the box that explains a buff when the pointer is on it: " .. (T.Off() and "|cffff4040off|r" or "|cff40ff40on|r") .. ".  /owl bufftips switches it."
     .. "  (this game's buff box: " .. tostring(T.hooked.own or "not found") .. "; ordinary tooltip: " .. tostring(T.hooked.game or 0) .. " ways covered; hidden so far: " .. tostring(T.hidden or 0)
-    .. (T.lastWhy and (", the last because it " .. T.lastWhy) or "") .. "; the last tooltip hung from " .. tostring(T.lastOwner or "nothing I saw") .. ")")
+    .. (T.lastWhy and (", the last because it " .. T.lastWhy) or "") .. "; the last tooltip hung from " .. tostring(T.lastOwner or "nothing I saw") .. "; the game's buff buttons: " .. tostring(T.counts or "none found") .. ", " .. tostring(T.how or "nothing set") .. ")")
 end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Controller", {
@@ -22888,7 +22930,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 150, 150
+local BUILD, MEDIA_BUILD = 151, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
