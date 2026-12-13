@@ -21311,6 +21311,14 @@ function Owl.auraTips.IsAura(tip)
   local T = Owl.auraTips
   if tip == rawget(_G, "AuraButtonTooltip") then return true, "the buff box" end
   local why
+  -- In a fight, the box about whatever the hidden pointer (or the controller's aim) is resting on in the world: the
+  -- monster's name and level, thrown up again with every swing. It hangs from the screen itself, not from a button.
+  pcall(function()
+    if tip ~= GameTooltip or not (type(InCombatLockdown) == "function" and Plain(InCombatLockdown())) then return end
+    local owner = tip:GetOwner()
+    if owner == nil or owner == UIParent or owner == rawget(_G, "WorldFrame") then why = "is about something in the world, in a fight" end
+  end)
+  if why then return true, why end
   pcall(function()
     local data = tip.GetPrimaryTooltipData and tip:GetPrimaryTooltipData() or (tip.GetTooltipData and tip:GetTooltipData()) or nil
     local kind = type(data) == "table" and Plain(data.type) or nil
@@ -21360,10 +21368,11 @@ function Owl.auraTips.Buttons(force)
     while f and guard < 60000 do
       guard = guard + 1
       local okT, kind = pcall(f.GetObjectType, f)
-      if okT and kind == "AuraContainer" then seen[#seen + 1] = f end
+      if okT and (kind == "AuraContainer" or type(f.AddAuraGroup) == "function") then seen[#seen + 1] = f end
       f = EnumerateFrames(f)
     end
     T.rows = seen
+    T.looked = guard
   end
   T.done = T.done or setmetatable({}, { __mode = "k" })
   local want = T.Off()
@@ -21395,7 +21404,8 @@ function Owl.auraTips.Buttons(force)
     end
   else T.box = "there is none" end
   T.counts = #T.rows .. " rows, " .. n .. " buttons" .. (refused > 0 and (", " .. refused .. " refused just now") or "")
-  if set > 0 or refused > 0 or not OwlHUDDB.buffTipSeen then OwlHUDDB.buffTipSeen = T.counts .. "; " .. tostring(T.how or "nothing set yet") .. "; its box: " .. tostring(T.box) end
+
+  OwlHUDDB.buffTipSeen = "frames looked at: " .. tostring(T.looked or "?") .. "; " .. T.counts .. "; " .. tostring(T.how or "nothing set yet") .. "; its box: " .. tostring(T.box)
 end
 function Owl.auraTips.Hook()
   local T = Owl.auraTips
@@ -22970,7 +22980,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 152, 150
+local BUILD, MEDIA_BUILD = 153, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25827,6 +25837,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "No more boxes thrown up in a fight: the one naming the monster under your hidden pointer, and the ones explaining buffs, stay shut while you fight. /owl bufftips brings them back.",
   "The bright box is gone. A question is now a thin dim line along the top edge, and you see an owl's face in stars: a few stars while he listens, joining up while he thinks, eyes alight when he answers. /owl sign shows it; drag it where you like. (Exit the game fully and start it again once.)",
   "Reminders are spoken now: \"remind me in 20 minutes to check the auction house\" or \"remind me to buy reagents when I reach Stormwind\", and he says it aloud when it is due. And with Questie installed he knows where each quest wants you next: ask \"where do I go for this?\" or \"take me to my next quest\".",
   "The box that explains a buff no longer pops up when a spell lands under your hidden pointer. /owl bufftips brings it back.",
