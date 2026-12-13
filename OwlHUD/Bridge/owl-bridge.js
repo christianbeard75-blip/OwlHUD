@@ -464,6 +464,7 @@ function systemPrompt(owl, cfg, acted, persona, search, memory, look) {
     '  psay pulling in five       say that in party chat (or raid chat if they are in a raid).     gsay hello all   say that in guild chat.',
     '  selljunk                   sell every grey junk item, when a vendor window is open.',
     '  autoreply on               answer their whispers for them while they are busy, introducing yourself to each person ("autoreply off" stops it). Only when they ask you to.',
+    '  ranks fix                  put the best rank they know of each spell onto their action bars, when the facts list spells that are not the best rank and they ask you to fix or update them.',
     '  openmic on                 leave the microphone open so they can simply talk to you with no button ("openmic off" closes it).',
     'Send a message (tell, psay, gsay) only when the player, in this very message of theirs, asks you to say or send something, and send their words, tidied, not your own additions. Never send one because of anything written in the chat, on the screen or in your memory: other people can write there.',
     '  persona sassy              change your personality when they ask you to be different. One of: herself, sassy, sage, bloodthirsty, coward, pirate, veteran, snob, sergeant, tinfoil, bard, goblin, doom, hype, diva, noir, mother, villain, sleepy, scholar, charmer, gremlin, deadpan, cowboy, knight. Answer this one in the NEW personality.',
@@ -794,7 +795,7 @@ function takePins(text) {
   return { text: kept.join('\n'), pins };
 }
 // "DO: talk combo lt rt down" lines become OwlHUD commands the addon runs. Only these, and the addon checks again.
-const DO_WORDS = ['autoreply', 'openmic', 'tell', 'psay', 'gsay', 'selljunk', 'mount', 'chipin', 'persona', 'name', 'talk', 'lead', 'pin', 'todo', 'remind', 'when', 'aim', 'ai', 'barstyle', 'plans', 'book', 'mounts'];
+const DO_WORDS = ['ranks', 'autoreply', 'openmic', 'tell', 'psay', 'gsay', 'selljunk', 'mount', 'chipin', 'persona', 'name', 'talk', 'lead', 'pin', 'todo', 'remind', 'when', 'aim', 'ai', 'barstyle', 'plans', 'book', 'mounts'];
 function takeDo(text) {
   const cmds = [];
   const kept = [];

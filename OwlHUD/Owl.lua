@@ -21508,6 +21508,93 @@ function Owl.auraTips.Say()
   print("   (hidden so far: " .. tostring(T.hidden or 0) .. (T.lastWhy and (", the last because it " .. T.lastWhy) or "") .. "; buff buttons: " .. tostring(T.counts or "none found") .. ", " .. tostring(T.how or "nothing set") .. "; the game's buff box: " .. tostring(T.box) .. ")")
   for i, v in ipairs(type(OwlHUDDB.tipSeen) == "table" and OwlHUDDB.tipSeen or {}) do print("   seen in a fight " .. i .. ": " .. v) end
 end
+-- ranks: is every spell on your bars the best rank you know? /owl ranks lists the ones that are not, and
+-- /owl ranks fix puts the best rank in their place (out of a fight).
+Owl.ranks = {}
+function Owl.ranks.Info(spell)        -- name, rank number, id, for a spell id or a name (by name the game answers with the best rank you know)
+  local name, sub, id
+  pcall(function()
+    if type(C_Spell) == "table" and C_Spell.GetSpellInfo then
+      local info = C_Spell.GetSpellInfo(spell)
+      if type(info) == "table" then name, id = Plain(info.name), Plain(info.spellID) end
+    end
+    if not name and type(GetSpellInfo) == "function" then
+      local n, _, _, _, _, _, sid = GetSpellInfo(spell)
+      name, id = Plain(n), Plain(sid)
+    end
+    if id then
+      if type(C_Spell) == "table" and C_Spell.GetSpellSubtext then sub = Plain(C_Spell.GetSpellSubtext(id)) end
+      if (not sub or sub == "") and type(GetSpellSubtext) == "function" then sub = Plain(GetSpellSubtext(id)) end
+    end
+  end)
+  local rank = type(sub) == "string" and tonumber(sub:match("(%d+)")) or nil
+  return type(name) == "string" and name or nil, rank, tonumber(id)
+end
+-- which button a slot is, in words
+function Owl.ranks.Where(slot)
+  for bar = 1, 4 do
+    for i = 1, 8 do
+      local b = _G["MelloUIPadBar" .. bar .. "Button" .. i]
+      if type(b) == "table" and rawget(b, "action") == slot then
+        local keys = { "d-pad up", "d-pad right", "d-pad down", "d-pad left", "Y", "B", "A", "X" }
+        return (({ "", "LT + ", "RT + ", "LT + RT + " })[bar] or "") .. (keys[i] or ("button " .. i))
+      end
+    end
+  end
+  return "bar slot " .. slot
+end
+function Owl.ranks.Scan()
+  local old, seen = {}, 0
+  if type(GetActionInfo) ~= "function" then return old, 0 end
+  for slot = 1, 216 do
+    local okA, kind, id = pcall(GetActionInfo, slot)
+    kind, id = okA and Plain(kind) or nil, okA and Plain(id) or nil
+    local macro
+    if kind == "macro" and type(GetMacroSpell) == "function" then
+      local okM, sid = pcall(GetMacroSpell, id)
+      macro, id = true, okM and Plain(sid) or nil
+      kind = id and "spell" or nil
+    end
+    if kind == "spell" and type(id) == "number" then
+      seen = seen + 1
+      local name, rank = Owl.ranks.Info(id)
+      if name and rank then
+        local _, best, bestId = Owl.ranks.Info(name)
+        if best and bestId and best > rank then old[#old + 1] = { slot = slot, name = name, rank = rank, best = best, id = bestId, macro = macro, where = Owl.ranks.Where(slot) } end
+      end
+    end
+  end
+  return old, seen
+end
+O.commands.ranks = function(arg)
+  local fix = tostring(arg or ""):lower():find("fix") ~= nil
+  local old, seen = Owl.ranks.Scan()
+  if #old == 0 then
+    O.Print("|cff40ff40every spell on your bars is the best rank you know|r (" .. seen .. " looked at).  That is of the ranks you have learned: whether a trainer has new ones for your level, only the trainer's window can say.")
+    return
+  end
+  if fix and type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("not in a fight. Try /owl ranks fix when it is over.") return end
+  O.Print("|cffffd870" .. #old .. " of the spells on your bars " .. (#old == 1 and "is" or "are") .. " not the best rank you know:|r")
+  local done = 0
+  for _, o in ipairs(old) do
+    local line = "   " .. o.name .. ": rank " .. o.rank .. " on " .. o.where .. ", and you know |cff40ff40rank " .. o.best .. "|r"
+    if fix then
+      if o.macro then line = line .. "  (it is in a macro: edit the macro yourself)"
+      else
+        local ok = pcall(function()
+          if type(C_Spell) == "table" and C_Spell.PickupSpell then C_Spell.PickupSpell(o.id) else PickupSpell(o.id) end
+          PlaceAction(o.slot)
+          ClearCursor()
+        end)
+        local okN, _, now = pcall(GetActionInfo, o.slot)
+        if ok and okN and Plain(now) == o.id then line = line .. "  |cff40ff40changed|r" done = done + 1 else line = line .. "  (the game would not let me change it)" end
+      end
+    end
+    print(line)
+  end
+  if fix then print("   " .. done .. " changed.")
+  else print("   |cffffd870/owl ranks fix|r puts the best rank on each of those buttons for you.") end
+end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Controller", {
     { "Right trigger: attack, never stop", "rt", function() return type(OwlHUDDB.rt) == "table" and "set" or "set up" end },
@@ -23003,7 +23090,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 154, 150
+local BUILD, MEDIA_BUILD = 155, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23903,6 +23990,15 @@ function A.Context(brief)
       end
     end
     add(raid and ("raid of " .. n) or ("party of " .. n), table.concat(names, ", "))
+  end)
+  -- spells on the bars that are not the best rank known
+  pcall(function()
+    local old = Owl.ranks.Scan()
+    if #old > 0 then
+      local parts = {}
+      for i = 1, math.min(#old, 8) do parts[#parts + 1] = old[i].name .. " rank " .. old[i].rank .. " on " .. old[i].where .. " (knows rank " .. old[i].best .. ")" end
+      add("spells on my bars that are NOT the best rank I know (DO: ranks fix puts the best ranks on)", table.concat(parts, "; "))
+    elseif not brief then add("spells on my bars", "all are the best rank I know") end
   end)
   -- friends who are online: these are the names he may whisper for you
   pcall(function()
@@ -24894,7 +24990,7 @@ function A.Deliver(p, r)
     if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
     -- things he was asked to do: only from this short list, whatever the answer says
     if type(r.cmds) == "table" then
-      local MAY = { autoreply = true, openmic = true, tell = true, psay = true, gsay = true, selljunk = true, mount = true, chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
+      local MAY = { ranks = true, autoreply = true, openmic = true, tell = true, psay = true, gsay = true, selljunk = true, mount = true, chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
       for i = 1, math.min(#r.cmds, 3) do
         local cmd = type(r.cmds[i]) == "string" and r.cmds[i]:gsub("[|%c]", " ") or ""
         local word, rest = cmd:match("^(%S+)%s*(.-)%s*$")
@@ -25860,6 +25956,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "/owl ranks checks that every spell on your bars is the best rank you know, and /owl ranks fix swaps in the best ones. You can ask him by voice as well.",
   "The boxes your action bars throw up each time you press an attack are off (/owl bartips brings them back). Hovering a buff shows what it is again.",
   "The bright box is gone. A question is now a thin dim line along the top edge, and you see an owl's face in stars: a few stars while he listens, joining up while he thinks, eyes alight when he answers. /owl sign shows it; drag it where you like. (Exit the game fully and start it again once.)",
   "Reminders are spoken now: \"remind me in 20 minutes to check the auction house\" or \"remind me to buy reagents when I reach Stormwind\", and he says it aloud when it is due. And with Questie installed he knows where each quest wants you next: ask \"where do I go for this?\" or \"take me to my next quest\".",
