@@ -21082,6 +21082,26 @@ local function WhistleButton()
   b.icon:SetTexture("Interface\\Icons\\INV_Misc_Flute_01")
   if b.icon.SetTexCoord then b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
   b.glow = b:CreateTexture(nil, "OVERLAY") b.glow:SetAllPoints() b.glow:SetColorTexture(1, 1, 1, 0.18) b.glow:Hide()
+  if Owl.look and Owl.look.Ready() then          -- a round badge with a ring, the picture cut round inside it
+    local K = Owl.look
+    b.rim:SetTexture(K.LK .. "badge.tga")
+    b.rim:ClearAllPoints() b.rim:SetPoint("CENTER", b, "CENTER", 0, 0) b.rim:SetSize(50, 50)
+    b.icon:ClearAllPoints() b.icon:SetPoint("CENTER", b, "CENTER", 0, 0) b.icon:SetSize(30, 30)
+    pcall(function()
+      local mask = b:CreateMaskTexture()
+      mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      mask:SetPoint("CENTER", b.icon, "CENTER", 0, 0) mask:SetSize(36, 36)
+      b.icon:AddMaskTexture(mask)
+    end)
+    b.ring = K.Tex(b, "ring", "OVERLAY")
+    b.ring:SetPoint("CENTER", b, "CENTER", 0, 0) b.ring:SetSize(50, 50)
+    K.Tint(b.ring, K.edge, 0.85)
+    b.glow:SetTexture(K.LK .. "glow.tga")
+    if b.glow.SetBlendMode then b.glow:SetBlendMode("ADD") end
+    b.glow:ClearAllPoints() b.glow:SetPoint("CENTER", b, "CENTER", 0, 0) b.glow:SetSize(84, 84)
+    K.Tint(b.glow, K.teal, 0.8)
+    if b.label then b.label:ClearAllPoints() b.label:SetPoint("TOP", b, "BOTTOM", 0, -6) end
+  end
   if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
   b:SetScript("OnClick", function() if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, "WHISTLE") end end)
   b:SetScript("OnEnter", function(self)
@@ -21194,6 +21214,26 @@ function Owl.emo.Button(name)
   pcall(b.label.SetFont, b.label, "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
   b.label:SetText(def[2])
   b.glow = b:CreateTexture(nil, "OVERLAY") b.glow:SetAllPoints() b.glow:SetColorTexture(1, 1, 1, 0.18) b.glow:Hide()
+  if Owl.look and Owl.look.Ready() then          -- a round badge with a ring, the picture cut round inside it
+    local K = Owl.look
+    b.rim:SetTexture(K.LK .. "badge.tga")
+    b.rim:ClearAllPoints() b.rim:SetPoint("CENTER", b, "CENTER", 0, 0) b.rim:SetSize(50, 50)
+    b.icon:ClearAllPoints() b.icon:SetPoint("CENTER", b, "CENTER", 0, 0) b.icon:SetSize(30, 30)
+    pcall(function()
+      local mask = b:CreateMaskTexture()
+      mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      mask:SetPoint("CENTER", b.icon, "CENTER", 0, 0) mask:SetSize(36, 36)
+      b.icon:AddMaskTexture(mask)
+    end)
+    b.ring = K.Tex(b, "ring", "OVERLAY")
+    b.ring:SetPoint("CENTER", b, "CENTER", 0, 0) b.ring:SetSize(50, 50)
+    K.Tint(b.ring, K.edge, 0.85)
+    b.glow:SetTexture(K.LK .. "glow.tga")
+    if b.glow.SetBlendMode then b.glow:SetBlendMode("ADD") end
+    b.glow:ClearAllPoints() b.glow:SetPoint("CENTER", b, "CENTER", 0, 0) b.glow:SetSize(84, 84)
+    K.Tint(b.glow, K.teal, 0.8)
+    if b.label then b.label:ClearAllPoints() b.label:SetPoint("TOP", b, "BOTTOM", 0, -6) end
+  end
   if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
   b:SetScript("OnClick", function() if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, def[1]) end end)
   b:SetScript("OnEnter", function(self)
@@ -23073,7 +23113,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 161, 150
+local BUILD, MEDIA_BUILD = 162, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25773,6 +25813,62 @@ if Owl.moreSets then
     { "She speaks up on her own", "chipin", function() return A.ChipMode() end },
   } }
 end
+-- ---- one look for everything of hers: the night sky of her constellation (deep blue, stars, violet and teal).
+-- Its pictures came with build 162, and the game only finds new pictures when it starts: until then the plain look stays.
+Owl.look = { LK = "Interface\\AddOns\\OwlHUD\\Media\\lk_", STAR = "Interface\\AddOns\\OwlHUD\\Media\\owlsign_star.tga",
+  edge = { 0.55, 0.5, 0.95 }, teal = { 0.45, 0.9, 0.8 }, violet = { 0.7, 0.55, 1 }, title = { 0.8, 0.72, 1 }, dim = { 0.6, 0.63, 0.8 } }
+do
+  local K = Owl.look
+  function K.Ready()
+    if K.ready ~= nil then return K.ready end
+    if OwlHUDDB.look == "plain" then K.ready = false return false end
+    K.ready = OwlHUDDB.lookSeen == true
+    if not K.ready and type(PlaySoundFile) == "function" then
+      local ok, played, h = pcall(PlaySoundFile, "Interface\\AddOns\\OwlHUD\\Media\\marks\\look1.ogg", "SFX")
+      if ok and played then
+        K.ready, OwlHUDDB.lookSeen = true, true
+        if h and type(StopSound) == "function" then pcall(StopSound, h, 0) end
+      end
+    end
+    return K.ready
+  end
+  function K.Tex(parent, file, layer, add, sub)
+    local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub)
+    t:SetTexture(K.LK .. file .. ".tga")
+    if add and t.SetBlendMode then t:SetBlendMode("ADD") end
+    return t
+  end
+  function K.Tint(t, col, a) if t.SetVertexColor then t:SetVertexColor(col[1], col[2], col[3], a or 1) end end
+  -- dress a box: the sky behind it, a violet-to-teal line round it, a star at two corners, and (tail) a tail toward the owl
+  function K.Panel(f, tail)
+    if f.lookDone or not K.Ready() then return false end
+    f.lookDone = true
+    if f.bg then f.bg:SetTexture(K.LK .. "panel.tga") if f.bg.SetVertexColor then f.bg:SetVertexColor(1, 1, 1, 1) end end
+    for i, t in ipairs(f.edges or {}) do
+      local col = (i == 1 or i == 3) and K.edge or K.teal          -- top and left violet, bottom and right teal
+      t:SetColorTexture(col[1], col[2], col[3], 0.9)
+    end
+    for _, at in ipairs({ { "TOPLEFT", 2, -2 }, { "BOTTOMRIGHT", -2, 2 } }) do
+      local st = f:CreateTexture(nil, "OVERLAY")
+      st:SetTexture(K.STAR)
+      if st.SetBlendMode then st:SetBlendMode("ADD") end
+      st:SetSize(26, 26)
+      st:SetPoint("CENTER", f, at[1], at[2], at[3])
+    end
+    if tail then
+      f.tail = K.Tex(f, "tail", "ARTWORK")
+      f.tail:SetSize(30, 30)
+      f.tail:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 22, 1)
+    end
+    return true
+  end
+  O.commands.look = function(arg)
+    local w = tostring(arg or ""):lower():gsub("%s+", "")
+    if w == "plain" or w == "off" then OwlHUDDB.look = "plain" elseif w == "sky" or w == "on" or w == "night" then OwlHUDDB.look = nil end
+    O.Print("my look: " .. (OwlHUDDB.look == "plain" and "plain" or "night sky") .. ".  /owl look sky | plain, then /reload."
+      .. ((OwlHUDDB.look ~= "plain" and not K.Ready()) and "  |cffffd870Its pictures are not found yet: exit the game fully and start it again.|r" or ""))
+  end
+end
 -- ---- the answer panel: what she last said, in a small box by the owl, in place of lines in the chat window ----
 -- /owl panel shows the last answer again.  /owl panel off | on,  chat (a copy in chat as well),  size 1.2,  reset.
 Owl.panel = { lines = {} }
@@ -25803,14 +25899,17 @@ do
     f.bg = f:CreateTexture(nil, "BACKGROUND")
     f.bg:SetAllPoints()
     f.bg:SetColorTexture(0.03, 0.04, 0.08, 0.9)
+    f.edges = {}
     local function edge(a, b, w, h)
       local t = f:CreateTexture(nil, "BORDER")
       t:SetColorTexture(0.86, 0.71, 0.36, 0.85)
       t:SetPoint(a, f, a, 0, 0) t:SetPoint(b, f, b, 0, 0)
       if w then t:SetWidth(w) else t:SetHeight(h) end
+      f.edges[#f.edges + 1] = t
       return t
     end
     edge("TOPLEFT", "TOPRIGHT", nil, 1) edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1) edge("TOPLEFT", "BOTTOMLEFT", 1) edge("TOPRIGHT", "BOTTOMRIGHT", 1)
+    P.sky = Owl.look.Panel(f, true)
     f.bar = f:CreateTexture(nil, "ARTWORK")          -- a thin line across the top that runs down as the box's time runs out
     f.bar:SetColorTexture(0.39, 0.89, 0.81, 0.9)
     f.bar:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
@@ -25865,6 +25964,11 @@ do
     f.grip:SetAllPoints()
     f.grip:SetColorTexture(0, 1, 0, 0.22)
     f.grip:Hide()
+    if P.sky then
+      f.you:SetTextColor(0.7, 0.55, 1)
+      f.foot:SetTextColor(0.45, 0.9, 0.8)
+      f.prev.t:SetTextColor(0.45, 0.9, 0.8) f.next.t:SetTextColor(0.45, 0.9, 0.8)
+    end
     f:SetScript("OnUpdate", function(self)
       local now = Now()
       if P.Moving() then self:SetAlpha(1) self.bar:SetWidth(WIDE - 2) return end
@@ -25893,7 +25997,7 @@ do
     if type(e) ~= "table" then return false end
     P.at = i
     P.you = (type(e.y) == "string" and e.y ~= "") and ("You: " .. e.y) or nil
-    P.who = (e.b and "|cffff8040" or "|cffffd870") .. tostring(e.w or Name()) .. "|r"
+    P.who = (e.b and "|cffff8040" or (P.sky and "|cffccb8ff" or "|cffffd870")) .. tostring(e.w or Name()) .. "|r"
     P.text = tostring(e.t or "")
     P.lines = type(e.l) == "table" and e.l or {}
     e.l = P.lines
@@ -26044,6 +26148,24 @@ do
     f.bar:SetColorTexture(1, 0.82, 0.2, 0.95)
     f.bar:SetPoint("BOTTOMLEFT", f.mid, "BOTTOMLEFT", 4, 3)
     f.bar:SetSize(160, 3)
+    W.sky = Owl.look.Ready()
+    if W.sky then
+      f.mid:SetTexture(Owl.look.LK .. "panel.tga")
+      if f.mid.SetVertexColor then f.mid:SetVertexColor(1, 1, 1, 1) end
+      f.mid:SetSize(190, 70)
+      f.name:SetTextColor(0.8, 0.72, 1)
+      f.bar:Hide()
+      -- the time left: a ring of small lights that go out one by one
+      f.dots = {}
+      for d = 1, 36 do
+        local t = Owl.look.Tex(f, "dot", "BORDER")
+        local ang = math.pi / 2 - (d - 1) * 2 * math.pi / 36
+        t:SetSize(5, 5)
+        t:SetPoint("CENTER", f, "CENTER", math.cos(ang) * (RADIUS - 44), math.sin(ang) * (RADIUS - 44))
+        Owl.look.Tint(t, Owl.look.teal, 0.95)
+        f.dots[d] = t
+      end
+    end
     f.spots = {}
     for i, item in ipairs(W.ITEMS) do
       local b = CreateFrame("Button", nil, f)
@@ -26058,8 +26180,24 @@ do
       b.icon:SetAllPoints()
       b.icon:SetTexture(item[2])
       if b.icon.SetTexCoord then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+      if W.sky then          -- a round badge, her own small pictures, a ring, and a glow for the lit one
+        b.glow = Owl.look.Tex(b, "glow", "BACKGROUND", true, -1)
+        b.glow:SetSize(SIZE * 2.4, SIZE * 2.4)
+        b.glow:SetPoint("CENTER", b, "CENTER", 0, 0)
+        Owl.look.Tint(b.glow, Owl.look.teal, 0.8)
+        b.rim:SetTexture(Owl.look.LK .. "badge.tga")
+        b.rim:SetSize(SIZE + 14, SIZE + 14)
+        b.icon:SetTexture(Owl.look.LK .. "icons.tga")
+        if b.icon.SetTexCoord then b.icon:SetTexCoord((i - 1) * 0.0625, i * 0.0625, 0, 1) end
+        b.icon:ClearAllPoints()
+        b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+        b.icon:SetSize(SIZE - 6, SIZE - 6)
+        b.ring = Owl.look.Tex(b, "ring", "OVERLAY")
+        b.ring:SetSize(SIZE + 14, SIZE + 14)
+        b.ring:SetPoint("CENTER", b, "CENTER", 0, 0)
+      end
       b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      b.label:SetPoint("TOP", b, "BOTTOM", 0, -3)
+      b.label:SetPoint("TOP", b, "BOTTOM", 0, W.sky and -9 or -3)
       b.label:SetText(item[1])
       b:SetScript("OnClick", function() W.sel = i W.Do() end)
       b:SetScript("OnEnter", function() if W.sel ~= i then W.sel = i W.till = Now() + 4 W.span = 4 W.Draw() end end)
@@ -26070,7 +26208,9 @@ do
       if not W.till then return end
       local left = W.till - Now()
       if left <= 0 then W.Do() return end
-      self.bar:SetWidth(math.max(1, 160 * math.min(1, left / (W.span or WAIT))))
+      local part = math.min(1, left / (W.span or WAIT))
+      self.bar:SetWidth(math.max(1, 160 * part))
+      if self.dots then for d = 1, 36 do self.dots[d]:SetShown(d <= math.ceil(part * 36)) end end
     end)
     f:Hide()
     return f
@@ -26079,9 +26219,17 @@ do
     local f = W.Frame()
     for i, b in ipairs(f.spots) do
       local on = i == W.sel
-      b.rim:SetColorTexture(on and 1 or 0, on and 0.82 or 0, on and 0.2 or 0, on and 1 or 0.85)
-      b.rim:SetSize(on and SIZE + 10 or SIZE + 4, on and SIZE + 10 or SIZE + 4)
-      b:SetAlpha(on and 1 or 0.72)
+      if W.sky then
+        b.glow:SetShown(on)
+        Owl.look.Tint(b.ring, on and Owl.look.teal or Owl.look.edge, on and 1 or 0.75)
+        Owl.look.Tint(b.icon, on and { 1, 1, 1 } or Owl.look.dim, 1)
+        if b.SetScale then b:SetScale(on and 1.18 or 1) end
+        b:SetAlpha(on and 1 or 0.85)
+      else
+        b.rim:SetColorTexture(on and 1 or 0, on and 0.82 or 0, on and 0.2 or 0, on and 1 or 0.85)
+        b.rim:SetSize(on and SIZE + 10 or SIZE + 4, on and SIZE + 10 or SIZE + 4)
+        b:SetAlpha(on and 1 or 0.72)
+      end
     end
     local item = W.ITEMS[W.sel]
     f.name:SetText(item[1])
@@ -26183,13 +26331,16 @@ do
     f.bg = f:CreateTexture(nil, "BACKGROUND")
     f.bg:SetAllPoints()
     f.bg:SetColorTexture(0.03, 0.04, 0.08, 0.94)
+    f.edges = {}
     local function edge(a, b, w)
       local t = f:CreateTexture(nil, "BORDER")
       t:SetColorTexture(0.86, 0.71, 0.36, 0.85)
       t:SetPoint(a, f, a, 0, 0) t:SetPoint(b, f, b, 0, 0)
       if w then t:SetWidth(1) else t:SetHeight(1) end
+      f.edges[#f.edges + 1] = t
     end
     edge("TOPLEFT", "TOPRIGHT") edge("BOTTOMLEFT", "BOTTOMRIGHT") edge("TOPLEFT", "BOTTOMLEFT", true) edge("TOPRIGHT", "BOTTOMRIGHT", true)
+    S2.sky = Owl.look.Panel(f)
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -12)
     f.status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -26226,7 +26377,7 @@ do
   end
   function S2.Fill()
     local f = S2.Frame()
-    f.title:SetText(Name() .. "  |cff909090AI|r")
+    f.title:SetText((S2.sky and "|cffccb8ff" or "") .. Name() .. (S2.sky and "|r" or "") .. "  |cff909090AI settings|r")
     local installed = A.Installed()
     f.status:SetText((installed and "|cff40ff40Bridge found.|r" or "|cffff8040Bridge not set up:|r start Owl Bridge on the PC, then restart the game.")
       .. "  Answer slots left: " .. (SLOTS - A.slot) .. " of " .. SLOTS .. " (/reload refills)."
@@ -26248,6 +26399,17 @@ do
         b.label:SetPoint("LEFT", b, "LEFT", 6, 0)
         b.value = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         b.value:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+        if S2.sky then          -- a switch for on and off, a soft plate behind a word
+          b.pill = Owl.look.Tex(b, "pill", "ARTWORK")
+          b.pill:SetSize(44, 22)
+          b.pill:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+          b.knob = Owl.look.Tex(b, "dot", "OVERLAY")
+          b.knob:SetSize(18, 18)
+          b.plate = Owl.look.Tex(b, "pill", "BORDER")
+          b.plate:SetSize(86, 24)
+          b.plate:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+          Owl.look.Tint(b.plate, Owl.look.teal, 0.16)
+        end
         b:SetScript("OnEnter", function(self) self.hi:Show() end)
         b:SetScript("OnLeave", function(self) self.hi:Hide() end)
         b:SetScript("OnClick", function(self)
@@ -26263,7 +26425,21 @@ do
       b.label:SetText(row[1])
       local okV, v = pcall(row[3])
       if not okV then v = "?" end
-      if v == true then b.value:SetText("|cff40ff40ON|r") elseif v == false or v == nil then b.value:SetText("|cff808080OFF|r") else b.value:SetText("|cffffd870" .. tostring(v) .. "|r") end
+      if b.pill then
+        local flag = v == true or v == false or v == nil
+        b.pill:SetShown(flag) b.knob:SetShown(flag) b.plate:SetShown(not flag)
+        if flag then
+          b.value:SetText("")
+          if v == true then Owl.look.Tint(b.pill, Owl.look.teal, 1) else Owl.look.Tint(b.pill, { 0.3, 0.33, 0.45 }, 0.9) end
+          b.knob:ClearAllPoints()
+          b.knob:SetPoint("CENTER", b.pill, "CENTER", v == true and 10 or -10, 0)
+          Owl.look.Tint(b.knob, v == true and { 1, 1, 1 } or { 0.75, 0.75, 0.8 }, 1)
+        else
+          b.value:ClearAllPoints()
+          b.value:SetPoint("CENTER", b.plate, "CENTER", 0, 0)
+          b.value:SetText("|cff73e6cc" .. tostring(v) .. "|r")
+        end
+      elseif v == true then b.value:SetText("|cff40ff40ON|r") elseif v == false or v == nil then b.value:SetText("|cff808080OFF|r") else b.value:SetText("|cffffd870" .. tostring(v) .. "|r") end
       b:Show()
     end
     for i = #list + 1, #S2.rows do S2.rows[i]:Hide() end
@@ -26479,6 +26655,23 @@ end
 
 local function Draw()
   local words, pulse = S.Advice()
+  if f.sky == nil then          -- once, after the game is in: a glow behind the triforce and a plate behind the words
+    f.sky = Owl.look and Owl.look.Ready() or false
+    if f.sky then
+      f.halo = Owl.look.Tex(f, "glow", "BACKGROUND", true)
+      f.halo:SetSize(150, 150)
+      f.halo:SetPoint("CENTER", f.tri, "CENTER", 0, -2)
+      f.plate = Owl.look.Tex(f, "plate", "BORDER")
+      f.plate:SetSize(150, 30)
+      f.plate:SetPoint("CENTER", f.text, "CENTER", 0, 0)
+    end
+  end
+  if f.sky then
+    local blue = S.active == MAIN
+    Owl.look.Tint(f.halo, blue and { 0.35, 0.65, 1 } or { 1, 0.35, 0.28 }, S.active and (0.25 + 0.1 * S.stacks) or 0)
+    f.plate:SetShown(words ~= "")
+    Owl.look.Tint(f.plate, (words == "SWITCH SEAL" or words == "HIT!") and { 1, 0.85, 0.3 } or Owl.look.teal, pulse and (0.55 + 0.45 * math.abs(math.sin(Now() * 5))) or 0.9)
+  end
   local gold = S.stored == MAIN or (S.stacks == 0 and S.active == MAIN)
   -- colour says it too: Command is blue, any other seal is red
   for i = 1, MAX do
@@ -26601,6 +26794,7 @@ end)()
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "A new look for everything of hers, to match her constellation: the answer box, her wheel, her settings page, the seal counter and the emote buttons. Its pictures show once the game has been exited fully and started again.  /owl look plain  goes back.",
   "Her settings are one page of switches now: /owl ai status, or Settings on her wheel. And the seal counter is part of OwlHUD (/owl seals); the separate OwlSeals addon is no longer needed.",
   "Her wheel: one button for talk, say it again, lead the way, answering whispers, open mic, her remarks and her voice. /owl wheel opens it, the same button moves to the next choice, and when you stop the lit one is done. /owl wheel lt rt up puts it on your controller (only into an empty slot).",
   "Her answers now come up in a small box beside her, not as lines in chat. Drag it where you like; /owl panel shows the last one again, /owl panel chat keeps a copy in chat.",
