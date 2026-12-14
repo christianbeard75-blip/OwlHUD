@@ -306,9 +306,21 @@ local function ArcParts()
     t:Hide()
     return t
   end
+  -- with her night-sky look (its pictures found): slim arcs with a thin violet-to-teal line, and no thorns
+  local sky = false
+  pcall(function() sky = O.Owl and O.Owl.look and O.Owl.look.Ready() and true or false end)
+  -- (the arcs' own pictures came a build later than the rest of that look: they have a mark of their own)
+  if sky and OwlHUDDB.look2Seen ~= true then
+    local okP, played, h = pcall(PlaySoundFile, "Interface\\AddOns\\OwlHUD\\Media\\marks\\look2.ogg", "SFX")
+    if okP and played then
+      OwlHUDDB.look2Seen = true
+      if h and type(StopSound) == "function" then pcall(StopSound, h, 0) end
+    else sky = false end
+  end
+  local pre = sky and "lk_arc_" or "sides_arc_"
   local ok = pcall(function()
-    arcs.hp, arcs.mana, arcs.target = Mask(myHP, "sides_arc_hp.tga"), Mask(myMana, "sides_arc_mana.tga"), Mask(targetHP, "sides_arc_hpT.tga")
-    arcs.back, arcs.backT = Back(myHP, "sides_arc_back.tga"), Back(targetHP, "sides_arc_backT.tga")
+    arcs.hp, arcs.mana, arcs.target = Mask(myHP, pre .. "hp.tga"), Mask(myMana, pre .. "mana.tga"), Mask(targetHP, pre .. "hpT.tga")
+    arcs.back, arcs.backT = Back(myHP, pre .. "back.tga"), Back(targetHP, pre .. "backT.tga")
   end)
   arcs.built = ok
   return ok
