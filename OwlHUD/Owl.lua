@@ -263,7 +263,7 @@ O.On("PLAYER_LOGIN", ApplyName)
 
 O.commands.name = function(arg)
   arg = (arg or ""):gsub("[^%a ]", ""):gsub("^%s+", ""):gsub("%s+$", "")
-  if arg == "" then O.Print("his name is " .. Name() .. ". Change it with /owl name Hooty"); return end
+  if arg == "" then O.Print("her name is " .. Name() .. ". Change it with /owl name Hooty"); return end
   arg = arg:sub(1, 16):gsub("(%a)(%a*)", function(a, b) return a:upper() .. b end)
   OwlHUDDB.owlName = arg
   ApplyName()
@@ -434,7 +434,7 @@ perch:SetScript("OnClick", function(_, button)
   if O.unlocked then return end
   if button == "RightButton" then
     Owl.Hush(600)
-    O.Print(Name() .. " hushed for 10 minutes. /owl hoot wakes him.")
+    O.Print(Name() .. " hushed for 10 minutes. /owl hoot wakes her.")
   else
     O.Try("owl options", function() if O.OwlOptions then O.OwlOptions() else Owl.Ask() end end)
   end
@@ -578,7 +578,7 @@ O.commands.owlreset = function()
   perch:ClearAllPoints()
   perch:SetPoint("CENTER", UIParent, "CENTER", -420, -40)
   AnchorPal()
-  O.Print(Name() .. " is back at his starting spot, left of your character.")
+  O.Print(Name() .. " is back at her starting spot, left of your character.")
 end
 O.commands.perch = function()
   OwlHUDDB.perch = not OwlHUDDB.perch
@@ -3928,7 +3928,7 @@ O.commands.bond = function()
   O.Print("|cffffd100You and " .. Name() .. "|r: " .. BOND[level][2] .. " (bond level " .. level .. " of " .. #BOND .. ")")
   if BOND[level + 1] then print("  " .. math.floor(points) .. " of " .. BOND[level + 1][1] .. " to become " .. BOND[level + 1][2] .. ". It grows as you play, quest, level and run dungeons together.")
   else print("  As far as a bond can go.") end
-  print("  /owl pat any time. /owl trick from Trusted on. His glow changes colour as the bond grows.")
+  print("  /owl pat any time. /owl trick from Trusted on. Her glow changes colour as the bond grows.")
 end
 O.commands.pat = function()
   local rec = Record()
@@ -4571,7 +4571,7 @@ Owl.ApplyBubble = ApplyBubble
 O.defaults.textSize = 16
 O.commands.text = function(arg)
   local n = tonumber(arg)
-  if not n or n < 10 or n > 26 then O.Print("his text size is " .. tostring(OwlHUDDB.textSize or 16) .. ". Set it with /owl text 10 to 26.") return end
+  if not n or n < 10 or n > 26 then O.Print("her text size is " .. tostring(OwlHUDDB.textSize or 16) .. ". Set it with /owl text 10 to 26.") return end
   OwlHUDDB.textSize = math.floor(n)
   ApplyBubble()
   O.Print("owl text size: " .. OwlHUDDB.textSize)
@@ -4807,7 +4807,7 @@ O.On("CHAT_MSG_TEXT_EMOTE", function(msg, sender)
 end)
 
 -- ---------- talk to him: say his name (or "owl") in /say ----------
-local JOKES = { "What does an owl need after a bath? A t-owl.", "Why did the owl skip the dungeon? He did not give a hoot.", "I know a joke about murlocs, but it mostly gurgles." }
+local JOKES = { "What does an owl need after a bath? A t-owl.", "Why did the owl skip the dungeon? She did not give a hoot.", "I know a joke about murlocs, but it mostly gurgles." }
 local function Answer(low)
   local name = Me()
   if low:find("thank", 1, true) or low:find(" ty", 1, true) then return { "Anytime, " .. name .. ".", "That is what I am here for." } end
@@ -5670,7 +5670,7 @@ end
 O.commands.bets = function()
   local rec = Record()
   local score = Sub(rec, "betScore")
-  O.Print("his bets: " .. (score.right or 0) .. " right, " .. (score.wrong or 0) .. " wrong.")
+  O.Print("her bets: " .. (score.right or 0) .. " right, " .. (score.wrong or 0) .. " wrong.")
   if type(rec.bet) == "table" and Num(rec.bet.by) then print("  Open bet: level " .. tostring(rec.bet.level) .. " within " .. Duration(math.max(0, rec.bet.by - PlayedNow())) .. " more play.") end
 end
 O.commands.yearbook = function(arg)
@@ -5748,7 +5748,7 @@ local REQUESTS = {
   critter = { "Find me a critter to look at. Only look.", "Look at it. So small. Thank you. I am not hungry at all.", function() return Q("UnitExists", "target") and Call("UnitCreatureType", "target")[1] == "Critter" end, "Found the owl a critter to watch." },
   dance = { "Dance for me. Nobody is watching. I am watching.", "Ha! Yes. That is what I wanted.", function() return did.dance end, "Danced for the owl." },
   inn = { "Let us sit somewhere warm a while. An inn.", "Warm, dry, and nobody is trying to kill us. Thank you.", function() return Q("IsResting") and (SubZone() or ""):find("Inn", 1, true) ~= nil end, "Sat in an inn with the owl." },
-  pat = { "A pat on the head would not go amiss. /owl pat", "There. That was all I wanted.", function() return did.pat end, "Gave the owl a pat when he asked." },
+  pat = { "A pat on the head would not go amiss. /owl pat", "There. That was all I wanted.", function() return did.pat end, "Gave the owl a pat when she asked." },
 }
 local requestKeys = { "sea", "fly", "city", "critter", "dance", "inn", "pat" }
 O.On("CHAT_MSG_TEXT_EMOTE", function(msg, sender)
@@ -5784,7 +5784,7 @@ local function CheckRequest()
 end
 O.commands.request = function()
   local r = Record().request
-  if type(r) == "table" and REQUESTS[r.key] then O.Print("he asked: " .. REQUESTS[r.key][1]) else O.Print("he has not asked for anything. He will, sooner or later.") end
+  if type(r) == "table" and REQUESTS[r.key] then O.Print("she asked: " .. REQUESTS[r.key][1]) else O.Print("she has not asked for anything. She will, sooner or later.") end
 end
 
 -- ---------- your words ----------
@@ -6614,14 +6614,14 @@ O.commands.mood = function(arg)
   for _, name in ipairs(TEMPERS) do
     if arg == name then OwlHUDDB.temperLock = name O.Print(Name() .. " will stay " .. name .. ". /owl mood auto lets it change by the day again.") return end
   end
-  local words = { plain = "plain. Just the facts today, no asides", cheerful = "cheerful. Everything is wonderful and he will tell you so", grumpy = "grumpy. He will help, but he will sigh about it", dramatic = "dramatic. Everything is a prophecy today",
-    thoughtful = "thoughtful. Expect observations", hungry = "hungry. It will come up", smug = "smug. He was right about something and has not let it go" }
+  local words = { plain = "plain. Just the facts today, no asides", cheerful = "cheerful. Everything is wonderful and she will tell you so", grumpy = "grumpy. She will help, but she will sigh about it", dramatic = "dramatic. Everything is a prophecy today",
+    thoughtful = "thoughtful. Expect observations", hungry = "hungry. It will come up", smug = "smug. She was right about something and has not let it go" }
   O.Print(Name() .. " is " .. (words[Temper()] or Temper()) .. "." .. (OwlHUDDB.temperLock and " (You set this.)" or " It changes with the day."))
   print("  Set one yourself: /owl mood plain, cheerful, grumpy, dramatic, thoughtful, hungry or smug. /owl mood auto goes back to a new one each day.")
 end
 O.commands.flavor = function()
   OwlHUDDB.flavor = OwlHUDDB.flavor == false
-  O.Print("his asides and temperament" .. (OwlHUDDB.flavor and ": |cff40ff40on|r" or ": |cffff4040off|r (plain lines only)"))
+  O.Print("her asides and temperament" .. (OwlHUDDB.flavor and ": |cff40ff40on|r" or ": |cffff4040off|r (plain lines only)"))
 end
 
 -- ---------- things only this owl would say ----------
@@ -6762,9 +6762,9 @@ end
 do
 local OPTIONS = {
   { head = "The owl" },
-  { "He talks", "tips", function() return OwlHUDDB.tips end },
-  { "How much he says", "chatty", function() return OwlHUDDB.chatty or "normal" end },
-  { "His voice", "voice", function() return OwlHUDDB.voice or "cheerful" end },
+  { "She talks", "tips", function() return OwlHUDDB.tips end },
+  { "How much she says", "chatty", function() return OwlHUDDB.chatty or "normal" end },
+  { "Her voice", "voice", function() return OwlHUDDB.voice or "cheerful" end },
   { "Sits on screen", "perch", function() return OwlHUDDB.perch end },
   { "Hats", "hats", function() return OwlHUDDB.hats end },
   { "Glow and movement", "fancy", function() return OwlHUDDB.fancy end },
@@ -6773,23 +6773,23 @@ local OPTIONS = {
   { "Talks about places in flight", "flytalk", function() return OwlHUDDB.flytalk ~= false end },
   { "Owls trade notes", "notestoggle", function() return OwlHUDDB.notes ~= false end },
   { "Their owls when not grouped", "farowls", function() return OwlHUDDB.farOwls ~= false end },
-  { "Friends' owls beside him", "friendowl", function() return OwlHUDDB.friendOwls ~= false end },
-  { "Talks about his goals", "goalstoggle", function() return OwlHUDDB.goals ~= false end },
-  { "Things he wears", "outfit", function() return OwlHUDDB.outfit ~= false end },
+  { "Friends' owls beside her", "friendowl", function() return OwlHUDDB.friendOwls ~= false end },
+  { "Talks about her goals", "goalstoggle", function() return OwlHUDDB.goals ~= false end },
+  { "Things she wears", "outfit", function() return OwlHUDDB.outfit ~= false end },
   { "Speech bubble", "bubble", function() return OwlHUDDB.bubble == "ocarina" and "old adventure" or OwlHUDDB.bubble or "parchment" end },
   { "Smaller text", "text", function() return OwlHUDDB.textSize or 16 end, textStep = -1 },
   { "Bigger text", "text", function() return OwlHUDDB.textSize or 16 end, textStep = 1 },
   { "Smaller owl", "size", function() return (OwlHUDDB.owlSize or 160) .. "%" end, step = -20 },
   { "Bigger owl", "size", function() return (OwlHUDDB.owlSize or 160) .. "%" end, step = 20 },
-  { head = "What he tells you" },
+  { head = "What she tells you" },
   { "Gear advice (BiS addon)", "bis", function() return OwlHUDDB.bis end },
   { "Memory of fights, quests, gold", "deep", function() return OwlHUDDB.deep ~= false end },
   { "Enemy player lookout", "sense", function() return OwlHUDDB.sense end },
   { "Whisper reply buttons", "replies", function() return OwlHUDDB.replies ~= false end },
   { "Asides and varied wording", "flavor", function() return OwlHUDDB.flavor ~= false end },
-  { "His temper", "tempercycle", function() return OwlHUDDB.temperLock or "by the day" end },
+  { "Her temper", "tempercycle", function() return OwlHUDDB.temperLock or "by the day" end },
   { "Notices things about you", "uncanny", function() return OwlHUDDB.uncanny ~= false end },
-  { "His notes on tooltips", "tipnotes", function() return OwlHUDDB.tipnotes ~= false end },
+  { "Her notes on tooltips", "tipnotes", function() return OwlHUDDB.tipnotes ~= false end },
   { "Quest progress call-outs", "questhelp", function() return OwlHUDDB.questhelp ~= false end },
   { "Listens for groups forming", "lfgtoggle", function() return OwlHUDDB.lfg ~= false end },
   { "Sounds", "sound", function() return OwlHUDDB.sound end },
@@ -6806,10 +6806,10 @@ local OPTIONS = {
   { "Repair at vendors", "repair", function() return OwlHUDDB.repair end },
   { "Fast looting", "loot", function() return OwlHUDDB.loot end },
 }
-local ACTIONS = { { "Wardrobe", "wardrobe" }, { "His goals", "goals" }, { "Rare lanterns", "lanterns" }, { "Rare torches", "torches" }, { "Owl friends", "pals" }, { "Party board", "party" }, { "Ready check, all", "readyall" }, { "Hoot-off", "hootoff" },
-  { "Send a gift", "gift" }, { "Dance", "dance" }, { "High five", "five" }, { "Where is everyone", "where" }, { "About this owl", "quirks" }, { "Owl notes", "notes" }, { "Owl post", "post" }, { "Ask him something", "ask" }, { "Journal", "journal" }, { "My character", "me" }, { "The plan", "plan" }, { "Session stats", "stats" }, { "My pace", "pace" },
+local ACTIONS = { { "Wardrobe", "wardrobe" }, { "Her goals", "goals" }, { "Rare lanterns", "lanterns" }, { "Rare torches", "torches" }, { "Owl friends", "pals" }, { "Party board", "party" }, { "Ready check, all", "readyall" }, { "Hoot-off", "hootoff" },
+  { "Send a gift", "gift" }, { "Dance", "dance" }, { "High five", "five" }, { "Where is everyone", "where" }, { "About this owl", "quirks" }, { "Owl notes", "notes" }, { "Owl post", "post" }, { "Ask her something", "ask" }, { "Journal", "journal" }, { "My character", "me" }, { "The plan", "plan" }, { "Session stats", "stats" }, { "My pace", "pace" },
   { "Quest log", "quests" }, { "Gold in and out", "gold" }, { "Collection", "collection" }, { "Records", "records" }, { "Our bond", "bond" }, { "Rivals", "rival" },
-  { "Pat him", "pat" }, { "Size up target", "pull" }, { "Quest route", "route" }, { "Still to do", "needs" }, { "Bag value", "worth" }, { "Gear hunt", "hunt" }, { "Yearbook", "yearbook" },
+  { "Pat her", "pat" }, { "Size up target", "pull" }, { "Quest route", "route" }, { "Still to do", "needs" }, { "Bag value", "worth" }, { "Gear hunt", "hunt" }, { "Yearbook", "yearbook" },
   { "My characters", "family" }, { "A Forever tip", "tip" }, { "Missing flights", "flights" }, { "Groups forming", "lfg" }, { "Reputation", "rep" }, { "Spell value", "mana" }, { "Move things", "unlock" }, { "All commands", "owl" }, { "Report for Claude", "report" } }
 
 Owl.OPTIONS, Owl.ACTIONS = OPTIONS, ACTIONS
@@ -6869,7 +6869,7 @@ end
 local rows = {}
 local function Refresh()
   panel.title:SetText(Name() .. "'s options")
-  panel.sub:SetText("Click a line to change it. Escape closes this. Right-click the owl to hush him.")
+  panel.sub:SetText("Click a line to change it. Escape closes this. Right-click the owl to hush her.")
   for _, row in ipairs(rows) do
     local ok, v = pcall(row.opt[3])
     if not ok then v = nil end
@@ -6911,7 +6911,7 @@ end
 if col == 1 then y = y - ROW end
 local head = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 head:SetPoint("TOPLEFT", 12, y - 4)
-head:SetText("Ask him for")
+head:SetText("Ask her for")
 y = y - ROW
 local AW = 133
 for i, act in ipairs(ACTIONS) do
@@ -7108,7 +7108,7 @@ O.On("PLAYER_LOGIN", function() O.Try("owl size", ApplySize) end)
 O.commands.talkgrow = function()
   OwlHUDDB.talkGrow = not (OwlHUDDB.talkGrow == true)
   O.Try("owl size", ApplySize)
-  O.Print("he grows when he talks" .. (OwlHUDDB.talkGrow and ": |cff40ff40on|r" or ": |cffff4040off|r, he stays the size he perches at"))
+  O.Print("she grows when she talks" .. (OwlHUDDB.talkGrow and ": |cff40ff40on|r" or ": |cffff4040off|r, she stays the size she perches at"))
 end
 O.commands.size = function(arg)
   local n = tonumber(arg)
@@ -8002,7 +8002,7 @@ local function ShowFinds(slot)
 end
 O.commands.lanterns = function(arg)
   if arg == "list" then
-    RareList("extra", "Rare lanterns", "Every dungeon hides one: 3 in 100 from each boss, 1 in 1000 from anything else in there. Dress him in /owl wardrobe.")
+    RareList("extra", "Rare lanterns", "Every dungeon hides one: 3 in 100 from each boss, 1 in 1000 from anything else in there. Dress her in /owl wardrobe.")
     return
   end
   ShowFinds("extra")
@@ -8987,7 +8987,7 @@ for row, slot in ipairs(SLOTS) do
 end
 local goalsHead = wardrobe:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 goalsHead:SetPoint("TOPLEFT", 14, -(58 + 8 * (BTN + 6) + 10))
-goalsHead:SetText("Goals he has set himself")
+goalsHead:SetText("Goals she has set herself")
 for i = 1, 3 do
   local y = -(58 + 8 * (BTN + 6) + 10) - 22 - (i - 1) * 26
   local line = wardrobe:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -9100,7 +9100,7 @@ RefreshWardrobe = function()
       row.line:SetText(w:sub(1, 1):upper() .. w:sub(2) .. ": |cffffd100" .. Progress(g) .. " of " .. g.n .. "|r  for the " .. ITEM[g.id].name)
       row.swap:Show()
     else
-      row.line:SetText(i == 1 and "|cff909090Nothing left to earn. He has it all.|r" or "")
+      row.line:SetText(i == 1 and "|cff909090Nothing left to earn. She has it all.|r" or "")
       row.swap:Hide()
     end
   end
@@ -9117,7 +9117,7 @@ O.commands.goals = function(arg)
   local n = tostring(arg or ""):match("^swap%s*(%d)")
   if arg == "off" or arg == "on" then
     OwlHUDDB.goals = arg == "on"
-    O.Print("the owl talking about his goals" .. (OwlHUDDB.goals and ": |cff40ff40on|r" or ": |cffff4040off|r (they still count)"))
+    O.Print("the owl talking about her goals" .. (OwlHUDDB.goals and ": |cff40ff40on|r" or ": |cffff4040off|r (they still count)"))
     return
   end
   if n then
@@ -9138,12 +9138,12 @@ O.commands.goals = function(arg)
     print("  " .. i .. ". " .. w:sub(1, 1):upper() .. w:sub(2) .. ": " .. Progress(g) .. " of " .. g.n .. "  ->  " .. ITEM[g.id].name)
   end
   if #c.goals == 0 then print("  Nothing left to earn.") end
-  print("  /owl wardrobe to dress him. /owl goals swap 2 trades the second goal for another. /owl goals off stops him talking about them.")
+  print("  /owl wardrobe to dress her. /owl goals swap 2 trades the second goal for another. /owl goals off stops her talking about them.")
 end
 O.commands.outfit = function()
   OwlHUDDB.outfit = OwlHUDDB.outfit == false
   ApplyLook()
-  O.Print("the things he wears" .. (OwlHUDDB.outfit and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  O.Print("the things she wears" .. (OwlHUDDB.outfit and ": |cff40ff40on|r" or ": |cffff4040off|r"))
 end
 local function BodyCommand(key)
   return function(arg)
@@ -9164,7 +9164,7 @@ local function BodyCommand(key)
       local open, how = BodyOpen(key, i)
       print("  " .. (open and "|cff40ff40" or "|cff909090") .. list[i] .. "|r" .. (body[key] == i and "  |cffffd100his now|r" or "") .. (open and "" or ("  - " .. tostring(how))))
     end
-    print("  Pick one: /owl " .. (key == "p" and "plumage bone seer" or key == "c" and "head antlers" or "marks runes") .. ", or use the arrows under his picture in /owl wardrobe.")
+    print("  Pick one: /owl " .. (key == "p" and "plumage bone seer" or key == "c" and "head antlers" or "marks runes") .. ", or use the arrows under her picture in /owl wardrobe.")
   end
 end
 O.commands.plumage, O.commands.head, O.commands.marks = BodyCommand("p"), BodyCommand("c"), BodyCommand("m")
@@ -9285,7 +9285,7 @@ local function Build()
   for i = 1, 3 do Button(X + (i - 1) * 131, -284, 127, CRESTS[i], function() return Body().c == i end, function() Body().c = i ApplyLook() end) end
   Text("GameFontNormal", X, -318, "4. What should I do for you?")
   Button(X, -338, 193, "Just the owl", function() return choice == "owl" end, function() choice = "owl" end)
-  Button(X + 197, -338, 193, "The owl and his helpers", function() return choice == "full" end, function() choice = "full" end)
+  Button(X + 197, -338, 193, "The owl and her helpers", function() return choice == "full" end, function() choice = "full" end)
   win.explain = Text("GameFontHighlightSmall", X, -368, "", 392)
   local go = Button(W - 16 - 170, -(H - 38), 170, "Let us go", function() return true end, function() win:Hide() end)
   go.label:SetFontObject("GameFontNormal")
@@ -9301,7 +9301,7 @@ RefreshWelcome = function()
     local ok, on = pcall(b.isOn)
     if ok and on then b.bg:SetColorTexture(0.72, 0.55, 0.14, 1) else b.bg:SetColorTexture(0.13, 0.115, 0.10, 0.95) end
   end
-  win.explain:SetText(choice == "owl" and "He watches, warns, remembers and talks, and changes nothing else. Nothing is sold, repaired or added to your screen."
+  win.explain:SetText(choice == "owl" and "She watches, warns, remembers and talks, and changes nothing else. Nothing is sold, repaired or added to your screen."
     or "As well as the owl: grey junk is sold and gear repaired at vendors, loot is picked up fast, and hearts, side bars and quest markers are added to your screen.")
   Dress(win.stack, Worn())
 end
@@ -10743,7 +10743,7 @@ driver:SetScript("OnUpdate", function(_, e)
 end)
 O.commands.flytalk = function()
   OwlHUDDB.flytalk = OwlHUDDB.flytalk == false
-  O.Print("his talk on flight paths" .. (OwlHUDDB.flytalk and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  O.Print("her talk on flight paths" .. (OwlHUDDB.flytalk and ": |cff40ff40on|r" or ": |cffff4040off|r"))
 end
 Owl.flytalk = { Step = Step, ZONES = ZONES, Personal = Personal }
 end
@@ -10932,7 +10932,7 @@ O.commands.quirks = function()
   O.Print("|cffffd100About " .. Name() .. "|r")
   print("  Hatched in " .. q.home .. ". Favourite food: " .. q.snack .. ". Afraid of " .. q.fear .. ".")
   print("  When you are asleep: likes to " .. q.hobby:gsub("%.$", "") .. ". Lucky number " .. q.number .. ". Does not get on with " .. q.rival:lower() .. ".")
-  print("  These come from his name and yours, so no two owls are the same. Rename him with /owl name and you get a different owl.")
+  print("  These come from her name and yours, so no two owls are the same. Rename her with /owl name and you get a different owl.")
 end
 
 local IDLE = {
@@ -11153,7 +11153,7 @@ driver:SetScript("OnUpdate", function(_, e)
 end)
 O.commands.variety = function()
   OwlHUDDB.variety = OwlHUDDB.variety == false
-  O.Print("his extra wordings and small talk" .. (OwlHUDDB.variety and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  O.Print("her extra wordings and small talk" .. (OwlHUDDB.variety and ": |cff40ff40on|r" or ": |cffff4040off|r"))
 end
 Owl.voice = { VOICE_MORE = VOICE_MORE, MORE = MORE, Quirk = Quirk, QuirkLines = QuirkLines, BuffCheck = BuffCheck, IDLE = IDLE }
 end
@@ -11165,57 +11165,57 @@ O.OwlTestVoice = function() return Owl.voice end
 -- =====================================================================================
 O.commands.owl = function()
   O.Print(Name() .. " the owl:")
-  print("  /owl ask  - ask him about talents, trainers, where to go, your rotation")
-  print("  /owl journal  - the journal he keeps of your journey")
-  print("  /owl name Hooty  - name him")
+  print("  /owl ask  - ask her about talents, trainers, where to go, your rotation")
+  print("  /owl journal  - the journal she keeps of your journey")
+  print("  /owl name Hooty  - name her")
   print("  /owl voice  - cheerful, sage or sarcastic")
-  print("  /owl chatty  - how often he makes small talk")
-  print("  /owl goal 100 mount  - a savings goal he cheers you toward")
+  print("  /owl chatty  - how often she makes small talk")
+  print("  /owl goal 100 mount  - a savings goal she cheers you toward")
   print("  /owl wave  - hoot at the owls of friends in your group")
-  print("  /owl watch horde  - a word he listens for in chat; /owl unwatch to remove")
-  print("  /owl sense  - his lookout for enemy players near you, on or off")
+  print("  /owl watch horde  - a word she listens for in chat; /owl unwatch to remove")
+  print("  /owl sense  - her lookout for enemy players near you, on or off")
   print("  /owl auctions  - what the auction house has sent to your mail")
-  print("  /owl me  - everything he knows about your character")
+  print("  /owl me  - everything she knows about your character")
   print("  /owl quests | stock | gold | foes  - your quest log by zone, gathered goods, gold in and out, what has hurt you")
-  print("  /owl deep  - his memory of fights, quests, gold and friends, on or off")
-  print("  Say his name (or \"owl\") in /say and he answers: try thanks, how are you, where are we, tell me a joke, good night.")
+  print("  /owl deep  - her memory of fights, quests, gold and friends, on or off")
+  print("  Say her name (or \"owl\") in /say and she answers: try thanks, how are you, where are we, tell me a joke, good night.")
   print("  /owl options  - every setting in one window (or just click the owl).  /owl note <text>  - jot something down for Claude.  /owl report  - a check of what works")
   print("  /owl flights  - flight paths you have not picked up yet")
-  print("  /owl mood  - what temper he woke up in today.  /owl flavor  - his asides, on or off")
-  print("  /owl tip  - something he knows about Forever.  /owl know camping  - ask him about a subject (legacy, mount, judgement, herbs ...)")
+  print("  /owl mood  - what temper she woke up in today.  /owl flavor  - her asides, on or off")
+  print("  /owl tip  - something she knows about Forever.  /owl know camping  - ask her about a subject (legacy, mount, judgement, herbs ...)")
   print("  /owl lfg | join | rep | mana  - groups forming for your level, ask for a spot, reputation gained, healing and damage per mana")
   print("  /owl route | needs | worth | hunt  - a walking order for quests here, what quests still need, what your bags sell for, your weakest gear")
-  print("  /owl yearbook | bets | secrets | request | family  - a page per level, his bets on you, secrets found, what he asked for, your other characters")
+  print("  /owl yearbook | bets | secrets | request | family  - a page per level, her bets on you, secrets found, what she asked for, your other characters")
   print("  /owl pull  - sizes up your target.  /owl plan  - what to do this session.  /owl week  - the week so far")
   print("  /owl collection | rival | bank [word]  - what you have met, the board against friends, what is in your bank")
-  print("  /owl text 16  - the size of his words (10 to 26)")
-  print("  /owl notes  - what friends' owls have told him (dangers, enemy players, rares, wish lists).  /owl whohas silk  - who is holding something")
-  print("  /owl pals  - his owl friends.  /owl bow | dance | five | hug [name]  - he does it, and their owl answers")
+  print("  /owl text 16  - the size of her words (10 to 26)")
+  print("  /owl notes  - what friends' owls have told her (dangers, enemy players, rares, wish lists).  /owl whohas silk  - who is holding something")
+  print("  /owl pals  - her owl friends.  /owl bow | dance | five | hug [name]  - she does it, and their owl answers")
   print("  /owl hootoff | gift | peek [name]  - a hoot-off, a treat for their owl, a look in their wardrobe")
   print("  /owl party | readyall | where  - the party's kills and quest progress, everyone's ready check, where friends are")
-  print("  /owl post Thicc back at eight  - a note his owl delivers, now or when they are next on.  /owl social  - all of this on or off")
+  print("  /owl post Thicc back at eight  - a note her owl delivers, now or when they are next on.  /owl social  - all of this on or off")
   print("  /owl version  - which version you have, and whether friends' owls match.  /owl welcome  - the first-meeting window again")
-  print("  /owl quirks  - what makes this owl himself: where he hatched, what he eats, what he fears.  /owl variety  - his extra wordings, on or off")
-  print("  /owl flytalk  - on flight paths he talks about the places below and ignores what is on the ground, on or off")
-  print("  /owl plumage | head | marks  - his feathers, the shape of his head, and markings. Some are earned.")
+  print("  /owl quirks  - what makes this owl herself: where she hatched, what she eats, what she fears.  /owl variety  - her extra wordings, on or off")
+  print("  /owl flytalk  - on flight paths she talks about the places below and ignores what is on the ground, on or off")
+  print("  /owl plumage | head | marks  - her feathers, the shape of her head, and markings. Some are earned.")
   print("  (/owl lanterns list and /owl torches list print the same thing in chat instead of opening the window)")
   print("  /owl lanterns | torches  - the rare finds: a lantern hidden in every dungeon, a torch in some zones, Common to Legendary.  /owl rarefinds  - on or off")
-  print("  /owl wardrobe | goals | wear scarf  - dress him, see the goals he has set himself, put one thing on")
+  print("  /owl wardrobe | goals | wear scarf  - dress her, see the goals she has set herself, put one thing on")
   print("  /owl friendowl  - friends' owls beside yours in a group, on or off.  /owl goals swap 2  - trade a goal for another")
-  print("  /owl outfit | bubble  - the things he wears on or off; parchment or dark speech bubble")
-  print("  /owl bond | pat | trick  - your bond with him, a pat on the head, and a trick once he trusts you")
-  print("  /owl pace | records | herbs | vendors  - time to the next milestone, your bests, your gathering spots, vendors he knows")
+  print("  /owl outfit | bubble  - the things she wears on or off; parchment or dark speech bubble")
+  print("  /owl bond | pat | trick  - your bond with her, a pat on the head, and a trick once she trusts you")
+  print("  /owl pace | records | herbs | vendors  - time to the next milestone, your bests, your gathering spots, vendors she knows")
   print("  /owl bis  - upgrade and quest reward advice from Forever Leveling BiS, on or off")
   print("  /owl ready  - a quick check that you are set for a dungeon or a long trip")
   print("  /owl stats  - this session: XP an hour, time to next level, kills, gold")
-  print("  /owl remind 20 check auctions  - he reminds you in 20 minutes")
+  print("  /owl remind 20 check auctions  - she reminds you in 20 minutes")
   print("  /owl spells  - spells in your spellbook that are on no bar")
   print("  /owl replies  - the quick-reply buttons under a whisper, on or off")
-  print("  /owl hoot  - make him say something now")
-  print("  /owl perch | hats | tips  - his perch, his hats, or all of him, on or off")
-  print("  /owl fancy  - his glow, sparkles and movement, on or off")
-  print("  /owl size 160  - how big he is (50 to 300)")
-  print("  click him: left to skip or open the menu, right to hush him for ten minutes")
+  print("  /owl hoot  - make her say something now")
+  print("  /owl perch | hats | tips  - her perch, her hats, or all of her, on or off")
+  print("  /owl fancy  - her glow, sparkles and movement, on or off")
+  print("  /owl size 160  - how big she is (50 to 300)")
+  print("  click her: left to skip or open the menu, right to hush her for ten minutes")
 end
 
 -- =====================================================================================
@@ -11261,7 +11261,7 @@ O.OwlGate = function(key)
 end
 O.commands.signals = function()
   OwlHUDDB.signals = OwlHUDDB.signals == false
-  O.Print("a word over his head instead of repeating small reminders" .. (OwlHUDDB.signals and ": |cff40ff40on|r" or ": |cffff4040off|r (he says them each time)"))
+  O.Print("a word over her head instead of repeating small reminders" .. (OwlHUDDB.signals and ": |cff40ff40on|r" or ": |cffff4040off|r (she says them each time)"))
 end
 end
 
@@ -11699,7 +11699,7 @@ O.commands.pvp = function(arg)
   O.Print("|cffffd100Other players|r")
   list("Killed you:", book.by, "killed you")
   list("You have beaten:", book.won, "beaten")
-  print("  Combat log: " .. (Owl.clog and Owl.clog.registered and (Owl.clog.named > 0 and "reading it." or "listening, nothing aimed at you yet this session.") or "not available, so he goes by who had you targeted."))
+  print("  Combat log: " .. (Owl.clog and Owl.clog.registered and (Owl.clog.named > 0 and "reading it." or "listening, nothing aimed at you yet this session.") or "not available, so she goes by who had you targeted."))
 end
 Owl.probe = Owl.probe or {}
 Owl.probe.pvp = function()
@@ -12333,18 +12333,18 @@ O.commands.nick = function(arg, raw)
   local text = (type(raw) == "string" and raw ~= "" and raw or arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
   local who, rest = text:match("^(%S+)%s*(.-)$")
   if not who or who == "" then
-    O.Print("|cffffd100What he calls your friends|r")
+    O.Print("|cffffd100What she calls your friends|r")
     local any = false
     for name in pairs(friends) do any = true print("  " .. name .. ": " .. Owl.Nick(name)) end
-    if not any then print("  No friends' owls beside him right now.") end
+    if not any then print("  No friends' owls beside her right now.") end
     print("  Change one with /owl nick Paul Captain Paul")
     return
   end
   who = Owl.First(who:sub(1, 1):upper() .. who:sub(2))
-  if rest == "" then O.Print("he calls " .. who .. ": " .. Owl.Nick(who)) return end
+  if rest == "" then O.Print("she calls " .. who .. ": " .. Owl.Nick(who)) return end
   if type(OwlHUDDB.nicks) ~= "table" then OwlHUDDB.nicks = {} end
   OwlHUDDB.nicks[who] = rest:gsub("[|%c]", ""):sub(1, 30)
-  O.Print("he will call " .. who .. ": " .. OwlHUDDB.nicks[who])
+  O.Print("she will call " .. who .. ": " .. OwlHUDDB.nicks[who])
 end
 
 -- ---------- catchphrase: the line your owl says when it lands beside a friend's ----------
@@ -12360,14 +12360,14 @@ end
 O.commands.catchphrase = function(arg, raw)
   local text = (type(raw) == "string" and raw ~= "" and raw or arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if text == "" then
-    O.Print("his catchphrase: " .. ((type(OwlHUDDB.catch) == "string" and OwlHUDDB.catch ~= "") and ("\"" .. OwlHUDDB.catch .. "\"") or "none yet") .. ". Set one with /owl catchphrase Fear the beak")
+    O.Print("her catchphrase: " .. ((type(OwlHUDDB.catch) == "string" and OwlHUDDB.catch ~= "") and ("\"" .. OwlHUDDB.catch .. "\"") or "none yet") .. ". Set one with /owl catchphrase Fear the beak")
     return
   end
   if text:lower() == "off" then OwlHUDDB.catch = nil O.Print("catchphrase cleared.") return end
   OwlHUDDB.catch = text:gsub("[|;%c]", ""):sub(1, 40)
   cpAt = {}
   for who in pairs(friends) do SendCatch(who) end
-  O.Print("his catchphrase: \"" .. OwlHUDDB.catch .. "\". Your friends' screens show it when your owl lands beside theirs.")
+  O.Print("her catchphrase: \"" .. OwlHUDDB.catch .. "\". Your friends' screens show it when your owl lands beside theirs.")
 end
 local netBefore = Owl.onNet
 Owl.onNet = function(kind, sender, owl, extra)
@@ -12761,7 +12761,7 @@ end
 O.commands.branch = function()
   OwlHUDDB.friendRow = OwlHUDDB.friendRow ~= true
   slots.rowAt = 0
-  O.Print("friends' owls sit " .. (OwlHUDDB.friendRow and "along one branch beside him" or "in a column with him"))
+  O.Print("friends' owls sit " .. (OwlHUDDB.friendRow and "along one branch beside her" or "in a column with her"))
 end
 local acc = 0
 local driver = CreateFrame("Frame")
@@ -13762,7 +13762,7 @@ local function BuildOwls(page)
   page.about:SetWidth(210)
   page.head = Text(page, "GameFontNormal", BLUE[1], BLUE[2], BLUE[3])
   page.head:SetPoint("TOPLEFT", page, "TOPLEFT", 300, -14)
-  page.head:SetText("Beside him now")
+  page.head:SetText("Beside her now")
   page.none = Text(page, "GameFontDisable")
   page.none:SetPoint("TOPLEFT", page.head, "BOTTOMLEFT", 0, -12)
   page.none:SetWidth(330)
@@ -13809,7 +13809,7 @@ local function BuildOwls(page)
         c.title:SetText(tostring(data.owl) .. "  |cffa0a0a0" .. who .. "|r")
         local state = data.dead and "|cffff5050down|r" or data.low and "|cffff9040hurt badly|r" or data.far and "online, elsewhere" or "|cff80ff80in your group|r"
         local layer = Owl.layerStatus and Owl.layerStatus(who) or nil
-        c.line:SetText("He calls them " .. Owl.Nick(who) .. ". " .. state:sub(1, 1):upper() .. state:sub(2) .. "." .. ((layer and ("\n" .. layer)) or (data.catch and ("\n\"" .. data.catch .. "\"")) or "\nClick to send a letter."))
+        c.line:SetText("She calls them " .. Owl.Nick(who) .. ". " .. state:sub(1, 1):upper() .. state:sub(2) .. "." .. ((layer and ("\n" .. layer)) or (data.catch and ("\n\"" .. data.catch .. "\"")) or "\nClick to send a letter."))
         c:Show()
       else c.who = nil c:Hide() end
     end
@@ -13979,7 +13979,7 @@ local function BuildPost(page)
     local waiting = 0
     for _, box in pairs(type(social.outbox) == "table" and social.outbox or {}) do waiting = waiting + (type(box) == "table" and #box or 0) end
     page.hint:SetText((#names == 0 and "Nobody to write to yet. Friends appear here once their owl has met yours. " or "If they are offline, your owl keeps the letter and delivers it later. ")
-      .. (waiting > 0 and ("He is carrying " .. waiting .. " undelivered.") or ""))
+      .. (waiting > 0 and ("She is carrying " .. waiting .. " undelivered.") or ""))
   end
 end
 
@@ -14021,8 +14021,8 @@ local GROUPS = {
   { "Show off", { "show dance", "show bow", "show spin", "show cheer", "show wave", "hoot", "enter", "flytest", "react", "life test" } },
   { "Tools", { "price", "unlock", "owl", "report" } },
 }
-local EXTRA_LABEL = { grind = "The grind tally", bags = "What is in your bags", spots = "Quest marks he has noted", layer = "Who is on my layer", meet = "Meet me here (flag)", sos = "Call the flock for help", hot = "Where trouble has been", leftoff = "Where you left off", make = "Who can make what", price = "The price book", map = "Where friends are", foes = "Enemy players seen", reading = "His reading of you", awards = "Dungeon awards now", recap = "Session recap", ["show dance"] = "Dance, for all to see", ["show bow"] = "Bow",
-  ["show spin"] = "Spin", ["show cheer"] = "Cheer", ["show wave"] = "Wave", hoot = "Hear his hoot", enter = "Replay entrances", flytest = "See him fly", react = "See his reactions", ["life test"] = "Tour his living details" }
+local EXTRA_LABEL = { grind = "The grind tally", bags = "What is in your bags", spots = "Quest marks she has noted", layer = "Who is on my layer", meet = "Meet me here (flag)", sos = "Call the flock for help", hot = "Where trouble has been", leftoff = "Where you left off", make = "Who can make what", price = "The price book", map = "Where friends are", foes = "Enemy players seen", reading = "Her reading of you", awards = "Dungeon awards now", recap = "Session recap", ["show dance"] = "Dance, for all to see", ["show bow"] = "Bow",
+  ["show spin"] = "Spin", ["show cheer"] = "Cheer", ["show wave"] = "Wave", hoot = "Hear her hoot", enter = "Replay entrances", flytest = "See her fly", react = "See her reactions", ["life test"] = "Tour her living details" }
 local STAYS = { pat = true, report = true, dance = true, five = true, enter = true, rain = true, reading = true, show = true }
 local function Rows(page, count, width, x0, y0, cols)
   local list = {}
@@ -14098,8 +14098,8 @@ local function BuildAsk(page)
   page.box.bg:SetColorTexture(0.10, 0.08, 0.16, 0.95)
   page.box.hint = Text(page.box, "GameFontDisableSmall")
   page.box.hint:SetPoint("LEFT", page.box, "LEFT", 7, 0)
-  page.box.hint:SetText("ask him anything, then press Enter")
-  page.box:SetScript("OnTextChanged", function(self) self.hint:SetText(tostring(self:GetText() or "") == "" and "ask him anything, then press Enter" or "") end)
+  page.box.hint:SetText("ask her anything, then press Enter")
+  page.box:SetScript("OnTextChanged", function(self) self.hint:SetText(tostring(self:GetText() or "") == "" and "ask her anything, then press Enter" or "") end)
   page.box:SetScript("OnEscapePressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
   page.box:SetScript("OnEnterPressed", function(self)
     local asked = tostring(self:GetText() or "")
@@ -14127,7 +14127,7 @@ local function BuildAsk(page)
     local lines = {}
     for i = 1, math.min(#got, 19) do lines[i] = (got[i]:gsub("^|cffffd100OwlHUD|r ", "")) end
     if #got > 19 then lines[#lines + 1] = "|cff8cccff... the rest is in your chat window.|r" end
-    if #lines == 0 then lines[1] = STAYS[cmd] and "|cff8cccffDone. Watch him.|r" or "|cff8cccffHe is on it. Watch him, or your chat window.|r" end
+    if #lines == 0 then lines[1] = STAYS[cmd] and "|cff8cccffDone. Watch her.|r" or "|cff8cccffHe is on it. Watch her, or your chat window.|r" end
     page.answer:SetText(table.concat(lines, "\n"))
     page.shownLen = 0
     if page.answer.SetAlphaGradient then pcall(page.answer.SetAlphaGradient, page.answer, 0, 12) end
@@ -14146,7 +14146,7 @@ local function BuildAsk(page)
       end
     end
     for i = n + 1, #page.rows do page.rows[i]:Hide() end
-    if not page.asked then page.asked = true page.answer:SetText(Owl.ai and Owl.ai.last or "|cff8cccffPick something on the left, or ask him anything in the box below.|r\nHis answer is written here, so you do not have to hunt for it in chat.") end
+    if not page.asked then page.asked = true page.answer:SetText(Owl.ai and Owl.ai.last or "|cff8cccffPick something on the left, or ask her anything in the box below.|r\nHis answer is written here, so you do not have to hunt for it in chat.") end
   end
   page.Live = function(e)
     if page.shownLen and page.answer.SetAlphaGradient then
@@ -14184,11 +14184,11 @@ local STAGE_OPTIONS = {
   { "Tell me friends' layers", "layertoggle", function() return OwlHUDDB.layers ~= false end },
   { "Quest marks on map and minimap", "spotstoggle", function() return OwlHUDDB.questMarks ~= false end },
   { "A tally when you grind", "grindtoggle", function() return OwlHUDDB.grind ~= false end },
-  { "His eyes, day to day", "eyesnext", function() return OwlHUDDB.eyes == "b" and "black sun" or "eyes of fire" end },
+  { "Her eyes, day to day", "eyesnext", function() return OwlHUDDB.eyes == "b" and "black sun" or "eyes of fire" end },
   { "Bag warnings with the details", "bagstoggle", function() return OwlHUDDB.bagSense ~= false end },
   { "Show me on friends' maps", "maptoggle", function() return OwlHUDDB.shareSpot ~= false end },
-  { "His hoot for enemy players", "hootstoggle", function() return OwlHUDDB.hoots ~= false end },
-  { "Music behind his hoot", "hootmusic", function() return OwlHUDDB.hootMusic ~= false end },
+  { "Her hoot for enemy players", "hootstoggle", function() return OwlHUDDB.hoots ~= false end },
+  { "Music behind her hoot", "hootmusic", function() return OwlHUDDB.hootMusic ~= false end },
   { "Say who comes online", "online", function() return OwlHUDDB.onlineSay or "friends" end },
 }
 local function BuildSettings(page)
@@ -14205,8 +14205,8 @@ local function BuildSettings(page)
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
-    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aieyes", "openmic", "autoreply", "aivoice", "personanext", "chipin" } },
-    { "His look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
+    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aieyes", "openmic", "autoreply", "aivoice", "paneltoggle", "panelchat", "personanext", "chipin" } },
+    { "Her look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
@@ -14255,7 +14255,7 @@ local function BuildSettings(page)
   page.rows = Rows(page, 22, 270, 186, -14, 2)
   page.hint = Text(page, "GameFontDisableSmall")
   page.hint:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 186, 6)
-  page.hint:SetText("Click a line to change it. Right-click the owl himself to hush him for ten minutes.")
+  page.hint:SetText("Click a line to change it. Right-click the owl herself to hush her for ten minutes.")
   page.Fill = function()
     for i, chip in ipairs(page.chips) do chip.Mark(i == page.group) end
     local opts = page.sets[page.group][2]
@@ -15018,7 +15018,7 @@ local function BuildBookPage(page)
   page.foot = Text(page, "GameFontDisableSmall")
   page.foot:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 30, 2)
   page.foot:SetWidth(W - 60)
-  page.foot:SetText("Straight to a word: /owl book ubrs     The mount guide: /owl mounts     Words he has already explained to you are marked in the list.")
+  page.foot:SetText("Straight to a word: /owl book ubrs     The mount guide: /owl mounts     Words she has already explained to you are marked in the list.")
   page.Fill = function() end
 end
 
@@ -15639,29 +15639,29 @@ end)
 O.commands.hoot = function(arg)
   if arg == "off" or arg == "on" then
     OwlHUDDB.hoots = arg == "on"
-    O.Print("his hoot for enemy players" .. (OwlHUDDB.hoots and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    O.Print("her hoot for enemy players" .. (OwlHUDDB.hoots and ": |cff40ff40on|r" or ": |cffff4040off|r"))
     return
   end
   if arg == "music" then
     OwlHUDDB.hootMusic = OwlHUDDB.hootMusic == false
-    O.Print("music behind his hoot" .. (OwlHUDDB.hootMusic and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    O.Print("music behind her hoot" .. (OwlHUDDB.hootMusic and ": |cff40ff40on|r" or ": |cffff4040off|r"))
     return
   end
   -- hear them: the sighting, then the alarm, then the soft one
   local kinds = { alarm = "hoot_alarm", soft = "hoot_soft" }
   local played = Owl.Hoot(kinds[arg or ""] or "hoot", true)
-  if not played then O.Print("the game would not play his hoot. If you only just updated, close the game completely and start it again: it only finds new sound files when it starts.")
-  else O.Print("that is his " .. ((arg == "alarm" and "alarm: an enemy has you targeted") or (arg == "soft" and "soft note: news from a friend's owl") or "hoot: an enemy player is about") .. ".  Also: /owl hoot alarm, /owl hoot soft, /owl hoot music, /owl hoot off") end
+  if not played then O.Print("the game would not play her hoot. If you only just updated, close the game completely and start it again: it only finds new sound files when it starts.")
+  else O.Print("that is her " .. ((arg == "alarm" and "alarm: an enemy has you targeted") or (arg == "soft" and "soft note: news from a friend's owl") or "hoot: an enemy player is about") .. ".  Also: /owl hoot alarm, /owl hoot soft, /owl hoot music, /owl hoot off") end
 end
 O.commands.hootmusic = function() O.commands.hoot("music") end
 O.commands.hootstoggle = function() O.commands.hoot(OwlHUDDB.hoots == false and "on" or "off") end
 O.commands.foes = function(arg)
   if arg == "share" then
     OwlHUDDB.shareFoes = OwlHUDDB.shareFoes == false
-    O.Print("telling friends' owls about enemy players he sees" .. (OwlHUDDB.shareFoes and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    O.Print("telling friends' owls about enemy players she sees" .. (OwlHUDDB.shareFoes and ": |cff40ff40on|r" or ": |cffff4040off|r"))
     return
   end
-  O.Print("|cffffd100Enemy players seen|r" .. (OwlHUDDB.sense and "" or "  |cffff8040(his lookout is off: /owl sense)|r"))
+  O.Print("|cffffd100Enemy players seen|r" .. (OwlHUDDB.sense and "" or "  |cffff8040(her lookout is off: /owl sense)|r"))
   local names = {}
   for name, e in pairs(seen) do if Now() - e.at < 1800 then names[#names + 1] = name end end
   table.sort(names, function(a, b) return seen[a].at > seen[b].at end)
@@ -15671,7 +15671,7 @@ O.commands.foes = function(arg)
     local mins = math.floor((Now() - e.at) / 60)
     print("  " .. names[i] .. ", " .. What(e.level, e.class) .. ", " .. tostring(e.zone) .. ", " .. (mins < 1 and "just now" or (mins .. " min ago")) .. (e.by and (" (seen by " .. e.by .. "'s owl)") or ""))
   end
-  print("  He can only see players the game shows you: within about 40 yards, or through a friend's owl.")
+  print("  She can only see players the game shows you: within about 40 yards, or through a friend's owl.")
 end
 Owl.probe = Owl.probe or {}
 Owl.probe.watch = function()
@@ -15975,7 +15975,7 @@ O.commands.sos = function(arg)
     return
   end
   if OwlHUDDB.sos == false then O.Print("the alarm is off. /owl sos on") return end
-  if Now() - sosAt < 60 then O.Print("he called for help a moment ago. Give them a minute.") return end
+  if Now() - sosAt < 60 then O.Print("she called for help a moment ago. Give them a minute.") return end
   if SendSOS("help", "", "") then O.Print("your owl is calling the flock for help.") else O.Print("there is nobody in the flock to hear it right now.") end
 end
 O.commands.sostoggle = function() O.commands.sos(OwlHUDDB.sos == false and "on" or "off") end
@@ -15996,7 +15996,7 @@ O.commands.meet = function(arg, raw)
   local note = (type(raw) == "string" and raw or arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
   local map, x, y = nil, nil, nil
   if api.MySpot then map, x, y = api.MySpot() end
-  if not map or not x then O.Print("he cannot tell where you are standing right now (inside a dungeon, perhaps).") return end
+  if not map or not x then O.Print("she cannot tell where you are standing right now (inside a dungeon, perhaps).") return end
   SendMeet(map, x, y, note)
 end
 
@@ -16398,7 +16398,7 @@ O.commands.price = function(arg, raw)
   local book, n = Prices(), 0
   for _ in pairs(book) do n = n + 1 end
   if text == "" then
-    O.Print("|cffffd100The flock's price book|r: " .. n .. " items. He adds to it whenever you or a friend looks through the auction house.")
+    O.Print("|cffffd100The flock's price book|r: " .. n .. " items. She adds to it whenever you or a friend looks through the auction house.")
     print("  Ask about one with /owl price Iron Bar, or shift-click an item after /owl price")
     return
   end
@@ -16645,7 +16645,7 @@ local function LeftOff(byHand)
     end
   end
   if #lines < 2 and not byHand then return end
-  if #lines == 0 then lines[1] = "Nothing to tell yet. He notes where you are each time you log out." end
+  if #lines == 0 then lines[1] = "Nothing to tell yet. She notes where you are each time you log out." end
   stage.Notice("Where you left off", lines, 12)
 end
 O.commands.leftoff = function() LeftOff(true) end
@@ -16831,8 +16831,8 @@ O.commands.layer = function(arg)
   local map = MyMap()
   local m = map and mine[map]
   if stats.guid ~= "ok" and not m then
-    print("  He has not been able to read a layer here yet. He needs a creature near you: target or point at any monster or townsperson.")
-    if stats.guid ~= "untested" then print("  (What the game gave him: " .. stats.guid .. ".)") end
+    print("  She has not been able to read a layer here yet. She needs a creature near you: target or point at any monster or townsperson.")
+    if stats.guid ~= "untested" then print("  (What the game gave her: " .. stats.guid .. ".)") end
   else
     print("  You, in " .. Zone() .. ": " .. (m and ("layer mark " .. m.uid) or "not read yet in this zone. Point at any creature."))
   end
@@ -17298,7 +17298,7 @@ O.commands.spots = function(arg)
   if arg == "clear" then
     OwlHUDDB.questSpots = {}
     liveAt = -100
-    O.Print("every quest mark he had noted is forgotten.")
+    O.Print("every quest mark she had noted is forgotten.")
     return
   end
   O.Print("|cffffd100Quest marks|r")
@@ -17321,9 +17321,9 @@ O.commands.spots = function(arg)
     print("  " .. entry.title .. ": " .. ((mineN + theirN == 0) and "|cff909090no marks yet|r" or (mineN .. " of your own" .. (theirN > 0 and (", " .. theirN .. " from " .. table.concat(names, " and ")) or "")))
       .. (entry.complete and " |cff80ff80(done, hand it in)|r" or ""))
   end
-  if not any then print("  You hold no quests he can read.") end
-  print("  A red dot is where a kill counted or he saw the creature, a bag is where a quest item was picked up.")
-  print("  He learns the spots as you play, and friends' owls hand theirs over. /owl spots off hides them.")
+  if not any then print("  You hold no quests she can read.") end
+  print("  A red dot is where a kill counted or she saw the creature, a bag is where a quest item was picked up.")
+  print("  She learns the spots as you play, and friends' owls hand theirs over. /owl spots off hides them.")
 end
 O.commands.spotstoggle = function() O.commands.spots(OwlHUDDB.questMarks == false and "on" or "off") end
 O.commands.spotsmap = function() O.commands.spots("map") end
@@ -17335,7 +17335,7 @@ local function MarkSwitch(command, key, words)
   end
 end
 MarkSwitch("spotkills", "questMark_k", "red dots where a kill counted")
-MarkSwitch("spotseen", "questMark_s", "faint dots where he saw the creature")
+MarkSwitch("spotseen", "questMark_s", "faint dots where she saw the creature")
 MarkSwitch("spotloot", "questMark_i", "bags where a quest item was picked up")
 MarkSwitch("spotobj", "questMark_o", "marks where an objective moved on")
 MarkSwitch("spotarea", "questMark_a", "the game's own quest areas")
@@ -17576,7 +17576,7 @@ O.commands.grind = function(arg)
   elseif lastRun and lastRun.kills >= 10 then
     print("  Last run: " .. Summary(lastRun))
   else
-    print("  Not grinding right now. He starts counting after ten kills inside six minutes, and stops after four quiet ones.")
+    print("  Not grinding right now. She starts counting after ten kills inside six minutes, and stops after four quiet ones.")
   end
   local best = Record().grindBest
   if type(best) == "table" and Num(best.kills) then
@@ -17592,7 +17592,7 @@ O.commands.bags = function(arg)
     return
   end
   local b = ReadBags()
-  if not b then O.Print("he cannot read your bags in this version of the game.") return end
+  if not b then O.Print("she cannot read your bags in this version of the game.") return end
   O.Print("|cffffd100Your bags|r")
   print("  " .. b.free .. " of " .. b.total .. " slots free.")
   if b.greyStacks > 0 then print("  Grey junk: " .. b.greyStacks .. (b.greyStacks == 1 and " slot" or " slots") .. (O.Money and (", worth " .. O.Money(b.greyValue) .. " at a vendor") or "") .. ".")
@@ -17602,7 +17602,7 @@ O.commands.bags = function(arg)
   local mins = FillMinutes(b.free)
   if mins then print("  Filling up: full in about " .. math.max(1, math.floor(mins + 0.5)) .. " min at this rate.") end
   local name, place = Vendor()
-  if name then print("  A vendor he knows here: " .. name .. (place and (" in " .. place) or "") .. ".") end
+  if name then print("  A vendor she knows here: " .. name .. (place and (" in " .. place) or "") .. ".") end
 end
 O.commands.bagstoggle = function() O.commands.bags(OwlHUDDB.bagSense == false and "on" or "off") end
 Owl.probe = Owl.probe or {}
@@ -17664,7 +17664,7 @@ O.commands.eyes = function(arg)
   elseif arg == "test" then foeAt = Now() O.Print("soul fire for the next 25 seconds.") Step() return
   end
   Step()
-  O.Print("his eyes: |cffffd100" .. NAMES[Normal()] .. "|r day to day. Soul fire in a fight or when an enemy player is seen: " .. (OwlHUDDB.battleEyes ~= false and "|cff40ff40on|r" or "|cffff4040off|r") .. ".")
+  O.Print("her eyes: |cffffd100" .. NAMES[Normal()] .. "|r day to day. Soul fire in a fight or when an enemy player is seen: " .. (OwlHUDDB.battleEyes ~= false and "|cff40ff40on|r" or "|cffff4040off|r") .. ".")
   if arg == "" then print("  /owl eyes fire  |  /owl eyes sun  |  /owl eyes battle (on or off)  |  /owl eyes test") end
 end
 O.commands.eyesnext = function() O.commands.eyes("next") end
@@ -17743,11 +17743,11 @@ end)
 O.defaults.windWisps = true
 O.commands.flytest = function()
   Owl.flyTestUntil = Now() + 15
-  O.Print("he takes to the air for 15 seconds, so you can see how he flies.")
+  O.Print("she takes to the air for 15 seconds, so you can see how she flies.")
 end
 O.commands.windtoggle = function()
   OwlHUDDB.windWisps = OwlHUDDB.windWisps == false
-  O.Print("wind streaming past him when he flies" .. (OwlHUDDB.windWisps and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+  O.Print("wind streaming past her when she flies" .. (OwlHUDDB.windWisps and ": |cff40ff40on|r" or ": |cffff4040off|r"))
 end
 Owl.probe = Owl.probe or {}
 Owl.probe.flight = function() return "flying=" .. tostring(O.OwlFlying and O.OwlFlying()) .. " wind=" .. tostring(OwlHUDDB.windWisps ~= false) .. " wisps=" .. stats.shown .. " built=" .. tostring(holder and true or false) end
@@ -17964,12 +17964,12 @@ O.commands.react = function(arg)
   arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
   if arg == "on" or arg == "off" then
     OwlHUDDB.reactions = arg == "on"
-    O.Print("his little reactions" .. (OwlHUDDB.reactions and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    O.Print("her little reactions" .. (OwlHUDDB.reactions and ": |cff40ff40on|r" or ": |cffff4040off|r"))
   elseif arg == "toggle" then
     OwlHUDDB.reactions = OwlHUDDB.reactions == false
-    O.Print("his little reactions" .. (OwlHUDDB.reactions and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    O.Print("her little reactions" .. (OwlHUDDB.reactions and ": |cff40ff40on|r" or ": |cffff4040off|r"))
   elseif REACT[arg] then
-    if not Play(arg, true) then O.Print("he is not on screen just now.") end
+    if not Play(arg, true) then O.Print("she is not on screen just now.") end
   elseif arg == "list" then
     for _, name in ipairs(ORDER) do O.Print("|cffffd100" .. name .. "|r  when " .. REACT[name].label) end
   else
@@ -17980,7 +17980,7 @@ O.commands.react = function(arg)
       if C_Timer and C_Timer.After then C_Timer.After(at, function() O.Try("reaction", Play, n, true) end) end
       at = at + REACT[name].dur + 0.5
     end
-    O.Print("all eleven of his reactions, one after another. /owl react list says what sets each one off.")
+    O.Print("all eleven of her reactions, one after another. /owl react list says what sets each one off.")
   end
 end
 O.commands.reacttoggle = function() O.commands.react("toggle") end
@@ -17997,9 +17997,9 @@ do
 local perchFrame = _G.OwlHUDPerch
 local L = { parts = {}, live = {}, t = 0, slow = 0, stats = { strikes = 0, runes = 0, molts = 0, glances = 0 }, test = {} }
 local FEATURES = { "strike", "glance", "night", "weather", "mood", "spirit", "rune", "molt", "friends", "camp" }
-local LABEL = { strike = "strikes when you land a kill", glance = "glances at what you target", night = "fireflies at night, drowsy at noon", weather = "rain, snow and sand on his feathers",
+local LABEL = { strike = "strikes when you land a kill", glance = "glances at what you target", night = "fireflies at night, drowsy at noon", weather = "rain, snow and sand on her feathers",
   mood = "smoulders on a kill streak, sulks after deaths", spirit = "turns spirit and looks to your body when you are a ghost", rune = "a rune circle on your big cooldowns",
-  pellet = "coughs up a pellet now and then", molt = "sheds feathers every fifth level", trophies = "trophies hung under his perch", friends = "greets and bows with friends' owls", camp = "a campfire when you sit, eat or drink" }
+  pellet = "coughs up a pellet now and then", molt = "sheds feathers every fifth level", trophies = "trophies hung under her perch", friends = "greets and bows with friends' owls", camp = "a campfire when you sit, eat or drink" }
 local function On(name)
   if OwlHUDDB.lifeAll == false or not OwlHUDDB.fancy then return false end
   return not (type(OwlHUDDB.life) == "table" and OwlHUDDB.life[name] == false)
@@ -18543,7 +18543,7 @@ O.commands.life = function(arg)
   if type(OwlHUDDB.life) ~= "table" then OwlHUDDB.life = {} end
   if arg == "toggle" or arg == "on" or arg == "off" then
     if arg == "toggle" then OwlHUDDB.lifeAll = OwlHUDDB.lifeAll == false else OwlHUDDB.lifeAll = arg == "on" end
-    O.Print("his living details" .. (OwlHUDDB.lifeAll and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+    O.Print("her living details" .. (OwlHUDDB.lifeAll and ": |cff40ff40on|r" or ": |cffff4040off|r"))
   elseif name and LABEL[name] and (word == "on" or word == "off") then
     OwlHUDDB.life[name] = word == "on" and nil or false
     O.Print(name .. " (" .. LABEL[name] .. ")" .. (word == "on" and ": |cff40ff40on|r" or ": |cffff4040off|r"))
@@ -18562,7 +18562,7 @@ O.commands.life = function(arg)
     After(7, function() L.test.hour, L.test.camp = 12, true end)
     After(6, function() L.test.camp = false L.heatN, L.heatAt = 12, Now() end)
     After(1, function() L.test = {} end)
-    O.Print("a tour of his living details, about fifty seconds: strike, rune, molt, rain, snow, sand, night, camp, a streak.")
+    O.Print("a tour of her living details, about fifty seconds: strike, rune, molt, rain, snow, sand, night, camp, a streak.")
   else
     O.Print("Living details" .. (OwlHUDDB.lifeAll == false and " (all |cffff4040off|r)" or "") .. ". /owl life <name> on|off, /owl life test for a tour.")
     for _, n in ipairs(FEATURES) do O.Print("  |cffffd100" .. n .. "|r " .. (OwlHUDDB.life[n] == false and "|cffff4040off|r" or "|cff40ff40on|r") .. "  " .. LABEL[n]) end
@@ -18571,7 +18571,7 @@ end
 O.commands.lifetoggle = function() O.commands.life("toggle") end
 O.commands.molt = function() Molt(true) end
 O.commands.mood = function()
-  O.Print("Kill streak: " .. L.heatN .. " (he smoulders from 5, burns from 10; it cools by one every 40 seconds). Deaths since the last kill: " .. L.sullen .. " (he sulks from 2).")
+  O.Print("Kill streak: " .. L.heatN .. " (she smoulders from 5, burns from 10; it cools by one every 40 seconds). Deaths since the last kill: " .. L.sullen .. " (she sulks from 2).")
 end
 Owl.probe = Owl.probe or {}
 Owl.probe.life = function()
@@ -18824,7 +18824,7 @@ O.commands.box = function(arg)
     O.Print("the roost box is now " .. (arg == "dark" and "solid dark." or arg == "light" and "half see-through." or "nearly clear: just the iron frame."))
   elseif arg == "on" or arg == "off" or arg == "" or arg == "toggle" then
     if arg == "on" then OwlHUDDB.box = true elseif arg == "off" then OwlHUDDB.box = false else OwlHUDDB.box = OwlHUDDB.box == false end
-    O.Print("the roost box round him and his friends" .. (OwlHUDDB.box and ": |cff40ff40on|r  (/owl box list for borders and backdrops)" or ": |cffff4040off|r"))
+    O.Print("the roost box round her and her friends" .. (OwlHUDDB.box and ": |cff40ff40on|r  (/owl box list for borders and backdrops)" or ": |cffff4040off|r"))
     if Owl.cos and Owl.cos.slots then Owl.cos.slots.rowAt = 0 end
     if Owl.cos and Owl.cos.Layout then pcall(Owl.cos.Layout) end
   else O.Print("/owl box on or off, /owl box border <name>, /owl box back <name>, /owl box list, /owl box dark, light or clear.") end
@@ -19159,7 +19159,7 @@ O.commands.menumatch = function()
 end
 O.commands.lifetour = function() O.commands.life("test") end
 O.commands.reactall = function() O.commands.react("") end
-local FEATURES = { { "strike", "Strikes when you land a kill" }, { "glance", "Glances at your target" }, { "night", "Fireflies at night, drowsy at noon" }, { "weather", "Rain, snow and sand on him" },
+local FEATURES = { { "strike", "Strikes when you land a kill" }, { "glance", "Glances at your target" }, { "night", "Fireflies at night, drowsy at noon" }, { "weather", "Rain, snow and sand on her" },
   { "mood", "Kill streaks and sulks" }, { "spirit", "Spirit form when you are a ghost" }, { "rune", "Rune circle on big cooldowns" },
   { "molt", "Sheds feathers every fifth level" }, { "friends", "Greets friends' owls" }, { "camp", "Campfire when you rest" } }
 local function LifeOn(n) return not (type(OwlHUDDB.life) == "table" and OwlHUDDB.life[n] == false) end
@@ -19174,12 +19174,12 @@ for _, f in ipairs(FEATURES) do
   end
   alive[#alive + 1] = { f[2], "life" .. n, function() return LifeOn(n) end }
 end
-alive[#alive + 1] = { "Little reactions over his head", "reacttoggle", function() return OwlHUDDB.reactions ~= false end }
-alive[#alive + 1] = { "Wind when he flies", "windtoggle", function() return OwlHUDDB.windWisps ~= false end }
+alive[#alive + 1] = { "Little reactions over her head", "reacttoggle", function() return OwlHUDDB.reactions ~= false end }
+alive[#alive + 1] = { "Wind when she flies", "windtoggle", function() return OwlHUDDB.windWisps ~= false end }
 alive[#alive + 1] = { "Soul fire eyes in a fight", "eyesbattle", function() return OwlHUDDB.battleEyes ~= false end }
 alive[#alive + 1] = { "Tour the living details", "lifetour", function() return "play" end }
 alive[#alive + 1] = { "Show every reaction", "reactall", function() return "play" end }
-alive[#alive + 1] = { "See him fly", "flytest", function() return "play" end }
+alive[#alive + 1] = { "See her fly", "flytest", function() return "play" end }
 alive[#alive + 1] = { "Shed feathers", "molt", function() return "now" end }
 Owl.moreSets = {
   { "Roost box", {
@@ -19187,7 +19187,7 @@ Owl.moreSets = {
     { "Border", "boxborderpick", function() return BoxLook(1) end },
     { "Backdrop", "boxbackpick", function() return OwlHUDDB.boxBack == "auto" and ("auto: " .. BoxLook(2)) or BoxLook(2) end },
     { "How solid the backdrop is", "boxdimnext", function() return DIMS[DimNow()][2] end },
-    { "He grows when he talks", "talkgrow", function() return OwlHUDDB.talkGrow == true end },
+    { "She grows when she talks", "talkgrow", function() return OwlHUDDB.talkGrow == true end },
     { "Friends in a row (box off)", "branch", function() return OwlHUDDB.friendRow == true end },
     { "Name plates on friends' owls", "cardstoggle", function() return OwlHUDDB.friendCards ~= false end },
   } },
@@ -20094,11 +20094,11 @@ local function Toggle(key, label)
     O.Print(label .. (OwlHUDDB[key] and ": |cff40ff40on|r" or ": |cffff4040off|r"))
   end
 end
-O.commands.talksound = Toggle("talkEnd", "the soft low tone as he finishes a line")
+O.commands.talksound = Toggle("talkEnd", "the soft low tone as she finishes a line")
 O.commands.talkcolour = Toggle("talkColour", "key words in colour")
 O.commands.itemgettoggle = Toggle("itemGet", "rare finds held up")
 O.commands.boxweather = Toggle("boxWeather", "weather inside the roost box")
-O.commands.status = Toggle("statusRow", "bag room, the hour, coin and rested under him")
+O.commands.status = Toggle("statusRow", "bag room, the hour, coin and rested under her")
 O.commands.pausedim = Toggle("pauseDim", "the world dimmed behind the Roost")
 O.commands.titles = Toggle("titleCards", "the name of a new land across the sky")
 O.commands.boxauto = function()
@@ -20108,7 +20108,7 @@ end
 Owl.moreSets = Owl.moreSets or {}
 Owl.moreSets[#Owl.moreSets + 1] = { "Old adventure", {
   { "Speech box", "bubble", function() return OwlHUDDB.bubble == "ocarina" and "old adventure" or OwlHUDDB.bubble or "parchment" end },
-  { "Soft tone when he finishes speaking", "talksound", function() return OwlHUDDB.talkEnd ~= false end },
+  { "Soft tone when she finishes speaking", "talksound", function() return OwlHUDDB.talkEnd ~= false end },
   { "Key words in colour", "talkcolour", function() return OwlHUDDB.talkColour ~= false end },
   { "Rare finds held up in light", "itemgettoggle", function() return OwlHUDDB.itemGet ~= false end },
   { "Box backdrop follows the hour", "boxauto", function() return OwlHUDDB.boxBack == "auto" end },
@@ -20163,7 +20163,7 @@ local function Build()
       GameTooltip:AddLine("Left-click: what every good on the auction house is fetching.", 0.8, 0.8, 0.8)
       GameTooltip:AddLine("Right-click: flip the coin.", 0.8, 0.8, 0.8)
       GameTooltip:AddLine("Drag: put the coin anywhere on the screen.", 0.8, 0.8, 0.8)
-      if Owl.fortune and Owl.fortune.CoinName then GameTooltip:AddLine("He holds the " .. Owl.fortune.CoinName() .. ".", 1, 0.85, 0.4) end
+      if Owl.fortune and Owl.fortune.CoinName then GameTooltip:AddLine("She holds the " .. Owl.fortune.CoinName() .. ".", 1, 0.85, 0.4) end
       GameTooltip:Show()
     end
   end)
@@ -20506,7 +20506,7 @@ local COINS = {
   { id = "delver", name = "Delver's Token",   how = "set foot in a dungeon",             col = { 0.30, 1.00, 0.55 } },
   { id = "crown",  name = "Merchant's Crown", how = "carry 100 gold",                    col = { 1.00, 0.80, 0.30 } },
   { id = "blood",  name = "Blood Tithe",      how = "100 honourable kills",              col = { 1.00, 0.12, 0.12 } },
-  { id = "wish",   name = "Wishing Coin",     how = "see 5 shooting stars with him",     col = { 0.82, 0.74, 1.00 } },
+  { id = "wish",   name = "Wishing Coin",     how = "see 5 shooting stars with her",     col = { 0.82, 0.74, 1.00 } },
   { id = "trick",  name = "Trickster's Coin", how = "flip the coin 25 times",            col = { 0.30, 0.95, 0.90 } },
   { id = "elder",  name = "Elder's Coin",     how = "reach the level cap",               col = { 0.72, 0.42, 1.00 } },
 }
@@ -20552,7 +20552,7 @@ O.commands.coins = function(arg)
   if arg ~= "" then
     for _, c in ipairs(COINS) do
       if c.id == arg or c.name:lower():find(arg, 1, true) then
-        if d.coins[c.id] then d.coin = c.id O.Print("he holds the |cffffd870" .. c.name .. "|r now.")
+        if d.coins[c.id] then d.coin = c.id O.Print("she holds the |cffffd870" .. c.name .. "|r now.")
         else O.Print("the " .. c.name .. " is not yours yet: " .. c.how .. ".") end
         return
       end
@@ -20561,9 +20561,9 @@ O.commands.coins = function(arg)
   if Owl.Choose then
     local items = {}
     for _, c in ipairs(COINS) do items[#items + 1] = { name = c.id, kind = "coin", label = c.name, locked = not d.coins[c.id] } end
-    Owl.Choose("Coin collection: which one he holds", items, Held, function(id)
+    Owl.Choose("Coin collection: which one she holds", items, Held, function(id)
       local c = COIN[id]
-      if DB().coins[id] then DB().coin = id O.Print("he holds the |cffffd870" .. c.name .. "|r now.")
+      if DB().coins[id] then DB().coin = id O.Print("she holds the |cffffd870" .. c.name .. "|r now.")
       else O.Print("the " .. c.name .. " is not yours yet: " .. c.how .. ".") end
     end)
   end
@@ -20944,7 +20944,7 @@ end
 O.commands.star = function() F.nextStar = 0 if not SkyOk() then O.Print("shooting stars cross the roost box when it has a night backdrop.") end end
 O.commands.wishes = function()
   local d = DB()
-  O.Print("shooting stars seen together: " .. (Num(d.wishes) or 0) .. (d.lastWish and (". His last wish: " .. d.lastWish .. ".") or "."))
+  O.Print("shooting stars seen together: " .. (Num(d.wishes) or 0) .. (d.lastWish and (". Her last wish: " .. d.lastWish .. ".") or "."))
 end
 
 -- ---------- the heartbeat ----------
@@ -20975,10 +20975,10 @@ local function Toggle(command, key, words)
     O.Print(words .. (OwlHUDDB[key] and ": |cff40ff40on|r" or ": |cffff4040off|r"))
   end
 end
-Toggle("fortuneeyes", "fortuneEyes", "the market's mood in his eyes")
+Toggle("fortuneeyes", "fortuneEyes", "the market's mood in her eyes")
 Toggle("fortunereport", "fortuneReport", "the morning market report")
 Toggle("fortunestars", "fortuneStars", "shooting stars")
-Toggle("fortunesky", "fortuneSky", "his constellation")
+Toggle("fortunesky", "fortuneSky", "her constellation")
 Toggle("moonphase", "moonPhase", "the real moon on the clock")
 Toggle("tileglow", "tileGlow", "the coin's glowing eyes on the market tile")
 local SIZES = { "small", "medium", "large" }
@@ -21003,15 +21003,15 @@ if Owl.moreSets then
 end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Fortune", {
-    { "Coin he holds", "coins", function() return F.CoinName() end },
+    { "Coin she holds", "coins", function() return F.CoinName() end },
     { "Flip the coin", "flip", function() return "go" end },
     { "Market tile size", "marketsize", function() return SIZES[Num(OwlHUDDB.marketTile) or 1] end },
     { "Coin's eyes glow on the tile", "tileglow", function() return Want("tileGlow") end },
-    { "Market mood in his eyes", "fortuneeyes", function() return Want("fortuneEyes") end },
+    { "Market mood in her eyes", "fortuneeyes", function() return Want("fortuneEyes") end },
     { "Morning market report", "fortunereport", function() return Want("fortuneReport") end },
     { "Shooting stars", "fortunestars", function() return Want("fortuneStars") end },
     { "Send a shooting star now", "star", function() return "go" end },
-    { "His constellation", "fortunesky", function() return Want("fortuneSky") end },
+    { "Her constellation", "fortunesky", function() return Want("fortuneSky") end },
     { "Real moon on the clock", "moonphase", function() return Want("moonPhase") end },
     { "This week's ledger", "ledger", function() return "show" end },
   } }
@@ -21820,7 +21820,7 @@ O.commands.dictionary = function(arg)
       return
     end
   end
-  O.Print("his dictionary: " .. COUNT .. " words of chat shorthand. He explains each the first time he sees it typed.")
+  O.Print("her dictionary: " .. COUNT .. " words of chat shorthand. She explains each the first time she sees it typed.")
   for _, group in ipairs(BOOK) do print("  /owl dictionary " .. group[1]:lower():match("^%a+") .. "   - " .. group[1] .. " (" .. #group[2] .. ")") end
   print("  /owl define <word>   - look one up")
   print("  /owl book   - the encyclopedia: the same words as a window, with the longer story")
@@ -21832,16 +21832,16 @@ O.commands.dicttoggle = function()
 end
 O.commands.dictscope = function()
   OwlHUDDB.dictScope = OwlHUDDB.dictScope == "all" and "dungeon" or "all"
-  O.Print("he explains " .. (OwlHUDDB.dictScope == "all" and "every kind of chat shorthand, trade and PvP included." or "dungeon and raid talk only."))
+  O.Print("she explains " .. (OwlHUDDB.dictScope == "all" and "every kind of chat shorthand, trade and PvP included." or "dungeon and raid talk only."))
 end
 O.commands.dictreset = function()
   OwlHUDDB.words = {}
-  O.Print("he will explain every word again the next time he sees it.")
+  O.Print("she will explain every word again the next time she sees it.")
 end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Dictionary", {
-    { "Explain chat shorthand he sees", "dicttoggle", function() return OwlHUDDB.dictOn ~= false end },
-    { "Which words he explains", "dictscope", function() return OwlHUDDB.dictScope == "all" and "everything" or "dungeon talk" end },
+    { "Explain chat shorthand she sees", "dicttoggle", function() return OwlHUDDB.dictOn ~= false end },
+    { "Which words she explains", "dictscope", function() return OwlHUDDB.dictScope == "all" and "everything" or "dungeon talk" end },
     { "Explain every word again", "dictreset", function() local n = 0 for _ in pairs(Learned()) do n = n + 1 end return n .. " told" end },
     { "Open the encyclopedia", "book", function() return COUNT .. " words" end },
   } }
@@ -22156,7 +22156,7 @@ local function BuildBook()
   f.foot = FS(f, 10, DIM)
   f.foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 22, 14)
   f.foot:SetWidth(150)
-  f.foot:SetText("Wheel scrolls the list.\nHe explains each word the first time he sees it typed.")
+  f.foot:SetText("Wheel scrolls the list.\nHe explains each word the first time she sees it typed.")
   -- the list
   f.listBox = CreateFrame("Frame", nil, f)
   f.listBox:SetPoint("TOPLEFT", f, "TOPLEFT", 184, -58)
@@ -23073,7 +23073,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 159, 150
+local BUILD, MEDIA_BUILD = 160, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23565,16 +23565,16 @@ Owl.ai = A
 local CELL, COLS, ROWS, SLOTS, IDS = 4, 200, 90, 100, 200
 local floor = math.floor
 -- The bridge has no way to tell this game that an answer is ready (no file it writes can be told from an empty one
--- here), so the mailboxes are opened on a timer: these many seconds after the question.
-local BLIND = { 6, 12, 20, 30, 45, 60, 80, 100, 125 }
--- a remark of his own is spoken by the bridge whether or not it is read here: one look for the words in chat when
--- his voice is on, two when it is off and the words are all there is
-local CHIPS, CHIPS_SPOKEN = { 16, 30 }, { 20 }
-
+-- here), so the mailboxes are opened on a timer: these many seconds after the question. The times follow how long
+-- answers have really taken (typed: 4 to 16 seconds; spoken, which includes the speaking: 8 to 35; a whisper: 3 to 6;
+-- a remark of his own: 3 to 5). A remark is spoken by the bridge whether or not it is read here, so with his voice on
+-- only one look is spent on its words.
+local BLIND = { 5, 8, 11, 15, 20, 27, 36, 50, 70, 100, 135 }
+A.PLANS = { talk = { 9, 12, 15, 18, 22, 27, 34, 45, 60 }, reply = { 4, 6, 9, 13, 20, 30, 45, 70, 100 }, chip = { 5, 9, 16 }, chipSpoken = { 7 } }
 function A.MailName(i) return ("OwlMail_%03d"):format(i) end
 -- has the bridge made its mailboxes, and has the game been started since?
-function A.Installed()
-  local name = A.MailName(1)
+function A.Installed() return A.Has(A.MailName(1)) end
+function A.Has(name)
   if C_AddOns and type(C_AddOns.DoesAddOnExist) == "function" then
     local ok, there = pcall(C_AddOns.DoesAddOnExist, name)
     if ok then return there and true or false end
@@ -23584,6 +23584,8 @@ function A.Installed()
   local ok, got, _, _, _, reason = pcall(info, name)
   return ok and got ~= nil and reason ~= "MISSING"
 end
+-- the bridge makes 200 mailboxes now; the game knows of the second hundred once it has been started afresh
+O.On("PLAYER_LOGIN", function() if A.Has(A.MailName(200)) then SLOTS = 200 end end)
 -- open the next unopened mailbox. Returns what it held, or nil and why.
 function A.LoadSlot()
   local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
@@ -24831,8 +24833,9 @@ function A.Deliver(p, r)
     local line = A.Clean(r.text):gsub("\n", " ")
     if line == "" then return end
     A.stats.chips = (A.stats.chips or 0) + 1
-    O.Print("|cffffd870" .. Name() .. ":|r " .. line)
-    if type(Say) == "function" then pcall(Say, "aichip" .. p.token, { line }, 0) end
+    local boxed = Owl.panel.Show(nil, Name(), line, false, math.max(9, math.min(30, #line / 11 + 6)))
+    if Owl.panel.Chat() then O.Print("|cffffd870" .. Name() .. ":|r " .. line) end
+    if not boxed and type(Say) == "function" then pcall(Say, "aichip" .. p.token, { line }, 0) end
     return
   end
   if p.mode == "reply" then
@@ -24852,21 +24855,24 @@ function A.Deliver(p, r)
         A.Ask(heard)
         return
       end
-      O.Print("|cff8cccffYou said:|r " .. A.Clean(heard))
+      if Owl.panel.Chat() then O.Print("|cff8cccffYou said:|r " .. A.Clean(heard)) end
     else p.text = "(you spoke)" end
   end
   local text = A.Clean(r.text)
-  if text == "" then text = "(He had nothing to say.)" end
+  if text == "" then text = "(She had nothing to say.)" end
   local bad = r.status ~= "done"
   if bad then A.stats.lost = A.stats.lost + 1 else A.stats.answered = A.stats.answered + 1 end
   -- her eyes light for about as long as she speaks
   if not bad then A.Sign("answer", OwlHUDDB.aiVoice ~= false and math.max(5, math.min(24, #text / 13 + 2)) or 6) end
   A.Show("|cff8cccffYou:|r " .. A.Clean(p.text) .. "\n\n" .. (bad and "|cffff8040" or "|cffffd870") .. Name() .. ":|r " .. text)
-  local first = true
-  for line in (text .. "\n"):gmatch("(.-)\n") do
-    if line ~= "" then
-      if first then O.Print((bad and "|cffff8040" or "|cffffd870") .. Name() .. ":|r " .. line) first = false
-      else print("   " .. line) end
+  local boxed = Owl.panel.Show(A.Clean(p.text), Name(), text, bad)
+  if Owl.panel.Chat() or bad then          -- (a complaint always reaches the chat window as well)
+    local first = true
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+      if line ~= "" then
+        if first then O.Print((bad and "|cffff8040" or "|cffffd870") .. Name() .. ":|r " .. line) first = false
+        else print("   " .. line) end
+      end
     end
   end
   if not bad then
@@ -24878,7 +24884,8 @@ function A.Deliver(p, r)
     if okPins and #put > 0 then
       local line = "|cff63e3cfPinned on your world map:|r " .. table.concat(put, "; ") .. "."
       if not p.lead then line = line .. "  Say |cffffd870/owl lead|r (or ask \"lead me there\") and I will point the way." end
-      print("   " .. line)
+      if Owl.panel.Chat() then print("   " .. line) end
+      Owl.panel.Add("Pinned: " .. table.concat(put, "; ") .. (p.lead and "" or "   (/owl lead points the way)"))
       A.Show(A.last .. "\n\n" .. line)
     end
     if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
@@ -24891,7 +24898,8 @@ function A.Deliver(p, r)
         word = word and word:lower()
         local okAi = word ~= "ai" or rest:lower() == "voice on" or rest:lower() == "voice off"
         if word and MAY[word] and okAi and type(O.commands[word]) == "function" and not (word == "talk" and not rest:lower():match("^[ck]")) then
-          print("   |cff63e3cfHe did:|r /owl " .. word .. (rest ~= "" and (" " .. rest) or ""))
+          if Owl.panel.Chat() then print("   |cff63e3cfHe did:|r /owl " .. word .. (rest ~= "" and (" " .. rest) or "")) end
+          Owl.panel.Add("Did: /owl " .. word .. (rest ~= "" and (" " .. rest) or ""))
           O.Try("ai does " .. word, O.commands[word], rest:lower(), rest)
         end
       end
@@ -24900,7 +24908,7 @@ function A.Deliver(p, r)
     table.insert(OwlHUDDB.aiLog, { q = p.text, a = text, t = Clock() })
     while #OwlHUDDB.aiLog > 20 do table.remove(OwlHUDDB.aiLog, 1) end
     if type(PlaySound) == "function" and SOUNDKIT and SOUNDKIT.TELL_MESSAGE then pcall(PlaySound, SOUNDKIT.TELL_MESSAGE, "SFX") end
-    if #text <= 180 and type(Say) == "function" then pcall(Say, "ai" .. p.token, { text }, 0) end
+    if not boxed and #text <= 180 and type(Say) == "function" then pcall(Say, "ai" .. p.token, { text }, 0) end
   end
 end
 function A.Tick()
@@ -24983,7 +24991,7 @@ function A.Send(text, said, listen, chip, mode)
   local p = { id = id, token = A.Token(), text = text, at = Now(), step = 1, listen = listen, chip = chip, beacon = (mode == "beacon" or mode == "say") or nil, mode = mode }
   -- "lead me to Hogger", "track the mining trainer": the arrow starts as soon as he knows where
   p.lead = (said:find(" lead me ") or said:find(" take me ") or said:find(" guide me ") or said:find(" track ") or said:find(" show me the way ")) and true or nil
-  p.plan = chip and (OwlHUDDB.aiVoice ~= false and CHIPS_SPOKEN or CHIPS) or BLIND
+  p.plan = chip and (OwlHUDDB.aiVoice ~= false and A.PLANS.chipSpoken or A.PLANS.chip) or (mode == "reply" and A.PLANS.reply) or (listen and A.PLANS.talk) or BLIND
   p.due = p.plan[1]
   if p.beacon then p.due = nil end
   local head = table.concat({ "1", p.token, Name(), text }, "\031")
@@ -25036,11 +25044,11 @@ function A.Status()
   lines[#lines + 1] = "|cffffd100Asking the AI|r  (/owl ai your question)"
   lines[#lines + 1] = "  Mailboxes: " .. (installed and ("|cff40ff40found|r, " .. (SLOTS - A.slot) .. " of " .. SLOTS .. " unopened (a /reload refills them)")
     or "|cffff8040not found|r. Start Owl Bridge on the PC once, then exit the game fully and start it again.")
-  lines[#lines + 1] = "  What he tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "all he can see: gear, bags, quests, talents, skills, buffs, party, target, what is around, recent chat") .. "  (/owl aicontext)"
-  lines[#lines + 1] = "  Talking to him: /owl talk" .. (Str(OwlHUDDB.aiTalkKey) and (", or press " .. OwlHUDDB.aiTalkKey) or "  (/owl talk key F8 puts it on a key)") .. ". Needs an ElevenLabs key on the PC."
+  lines[#lines + 1] = "  What she tells the AI about you: " .. (OwlHUDDB.aiContext == false and "only your question" or "all she can see: gear, bags, quests, talents, skills, buffs, party, target, what is around, recent chat") .. "  (/owl aicontext)"
+  lines[#lines + 1] = "  Talking to her: /owl talk" .. (Str(OwlHUDDB.aiTalkKey) and (", or press " .. OwlHUDDB.aiTalkKey) or "  (/owl talk key F8 puts it on a key)") .. ". Needs an ElevenLabs key on the PC."
   lines[#lines + 1] = "  Answering your whispers for you: " .. (OwlHUDDB.aiAutoReply and ("|cff40ff40on|r, for " .. (OwlHUDDB.aiAutoReply == "all" and "anyone" or "people you know") .. ", " .. (A.stats.wrote or 0) .. " written so far") or "off") .. "  (/owl autoreply)"
   lines[#lines + 1] = "  Open mic: " .. (OwlHUDDB.aiOpenMic and "|cff40ff40on|r, just talk; answered by voice only (no arrow, pins or commands from it)" or "off") .. "  (/owl openmic)"
-  lines[#lines + 1] = "  Speaking up on his own: " .. A.ChipMode() .. ", " .. (A.stats.chips or 0) .. " so far  (/owl chipin off, rare, some, often)"
+  lines[#lines + 1] = "  Speaking up on her own: " .. A.ChipMode() .. ", " .. (A.stats.chips or 0) .. " so far  (/owl chipin off, rare, some, often)"
   lines[#lines + 1] = "  Personality: " .. select(2, A.Persona()) .. "  (/owl persona)"
   lines[#lines + 1] = "  Reading answers out loud: " .. (OwlHUDDB.aiVoice ~= false and "on" or "off") .. "  (/owl ai voice)"
   lines[#lines + 1] = "  This session: " .. A.stats.asked .. " asked, " .. A.stats.answered .. " answered, " .. A.stats.lost .. " lost." .. (A.pending and "  Thinking about one now." or "")
@@ -25203,12 +25211,14 @@ O.commands.ai = function(arg, raw)
   elseif word == "again" then
     local log = type(OwlHUDDB.aiLog) == "table" and OwlHUDDB.aiLog or {}
     local e = log[#log]
-    if e then O.Print("|cff8cccffYou asked:|r " .. tostring(e.q)) print("   |cffffd870" .. Name() .. ":|r " .. tostring(e.a))
+    if e then O.Print("|cff8cccffYou asked:|r " .. tostring(e.q)) print("   |cffffd870" .. Name() .. ":|r " .. tostring(e.a)) if Owl.panel.have then Owl.panel.Again() end
     else O.Print("I have not answered anything yet.") end
   else A.Ask(text) end
 end
 O.commands.aistatus = function() A.Status() end
 O.commands.aivoice = function() O.commands.ai("voice", "voice") end
+O.commands.paneltoggle = function() O.commands.panel(Owl.panel.On() and "off" or "on") end
+O.commands.panelchat = function() O.commands.panel("chat") end
 -- ---- things he does for you when asked: send a message, sell the junk ----
 do
   local function send(text, kind, to)
@@ -25751,14 +25761,322 @@ if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Asking the AI", {
     { "Asking the AI: what is working", "aistatus", function() return A.Installed() and "ready" or "bridge not set up" end },
     { "Tell the AI about my character", "aicontext", function() return OwlHUDDB.aiContext ~= false end },
-    { "Let him hear the chat around me", "aichat", function() return OwlHUDDB.aiChat ~= false end },
-    { "Let him glance at my screen on his own", "aieyes", function() return OwlHUDDB.aiEyes ~= false end },
+    { "Let her hear the chat around me", "aichat", function() return OwlHUDDB.aiChat ~= false end },
+    { "Let her glance at my screen on her own", "aieyes", function() return OwlHUDDB.aiEyes ~= false end },
     { "Open mic: just talk, no button", "openmic", function() return OwlHUDDB.aiOpenMic and true or false end },
     { "Answer my whispers for me", "autoreply", function() return OwlHUDDB.aiAutoReply and (OwlHUDDB.aiAutoReply == "all" and "everyone" or "friends") or false end },
-    { "Read his answers out loud", "aivoice", function() return OwlHUDDB.aiVoice ~= false end },
-    { "His personality", "personanext", function() local _, name = A.Persona() return name end },
-    { "He speaks up on his own", "chipin", function() return A.ChipMode() end },
+    { "Read her answers out loud", "aivoice", function() return OwlHUDDB.aiVoice ~= false end },
+    { "Her answers in a box beside her", "paneltoggle", function() return Owl.panel.On() end },
+    { "A copy of her answers in chat", "panelchat", function() return Owl.panel.Chat() end },
+    { "Her personality", "personanext", function() local _, name = A.Persona() return name end },
+    { "She speaks up on her own", "chipin", function() return A.ChipMode() end },
   } }
+end
+-- ---- the answer panel: what she last said, in a small box by the owl, in place of lines in the chat window ----
+-- /owl panel shows the last answer again.  /owl panel off | on,  chat (a copy in chat as well),  size 1.2,  reset.
+Owl.panel = { lines = {} }
+do
+  local P = Owl.panel
+  local WIDE = 360
+  function P.On() return OwlHUDDB.aiPanel ~= false end
+  function P.Chat() return not P.On() or OwlHUDDB.aiPanelChat == true end      -- do the words go to the chat window too?
+  function P.Place()
+    local f = P.f
+    if not f then return end
+    local sc = math.max(0.6, math.min(2, Num(OwlHUDDB.aiPanelSize) or 1))
+    local pos = type(OwlHUDDB.aiPanelPos) == "table" and OwlHUDDB.aiPanelPos or nil
+    f:SetScale(sc)
+    f:ClearAllPoints()
+    local perch = _G.OwlHUDPerch
+    if pos then f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (Num(pos[1]) or 300) / sc, (Num(pos[2]) or 600) / sc)
+    elseif type(perch) == "table" then f:SetPoint("BOTTOMLEFT", perch, "TOPRIGHT", 4, -30)
+    else f:SetPoint("LEFT", UIParent, "LEFT", 260, 80) end
+  end
+  function P.Frame()
+    if P.f then return P.f end
+    local f = CreateFrame("Frame", "OwlHUDAnswer", UIParent)
+    P.f = f
+    f:SetSize(WIDE, 100)
+    if f.SetFrameStrata then f:SetFrameStrata("MEDIUM") end
+    if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+    f.bg = f:CreateTexture(nil, "BACKGROUND")
+    f.bg:SetAllPoints()
+    f.bg:SetColorTexture(0.03, 0.04, 0.08, 0.9)
+    local function edge(a, b, w, h)
+      local t = f:CreateTexture(nil, "BORDER")
+      t:SetColorTexture(0.86, 0.71, 0.36, 0.85)
+      t:SetPoint(a, f, a, 0, 0) t:SetPoint(b, f, b, 0, 0)
+      if w then t:SetWidth(w) else t:SetHeight(h) end
+      return t
+    end
+    edge("TOPLEFT", "TOPRIGHT", nil, 1) edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1) edge("TOPLEFT", "BOTTOMLEFT", 1) edge("TOPRIGHT", "BOTTOMRIGHT", 1)
+    f.bar = f:CreateTexture(nil, "ARTWORK")          -- a thin line across the top that runs down as the box's time runs out
+    f.bar:SetColorTexture(0.39, 0.89, 0.81, 0.9)
+    f.bar:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+    f.bar:SetSize(WIDE - 2, 2)
+    local function words(template, r, g, b)
+      local s = f:CreateFontString(nil, "OVERLAY", template)
+      s:SetWidth(WIDE - 26)
+      if s.SetJustifyH then s:SetJustifyH("LEFT") end
+      if s.SetJustifyV then s:SetJustifyV("TOP") end
+      if s.SetWordWrap then s:SetWordWrap(true) end
+      if s.SetSpacing then s:SetSpacing(2) end
+      if r then s:SetTextColor(r, g, b) end
+      return s
+    end
+    f.title = words("GameFontNormal")
+    f.you = words("GameFontHighlightSmall", 0.55, 0.8, 1)
+    f.body = words("GameFontHighlight")
+    f.foot = words("GameFontHighlightSmall", 0.39, 0.89, 0.81)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) pcall(self.StartMoving, self) end)
+    f:SetScript("OnDragStop", function(self)
+      pcall(self.StopMovingOrSizing, self)
+      local okL, left = pcall(self.GetLeft, self)
+      local okT, top = pcall(self.GetTop, self)
+      local okS, sc = pcall(self.GetScale, self)
+      left, top, sc = okL and Num(Plain(left)), okT and Num(Plain(top)), okS and Num(Plain(sc)) or 1
+      if left and top then OwlHUDDB.aiPanelPos = { left * sc, top * sc } P.Place() end
+    end)
+    f:SetScript("OnMouseUp", function(self, button) if button == "RightButton" then self:Hide() end end)
+    f:SetScript("OnUpdate", function(self)
+      local now = Now()
+      local over = false
+      pcall(function() over = self:IsMouseOver() and true or false end)
+      if over then P.till = math.max(P.till or 0, now + 3) end        -- it stays while the pointer rests on it
+      local left = (P.till or 0) - now
+      if left <= 0 then self:Hide() return end
+      self:SetAlpha(left < 1 and left or 1)
+      local span = math.max(1, P.span or 1)
+      self.bar:SetWidth(math.max(1, (WIDE - 2) * math.min(1, left / span)))
+    end)
+    f:Hide()
+    P.Place()
+    return f
+  end
+  -- lay the words out and size the box to them
+  function P.Layout()
+    local f = P.Frame()
+    local y = -10
+    local function put(s, text, gap)
+      if not text or text == "" then s:SetText("") s:Hide() return end
+      s:SetText(text)
+      s:ClearAllPoints()
+      s:SetPoint("TOPLEFT", f, "TOPLEFT", 13, y)
+      s:Show()
+      local okH, h = pcall(s.GetStringHeight, s)
+      y = y - (okH and Num(Plain(h)) or 14) - (gap or 6)
+    end
+    put(f.title, P.who, 5)
+    put(f.you, P.you, 7)
+    put(f.body, P.text, 8)
+    put(f.foot, #P.lines > 0 and table.concat(P.lines, "\n") or nil, 6)
+    f:SetHeight(math.max(44, -y + 6))
+  end
+  -- you: what was asked (or nil).  who: her name.  text: the answer.  bad: it is a complaint, not an answer.
+  function P.Show(you, who, text, bad, secs)
+    if not P.On() then return false end
+    text = tostring(text or "")
+    if #text > 1100 then text = text:sub(1, 1100):gsub("%s+%S*$", "") .. " ...  (/owl ai again prints all of it in chat)" end
+    P.you = (you and you ~= "") and ("You: " .. you) or nil
+    P.who = (bad and "|cffff8040" or "|cffffd870") .. tostring(who or Name()) .. "|r"
+    P.text, P.lines = text, {}
+    P.span = secs or math.max(12, math.min(45, #text / 11 + 8))
+    P.till = Now() + P.span
+    P.have = true
+    P.Layout()
+    local f = P.f
+    f:SetAlpha(1)
+    f:Show()
+    return true
+  end
+  -- a small line under the answer: a pin made, a thing she did
+  function P.Add(line)
+    if not (P.On() and P.have and P.f) then return false end
+    if #P.lines >= 5 then return true end
+    P.lines[#P.lines + 1] = tostring(line)
+    P.till = math.max(P.till or 0, Now() + 10)
+    P.Layout()
+    return true
+  end
+  function P.Again()
+    if not P.have then O.Print("I have not answered anything yet this session.") return end
+    P.Frame()
+    P.span = 25
+    P.till = Now() + P.span
+    P.Layout()
+    P.f:SetAlpha(1)
+    P.f:Show()
+  end
+  O.commands.panel = function(arg)
+    local w, n = tostring(arg or ""):lower():match("^%s*(%a*)%s*([%d%.]*)")
+    if w == "off" then OwlHUDDB.aiPanel = false if P.f then P.f:Hide() end
+    elseif w == "on" then OwlHUDDB.aiPanel = nil
+    elseif w == "chat" then OwlHUDDB.aiPanelChat = (not OwlHUDDB.aiPanelChat) or nil
+    elseif w == "reset" then OwlHUDDB.aiPanelPos, OwlHUDDB.aiPanelSize = nil, nil P.Place()
+    elseif w == "size" and tonumber(n) then OwlHUDDB.aiPanelSize = math.max(0.6, math.min(2, tonumber(n))) P.Place()
+    elseif w == "" and P.On() and P.have then P.Again() return
+    elseif w == "" and P.On() then
+      P.Show(nil, Name(), "This is where my answers go. Drag me where you like; right-click to put me away.", false, 12)
+    end
+    O.Print("my answers in a box by me: " .. (P.On() and "|cff40ff40on|r" or "|cffff4040off|r (they go to chat)") .. (P.On() and ("; a copy in chat as well: " .. (P.Chat() and "yes" or "no")) or "")
+      .. ".  /owl panel  shows the last one again.  /owl panel off | on | chat | size 1.2 | reset.  Drag it to move it, right-click to put it away.")
+  end
+end
+-- ---- the wheel: one button for the things asked of her most. Nothing on the controller is taken over: the wheel is
+-- opened by a macro (/owl wheel) that you put where you like, and it is worked with that one button alone. Each press
+-- moves to the next choice; stop pressing, and the lit one is done. (/owl wheel lt rt up  puts the macro on those
+-- buttons, if that slot is empty.  /owl wheel key F9  binds a key.) ----
+Owl.wheel = { sel = 1 }
+do
+  local W = Owl.wheel
+  local ICON = "Interface\\Icons\\"
+  local function onoff(v) return v and "|cff40ff40on|r" or "|cff909090off|r" end
+  W.ITEMS = {
+    { "Talk", ICON .. "INV_Misc_Ear_Human_02", function() A.Listen() end, function() return "she listens: speak after the beep" end },
+    { "Say it again", ICON .. "INV_Misc_Note_01", function() Owl.panel.Again() end, function() return "her last answer, shown again" end },
+    { "Lead the way", ICON .. "INV_Misc_Map_01", function() O.commands.lead("") end, function() return A.guide and "the arrow is on: this stops it" or "an arrow to the last place she named" end },
+    { "Answer whispers", ICON .. "INV_Letter_15", function() O.commands.autoreply("") end, function() return onoff(OwlHUDDB.aiAutoReply) end },
+    { "Open mic", ICON .. "INV_Misc_Horn_01", function() O.commands.openmic("") end, function() return onoff(OwlHUDDB.aiOpenMic) end },
+    { "Her remarks", ICON .. "INV_Misc_Bell_01", function() O.commands.chipin("") end, function() return "now " .. A.ChipMode() .. ": this moves to the next of off, rare, some, often" end },
+    { "Her voice", ICON .. "INV_Misc_Drum_01", function() O.commands.ai("voice", "voice") end, function() return onoff(OwlHUDDB.aiVoice ~= false) end },
+    { "Close", ICON .. "INV_Misc_QuestionMark", nil, function() return "nothing is done" end },
+  }
+  local RADIUS, SIZE, WAIT = 118, 46, 1.25
+  function W.Frame()
+    if W.f then return W.f end
+    local f = CreateFrame("Frame", "OwlHUDWheel", UIParent)
+    W.f = f
+    f:SetSize(RADIUS * 2 + SIZE + 20, RADIUS * 2 + SIZE + 20)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, -40)
+    if f.SetFrameStrata then f:SetFrameStrata("DIALOG") end
+    f.mid = f:CreateTexture(nil, "BACKGROUND")
+    f.mid:SetColorTexture(0.03, 0.04, 0.08, 0.82)
+    f.mid:SetPoint("CENTER", f, "CENTER", 0, 0)
+    f.mid:SetSize(168, 62)
+    f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.name:SetPoint("CENTER", f, "CENTER", 0, 12)
+    f.note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.note:SetPoint("TOP", f.name, "BOTTOM", 0, -3)
+    f.note:SetWidth(158)
+    f.bar = f:CreateTexture(nil, "ARTWORK")
+    f.bar:SetColorTexture(1, 0.82, 0.2, 0.95)
+    f.bar:SetPoint("BOTTOMLEFT", f.mid, "BOTTOMLEFT", 4, 3)
+    f.bar:SetSize(160, 3)
+    f.spots = {}
+    for i, item in ipairs(W.ITEMS) do
+      local b = CreateFrame("Button", nil, f)
+      local angle = math.pi / 2 - (i - 1) * 2 * math.pi / #W.ITEMS          -- the first at the top, then clockwise
+      b:SetSize(SIZE, SIZE)
+      b:SetPoint("CENTER", f, "CENTER", math.cos(angle) * RADIUS, math.sin(angle) * RADIUS)
+      b.rim = b:CreateTexture(nil, "BACKGROUND")
+      b.rim:SetPoint("CENTER", b, "CENTER", 0, 0)
+      b.rim:SetSize(SIZE + 4, SIZE + 4)
+      b.rim:SetColorTexture(0, 0, 0, 0.85)
+      b.icon = b:CreateTexture(nil, "ARTWORK")
+      b.icon:SetAllPoints()
+      b.icon:SetTexture(item[2])
+      if b.icon.SetTexCoord then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+      b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      b.label:SetPoint("TOP", b, "BOTTOM", 0, -3)
+      b.label:SetText(item[1])
+      b:SetScript("OnClick", function() W.sel = i W.Do() end)
+      b:SetScript("OnEnter", function() if W.sel ~= i then W.sel = i W.till = Now() + 4 W.span = 4 W.Draw() end end)
+      f.spots[i] = b
+    end
+    f:EnableMouse(false)
+    f:SetScript("OnUpdate", function(self)
+      if not W.till then return end
+      local left = W.till - Now()
+      if left <= 0 then W.Do() return end
+      self.bar:SetWidth(math.max(1, 160 * math.min(1, left / (W.span or WAIT))))
+    end)
+    f:Hide()
+    return f
+  end
+  function W.Draw()
+    local f = W.Frame()
+    for i, b in ipairs(f.spots) do
+      local on = i == W.sel
+      b.rim:SetColorTexture(on and 1 or 0, on and 0.82 or 0, on and 0.2 or 0, on and 1 or 0.85)
+      b.rim:SetSize(on and SIZE + 10 or SIZE + 4, on and SIZE + 10 or SIZE + 4)
+      b:SetAlpha(on and 1 or 0.72)
+    end
+    local item = W.ITEMS[W.sel]
+    f.name:SetText(item[1])
+    local okN, note = pcall(item[4])
+    f.note:SetText(okN and tostring(note) or "")
+  end
+  -- do the lit choice, and put the wheel away
+  function W.Do()
+    local item = W.ITEMS[W.sel]
+    if W.f then W.f:Hide() end
+    W.till = nil
+    if item and item[3] then O.Try("wheel " .. item[1], item[3]) end
+  end
+  -- the one button: open on the first choice, or move on to the next
+  function W.Press()
+    local f = W.Frame()
+    local shown = false
+    pcall(function() shown = f:IsShown() and true or false end)
+    if shown then W.sel = W.sel % #W.ITEMS + 1 else W.sel = 1 end
+    W.span = WAIT + (shown and 0 or 0.35)          -- a little longer on the first, to take in the wheel
+    W.till = Now() + W.span
+    W.Draw()
+    f:Show()
+  end
+  function W.Bind()
+    local key = Str(OwlHUDDB.wheelKey)
+    if not W.button then
+      W.button = CreateFrame("Button", "OwlHUDWheelButton", UIParent)
+      W.button:SetScript("OnClick", function() O.Try("wheel", W.Press) end)
+    end
+    if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then W.bindLater = true return false end
+    W.bindLater = nil
+    if type(ClearOverrideBindings) == "function" then pcall(ClearOverrideBindings, W.button) end
+    if key and type(SetOverrideBindingClick) == "function" then return (pcall(SetOverrideBindingClick, W.button, true, key, "OwlHUDWheelButton")) end
+    return key == nil
+  end
+  O.On("PLAYER_LOGIN", function() if Str(OwlHUDDB.wheelKey) then O.Try("wheel key", W.Bind) end end)
+  O.On("PLAYER_REGEN_ENABLED", function() if W.bindLater then O.Try("wheel key", W.Bind) end end)
+  O.commands.wheel = function(arg, raw)
+    local text = tostring(raw or arg or ""):lower():gsub("[%+,]", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "" then W.Press() return end
+    local key = text:match("^key%s*(%S*)")
+    if key then
+      if key == "" then O.Print("the wheel's key is " .. (Str(OwlHUDDB.wheelKey) or "not set") .. ".  /owl wheel key F9  sets one,  /owl wheel key off  removes it.") return end
+      if key == "off" or key == "none" then OwlHUDDB.wheelKey = nil W.Bind() O.Print("the wheel's key is removed.") return end
+      OwlHUDDB.wheelKey = key:upper()
+      local ok = W.Bind()
+      O.Print(ok and ("press |cffffd870" .. OwlHUDDB.wheelKey .. "|r for my wheel. Each press moves to the next choice; stop, and the lit one is done.") or (W.bindLater and "I will set that key when the fight is over." or "the game would not take that key."))
+      return
+    end
+    local names, bad, replace = {}, nil, false
+    for word in text:gmatch("%S+") do
+      local name = A.PAD and A.PAD[word] or (word:upper():match("^PAD%w+$"))
+      if word == "replace" then replace = true elseif name then names[#names + 1] = name else bad = word end
+    end
+    if bad or #names < 2 then
+      O.Print("my wheel: |cffffd870/owl wheel|r opens it, and the same again moves to the next choice. Stop pressing and the lit one is done.  Put it on the controller: |cffffd870/owl wheel lt rt up|r (any buttons: lt rt lb rb, up down left right, a b x y). It only goes into an empty slot unless you add the word replace.  Or a key: /owl wheel key F9.")
+      return
+    end
+    local padSlot, padSays = A.PadSlot(names)
+    if not padSlot or type(CreateMacro) ~= "function" then
+      O.Print("|cffff8040I could not find the bar slot for those buttons|r, so nothing was changed. You can make a macro yourself that says  /owl wheel  and put it on any button.")
+      return
+    end
+    if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("not in a fight. Try again when it is over.") return end
+    local okI, index = pcall(GetMacroIndexByName, "OwlWheel")
+    if not (okI and (Num(index) or 0) > 0) then
+      local okC, made = pcall(CreateMacro, "OwlWheel", "Ability_Hunter_Pet_Owl", "/owl wheel", false)
+      if not okC or not made then O.Print("could not make the macro. Your general macro list may be full: delete one and try again.") return end
+    end
+    local ok, there = A.PlaceMacro("OwlWheel", padSlot, replace)
+    if ok then O.Print("|cff40ff40done:|r |cffffd870" .. padSays .. "|r opens my wheel" .. (there and (". It took the place of " .. there) or "") .. ". Press again to move on; stop, and the lit one is done.")
+    else O.Print("|cffff8040" .. padSays .. " already holds " .. tostring(there) .. "|r, so I left it alone. Pick other buttons, or to push it out: /owl wheel " .. text .. " replace") end
+  end
 end
 Owl.probe = Owl.probe or {}
 Owl.probe.ai = function()
@@ -25782,34 +26100,37 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
-  "His pins now show on MelloUI's map. (They were only ever drawn on the game's own map, which MelloUI replaces.)",
-  "/owl ranks checks that every spell on your bars is the best rank you know, and /owl ranks fix swaps in the best ones. You can ask him by voice as well.",
+  "Her wheel: one button for talk, say it again, lead the way, answering whispers, open mic, her remarks and her voice. /owl wheel opens it, the same button moves to the next choice, and when you stop the lit one is done. /owl wheel lt rt up puts it on your controller (only into an empty slot).",
+  "Her answers now come up in a small box beside her, not as lines in chat. Drag it where you like; /owl panel shows the last one again, /owl panel chat keeps a copy in chat.",
+  "She looks for an answer sooner and more often, so it shows closer to the moment it is ready. And she speaks up on her own now (that never worked before): /owl chipin off, rare, some or often.",
+  "Her pins now show on MelloUI's map. (They were only ever drawn on the game's own map, which MelloUI replaces.)",
+  "/owl ranks checks that every spell on your bars is the best rank you know, and /owl ranks fix swaps in the best ones. You can ask her by voice as well.",
   "The boxes your action bars throw up each time you press an attack are off (/owl bartips brings them back). Hovering a buff shows what it is again.",
-  "The bright box is gone. A question is now a thin dim line along the top edge, and you see an owl's face in stars: a few stars while he listens, joining up while he thinks, eyes alight when he answers. /owl sign shows it; drag it where you like. (Exit the game fully and start it again once.)",
-  "Reminders are spoken now: \"remind me in 20 minutes to check the auction house\" or \"remind me to buy reagents when I reach Stormwind\", and he says it aloud when it is due. And with Questie installed he knows where each quest wants you next: ask \"where do I go for this?\" or \"take me to my next quest\".",
+  "The bright box is gone. A question is now a thin dim line along the top edge, and you see an owl's face in stars: a few stars while she listens, joining up while she thinks, eyes alight when she answers. /owl sign shows it; drag it where you like. (Exit the game fully and start it again once.)",
+  "Reminders are spoken now: \"remind me in 20 minutes to check the auction house\" or \"remind me to buy reagents when I reach Stormwind\", and she says it aloud when it is due. And with Questie installed she knows where each quest wants you next: ask \"where do I go for this?\" or \"take me to my next quest\".",
   "The box that explains a buff no longer pops up when a spell lands under your hidden pointer. /owl bufftips brings it back.",
   "Emote buttons: Flee, Thank, Cry, Applaud and Incoming are on your screen next to the whistle. Drag them where you like. /owl emote lists twenty more you can turn on (train, chicken, roar, cheer...), and /owl emote flee lt rt up puts one on the controller.",
-  "He answers your whispers for you: /owl autoreply (or ask him to). He tells each person he is your owl companion, then answers and passes the message on. Friends, group and guild only, unless you say /owl autoreply everyone.",
-  "He can whisper your Battle.net friends: \"tell Paul Bunyan I am on my way\" finds the friend by character or Battle.net name, spaces or not, and he now sees which friends are online.",
-  "Open mic: /owl openmic and just talk to him, with no button and no name. He answers what is meant for him and lets the rest go by. (Exit the game fully and start it again once, so he can hear the bridge.)",
-  "He does more: \"tell Lyle I am on my way\", \"say thanks in party\", \"sell my junk\" at a vendor, \"read that to me\". He glances at your screen before some remarks (/owl aieyes), has something to say after a death or a close call, and /owl openmic lets you talk with no button at all.",
+  "She answers your whispers for you: /owl autoreply (or ask her to). She tells each person she is your owl companion, then answers and passes the message on. Friends, group and guild only, unless you say /owl autoreply everyone.",
+  "She can whisper your Battle.net friends: \"tell Paul Bunyan I am on my way\" finds the friend by character or Battle.net name, spaces or not, and she now sees which friends are online.",
+  "Open mic: /owl openmic and just talk to her, with no button and no name. She answers what is meant for her and lets the rest go by. (Exit the game fully and start it again once, so she can hear the bridge.)",
+  "She does more: \"tell Lyle I am on my way\", \"say thanks in party\", \"sell my junk\" at a vendor, \"read that to me\". She glances at your screen before some remarks (/owl aieyes), has something to say after a death or a close call, and /owl openmic lets you talk with no button at all.",
   "Your mount on one button: get on it, then /owl mount lt rt down (or /owl mount F5). One press mounts, another gets you off.",
   "The arrow that leads you is new: a ring with the distance inside it, and a gold point that travels round the rim toward where you are going.",
-  "He sees far more: your gear, bags, talents, skills, buffs, party, target, what is around you, recent chat and loot. And he has eyes: ask him to look at your screen. /owl aichat stops him hearing chat.",
-  "He chips in: a line of his own when you level, die, hand in a quest, find something rare or reach a new place. /owl chipin off, rare, some or often.",
-  "Personalities: /owl persona lists twenty-five (sassy, pirate, coward, villain, doom prophet...) and /owl persona custom makes your own. Or just tell him to be sassier.",
-  "He can see your quest log: which quests are done and ready to hand in, and how far along the rest are. Ask him what to do next.",
-  "He can do a few things when you ask: set his talk button, add a to-do, a reminder or a goal, pin where you stand, start the arrow, switch the bars.",
-  "Talk to him: /owl talk (or a key: /owl talk key F8), wait for the beep, and speak. With an ElevenLabs key on the PC he hears you and answers in an ElevenLabs voice.",
-  "He has a voice: his AI answers are read out loud on your PC. /owl ai voice switches it off and on.",
-  "He can lead you: after he names a place, say \"lead me there\" or \"track it\" (or /owl lead) for an arrow and the distance. \"Stop\", a right-click, or arriving ends it.",
-  "When you ask him where something is, he now knows where you stand, looks the spot up, and pins it on your world map.",
-  "Ask him anything: /owl ai where do I train mining? A real AI answers, through the Owl Bridge on your PC (see the Bridge folder). /owl ai status.",
+  "She sees far more: your gear, bags, talents, skills, buffs, party, target, what is around you, recent chat and loot. And she has eyes: ask her to look at your screen. /owl aichat stops her hearing chat.",
+  "She chips in: a line of her own when you level, die, hand in a quest, find something rare or reach a new place. /owl chipin off, rare, some or often.",
+  "Personalities: /owl persona lists twenty-five (sassy, pirate, coward, villain, doom prophet...) and /owl persona custom makes your own. Or just tell her to be sassier.",
+  "She can see your quest log: which quests are done and ready to hand in, and how far along the rest are. Ask her what to do next.",
+  "She can do a few things when you ask: set her talk button, add a to-do, a reminder or a goal, pin where you stand, start the arrow, switch the bars.",
+  "Talk to her: /owl talk (or a key: /owl talk key F8), wait for the beep, and speak. With an ElevenLabs key on the PC she hears you and answers in an ElevenLabs voice.",
+  "She has a voice: her AI answers are read out loud on your PC. /owl ai voice switches it off and on.",
+  "She can lead you: after she names a place, say \"lead me there\" or \"track it\" (or /owl lead) for an arrow and the distance. \"Stop\", a right-click, or arriving ends it.",
+  "When you ask her where something is, she now knows where you stand, looks the spot up, and pins it on your world map.",
+  "Ask her anything: /owl ai where do I train mining? A real AI answers, through the Owl Bridge on your PC (see the Bridge folder). /owl ai status.",
   "Plans: a new page in the Roost for to-dos, reminders when you reach a place, goals and map pins. /owl plans.",
   "Your health, mana and target bars now curve round your character as thorned arcs. /owl barstyle puts them straight again.",
   "The Roost has a new look: a thorned gold frame, the week as a clock, and a picture for every page. /owl roostlook goes back.",
   "A rare mount guide in the encyclopedia: where each one drops, the odds, and how people farm it. /owl mounts.",
-  "He now says when an update is out (a friend's owl has a newer one) and whether it needs /reload or a full restart. /owl version.",
+  "She now says when an update is out (a friend's owl has a newer one) and whether it needs /reload or a full restart. /owl version.",
   "The weekly flock challenge is far harder now: thousands of kills, a thousand gold, sixty bosses.",
   "For the level cap: an Endgame tab and all-time Records on the flock board, a crown for last week's winner, a rival (/owl rival), a boss log (/owl bosses), a raid checklist (/owl prep mc) and a loot wishlist (/owl want).",
   "The flock board now counts kills that give no experience: everything at level 60, and grey enemies.",
@@ -25819,26 +26140,26 @@ local NEWS = {
   "A target mark over what you are attacking, with nine looks to choose from: blades, stars and moons. /owl mark, /owl markstyle.",
   "A whistle button: /owl whistle puts a little button on your screen. Click it to whistle, drag it to move it.",
   "The Owl's Encyclopedia: /owl book. Every word of dungeon and raid talk, with the longer story for the ones that matter.",
-  "A dictionary of dungeon and raid talk. He explains a word like LF1M, SR or UBRS the first time he sees it.",
+  "A dictionary of dungeon and raid talk. She explains a word like LF1M, SR or UBRS the first time she sees it.",
   "The Flock board has four tabs now: Progress, Money, Travel and Silly. Forty things counted, jumps included.",
   "/owl rt makes the right trigger start your attack and never switch it off. /owl rt undo puts it back.",
-  "He talks less: small remarks are spaced out and the least useful ones are gone. No more pellets.",
+  "She talks less: small remarks are spaced out and the least useful ones are gone. No more pellets.",
   "A tidy-up: unused sounds and switches removed. Nothing you use has changed.",
-  "Settings are sorted under plain names now: Audio, Talking, His look, Roost box and so on.",
+  "Settings are sorted under plain names now: Audio, Talking, Her look, Roost box and so on.",
   "A Map icons group in Settings: every kind of mark on the map and minimap has its own switch.",
   "A new sound when you enter a zone: a trumpet and choir. Not on a gryphon.",
-  "No more noise as he starts to speak. Only the soft low tone when he finishes.",
+  "No more noise as she starts to speak. Only the soft low tone when she finishes.",
   "A city's own song rests five minutes between plays; the game's music fills the gap.",
   "Booty Bay has a song of its own. Songs can now belong to a place inside a zone.",
-  "The red patches are gone from the map. His Sounds switch no longer turns off zone and flight music.",
+  "The red patches are gone from the map. Her Sounds switch no longer turns off zone and flight music.",
   "A new opening when you cross into a land: crest, gold lines, whose territory it is, and its own music.",
   "Your own songs for zones: drop them in Media\\MyMusic. /owl mymusic tells you the file name to use.",
   "A song plays while you ride a gryphon, and fades when you land.",
-  "Coins to collect and flip, shooting stars, his constellation, tonight's real moon, price alerts.",
+  "Coins to collect and flip, shooting stars, her constellation, tonight's real moon, price alerts.",
   "The wheel scrolls the market list now and never turns the page. Hover the market tile for a close look.",
   "Owl Market: a tile on the roost box, floors for each craft, and a search box.",
-  "Coloured key words, finds held up, zone names across the sky, a clock under him.",
-  "He speaks from an old adventure-style text box now, set beside the roost box.",
+  "Coloured key words, finds held up, zone names across the sky, a clock under her.",
+  "She speaks from an old adventure-style text box now, set beside the roost box.",
   "All the new looks are in the Roost: Settings, then Roost box, Windows or Alive.",
   "The windows are framed in iron or stone, a night sky behind. /owl menu list",
 }

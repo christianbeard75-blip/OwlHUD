@@ -18,7 +18,7 @@ const path = require('path');
 const os = require('os');
 const cp = require('child_process');
 
-const SLOTS = 100, IDS = 200, COLS = 200, ROWS = 100;
+const SLOTS = 200, IDS = 200, COLS = 200, ROWS = 100;
 const MAGIC1 = 0xB7, MAGIC2 = 0x0A;
 
 const HERE = __dirname;
@@ -565,7 +565,7 @@ async function elevenVoiceId(key, cfg) {
   if (!v) v = voices[0];
   if (!v) throw new Error('your ElevenLabs account has no voices');
   voiceCache = { want, id: v.id, name: v.name };
-  log('his voice: ' + v.name + ' (ElevenLabs)');
+  log('her voice: ' + v.name + ' (ElevenLabs)');
   return v.id;
 }
 async function elevenSpeech(words, key, cfg) {
@@ -1068,7 +1068,7 @@ async function main() {
   console.log('');
   const made = setup();
   if (made) log('first run: made ' + made + ' mailbox files. EXIT THE GAME FULLY AND START IT AGAIN so it finds them.');
-  log(elevenKey() ? 'ElevenLabs key found: he speaks in an ElevenLabs voice and can hear you.' : 'no ElevenLabs key (elevenlabs-key.txt): he speaks in a Windows voice and cannot hear you.');
+  log(elevenKey() ? 'ElevenLabs key found: she speaks in an ElevenLabs voice and can hear you.' : 'no ElevenLabs key (elevenlabs-key.txt): she speaks in a Windows voice and cannot hear you.');
   log('answers come from: ' + cfg.agent + ' (' + cfg.model + ')' + (findClaude(cfg) ? '' : '   NOTE: Claude Code was not found on this PC'));
   process.on('SIGINT', () => process.exit(0));
   startEye(createBridge(cfg));

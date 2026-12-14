@@ -1026,12 +1026,12 @@ end)
 O.commands.chatty = function()
   OwlHUDDB.chatty = CHATTY_NEXT[OwlHUDDB.chatty or "normal"] or "normal"
   ScheduleIdle()
-  local words = { quiet = "quiet: only when something happens", normal = "normal: what matters, and a remark now and then", chatty = "chatty: everything he has to say" }
+  local words = { quiet = "quiet: only when something happens", normal = "normal: what matters, and a remark now and then", chatty = "chatty: everything she has to say" }
   O.Print("owl is " .. words[OwlHUDDB.chatty] .. ".")
 end
 
 O.commands.hoot = function()
-  if not OwlHUDDB.tips then O.Print("the owl is off. /owl tips turns him on."); return end
+  if not OwlHUDDB.tips then O.Print("the owl is off. /owl tips turns her on."); return end
   lastSaid.hoot = nil
   Say("hoot", IDLE_LINES, 0, "c")
 end
@@ -1269,7 +1269,7 @@ end
 local function Answer(topic)
   local fn = ANSWERS[topic]
   if not fn then return false end
-  if not OwlHUDDB.tips then O.Print("the owl is off. /owl tips turns him on."); return true end
+  if not OwlHUDDB.tips then O.Print("the owl is off. /owl tips turns her on."); return true end
   local lines = fn(Plain(UnitLevel("player")) or 1)
   for i = #queue, 1, -1 do queue[i] = nil end
   EndLine()
@@ -1331,7 +1331,7 @@ pal:SetScript("OnMouseUp", function(_, button)
     for i = #queue, 1, -1 do queue[i] = nil end
     EndLine()
     if menuOpen then CloseMenu() end
-    O.Print("owl hushed for 10 minutes. /owl hoot wakes him.")
+    O.Print("owl hushed for 10 minutes. /owl hoot wakes her.")
   elseif cur then
     EndLine()
   elseif menuOpen then
@@ -1357,7 +1357,7 @@ O.commands.ask = function(arg)
     if not Answer(arg) then O.Print("ask about: talent, trainer, where, rotation, buttons, group. Or just /owl ask for the menu.") end
     return
   end
-  if not OwlHUDDB.tips then O.Print("the owl is off. /owl tips turns him on."); return end
+  if not OwlHUDDB.tips then O.Print("the owl is off. /owl tips turns her on."); return end
   if menuOpen then CloseMenu() else OpenMenu() end
 end
 

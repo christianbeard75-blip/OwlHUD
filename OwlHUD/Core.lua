@@ -132,7 +132,7 @@ O.commands.sound = function() Toggle("sound", "Seal warning sound") end
 O.commands.buffs = function() Toggle("warnBuffs", "Blessing / aura warnings") end
 
 local function Help()
-  O.Print("nearly everything is in his menus:  /owl roost   (Settings is the last tab)")
+  O.Print("nearly everything is in her menus:  /owl roost   (Settings is the last tab)")
   print("  a few things are typed:")
   print("  /owl unlock  |  /owl lock  - move the combat cues and the tooltip spot")
   print("  /owl scale 1.2  - resize the combat cues")
