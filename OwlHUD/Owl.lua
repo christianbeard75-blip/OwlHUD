@@ -21106,9 +21106,6 @@ local function WhistleButton()
   b:SetScript("OnClick", function() if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, "WHISTLE") end end)
   b:SetScript("OnEnter", function(self)
     self.glow:Show()
-    if GameTooltip and GameTooltip.SetOwner then
-      pcall(function() GameTooltip:SetOwner(self, "ANCHOR_TOP") GameTooltip:SetText("Whistle") GameTooltip:AddLine("Click to whistle. Drag to move.", 0.8, 0.8, 0.8) GameTooltip:Show() end)
-    end
   end)
   b:SetScript("OnLeave", function(self) self.glow:Hide() if GameTooltip and GameTooltip.Hide then pcall(GameTooltip.Hide, GameTooltip) end end)
   if b.SetMovable then
@@ -21238,9 +21235,6 @@ function Owl.emo.Button(name)
   b:SetScript("OnClick", function() if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, def[1]) end end)
   b:SetScript("OnEnter", function(self)
     self.glow:Show()
-    if GameTooltip and GameTooltip.SetOwner then
-      pcall(function() GameTooltip:SetOwner(self, "ANCHOR_TOP") GameTooltip:SetText(def[2]) GameTooltip:AddLine("Click for /" .. name .. ". Drag to move.  /owl emote " .. name .. " hides it.", 0.8, 0.8, 0.8) GameTooltip:Show() end)
-    end
   end)
   b:SetScript("OnLeave", function(self) self.glow:Hide() if GameTooltip and GameTooltip.Hide then pcall(GameTooltip.Hide, GameTooltip) end end)
   if b.SetMovable then
@@ -23113,7 +23107,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 162, 150
+local BUILD, MEDIA_BUILD = 163, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
