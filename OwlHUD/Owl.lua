@@ -21375,6 +21375,8 @@ end
 function Owl.auraTips.Buttons(force)
   local T = Owl.auraTips
   local now = Now()
+  if not T.Buffs() and not T.touched and not force then return end      -- buff boxes are on and were never switched off this session: nothing to do
+  T.touched = true
   T.rows = T.rows or {}
   if type(EnumerateFrames) == "function" and (not T.sweptAt or now - T.sweptAt > 20) then
     T.sweptAt = now
@@ -21382,7 +21384,11 @@ function Owl.auraTips.Buttons(force)
     while f and guard < 60000 do
       guard = guard + 1
       local okT, kind = pcall(f.GetObjectType, f)
-      if okT and (kind == "AuraContainer" or type(f.AddAuraGroup) == "function") then seen[#seen + 1] = f end
+      if okT and kind == "AuraContainer" then seen[#seen + 1] = f
+      else
+        local okF, has = pcall(function() return type(f.AddAuraGroup) == "function" end)
+        if okF and has then seen[#seen + 1] = f end
+      end
       f = EnumerateFrames(f)
     end
     T.rows = seen
@@ -21486,7 +21492,7 @@ O.On("PLAYER_LOGIN", function()
   O.Try("buff pop-ups", Owl.auraTips.Hook)
   if C_Timer and type(C_Timer.After) == "function" then pcall(C_Timer.After, 5, function() O.Try("buff pop-ups", Owl.auraTips.Hook) end) end
 end)
-O.On("PLAYER_REGEN_DISABLED", function() O.Try("buff buttons", Owl.auraTips.Buttons, true) end)      -- the last moment before a fight locks them
+O.On("PLAYER_REGEN_DISABLED", function() if Owl.auraTips.Buffs() then O.Try("buff buttons", Owl.auraTips.Buttons, true) end end)      -- the last moment before a fight locks them
 O.commands.bufftips = function(arg)
   local w = tostring(arg or ""):lower():gsub("%s+", "")
   if w == "on" then OwlHUDDB.buffTips = nil elseif w == "off" then OwlHUDDB.buffTips = false
@@ -23090,7 +23096,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 157, 150
+local BUILD, MEDIA_BUILD = 158, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -24940,7 +24946,9 @@ end
 function A.Fail(p, line)
   A.Done(p)
   if p.mode == "reply" then return end        -- a whisper he could not answer: nothing is sent, and nothing said
-  if p.small and not OwlHUDDB.aiStripOk and OwlHUDDB.aiStrip ~= "old" then        -- the small strip has never yet been answered: perhaps it cannot be read here
+  -- the small strip never answered, or twice running now: perhaps it cannot be read here (or not always)
+  if p.small then A.smallLost = (A.smallLost or 0) + 1 end
+  if p.small and (not OwlHUDDB.aiStripOk or A.smallLost >= 2) and OwlHUDDB.aiStrip ~= "old" then
     OwlHUDDB.aiStrip = "old"
     line = line .. "  (I had written that small and dim along the top edge. In case the bridge could not read it, I am back to the big bright strip: ask again.  /owl strip small  tries the small one again.)"
   end
@@ -24972,7 +24980,7 @@ function A.Deliver(p, r)
     return
   end
   A.lastHeard = p.heard and true or false
-  if p.small then OwlHUDDB.aiStripOk = true end
+  if p.small then OwlHUDDB.aiStripOk = true A.smallLost = 0 end
   if p.listen then
     local heard = type(r.heard) == "string" and r.heard or nil
     if heard then
@@ -25108,7 +25116,7 @@ function A.Tick()
     end
   end
   if p.chip and t > 45 then A.Done(p) return end
-  if t > (p.strip == "unread" and 85 or 150) then
+  if t > (p.strip == "unread" and 85 or (p.listen and not p.signals) and 75 or 150) then
     A.Fail(p, p.heard and "The bridge heard you, but no answer came back. Look at the Owl Bridge window on the PC to see why."
       or "No answer came. Is Owl Bridge running on your PC? (Start Owl Bridge.bat, in the OwlHUD\\Bridge folder.)")
   end
@@ -25182,6 +25190,16 @@ function A.Send(text, said, listen, chip, mode)
   if not chip and not mode then A.stats.asked = A.stats.asked + 1 end
   A.Paint(A.Frame(id, head .. "\031" .. context .. "\031" .. flags .. "\031" .. persona .. "\031" .. more))
   p.small = A.small
+  pcall(function()
+    local okU, ui = pcall(UIParent.IsShown, UIParent)
+    local okA, al = pcall(UIParent.GetAlpha, UIParent)
+    local okS, st = pcall(A.strip.IsShown, A.strip)
+    local note = date("%H:%M:%S") .. " id " .. id .. (listen and " talk" or "") .. (mode and (" " .. mode) or "") .. (chip and " chip" or "") .. " small=" .. tostring(A.small) .. " squares=" .. tostring(A.used) .. " strip shown=" .. tostring(okS and st)
+      .. " UI shown=" .. tostring(okU and ui) .. " alpha=" .. tostring(okA and al) .. " fight=" .. tostring(type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false)
+    if type(OwlHUDDB.aiSent) ~= "table" then OwlHUDDB.aiSent = {} end
+    table.insert(OwlHUDDB.aiSent, 1, note)
+    while #OwlHUDDB.aiSent > 12 do table.remove(OwlHUDDB.aiSent) end
+  end)
   if not chip and (not mode or mode == "open") then p.sign = true A.Sign(listen and mode ~= "open" and "listen" or "think") end
   if listen and not mode and C_Timer and type(C_Timer.After) == "function" then        -- after a few words she is thinking, not listening
     pcall(C_Timer.After, 7, function() if A.pending == p and A.sign.state == "listen" then A.Sign("think") end end)
@@ -25847,6 +25865,15 @@ O.commands.sign = function(arg)
   end
   O.Print("my sign in the stars: a showing of it now (listening, thinking, answering). |cffffd870Drag it|r where you want it.  /owl sign size 1.5  makes it bigger (0.4 to 3),  /owl sign reset  puts it back,  /owl sign off  hides it for good.")
 end
+-- when the whole interface is hidden, by whatever hides it: what did it, kept for reading afterwards
+pcall(function()
+  UIParent:HookScript("OnHide", function()
+    local stack = type(debugstack) == "function" and tostring(debugstack(2, 8, 0)) or "?"
+    if type(OwlHUDDB.uiHid) ~= "table" then OwlHUDDB.uiHid = {} end
+    table.insert(OwlHUDDB.uiHid, 1, date("%m-%d %H:%M:%S") .. (A.pending and " (a question was waiting)" or "") .. " :: " .. stack:gsub("%s+", " "):sub(1, 500))
+    while #OwlHUDDB.uiHid > 5 do table.remove(OwlHUDDB.uiHid) end
+  end)
+end)
 function A.WakeAt()
   local w = floor(Num(OwlHUDDB.aiWake) or 1)
   if w < 1 or w > A.REQS then w = 1 end

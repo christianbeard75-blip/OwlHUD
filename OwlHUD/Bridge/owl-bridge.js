@@ -881,7 +881,10 @@ function createBridge(cfg, opts) {
   };
   B.onCells = (cells) => {
     const frame = decodeCells(cells);
-    if (!frame) return null;
+    if (!frame) {                    // a strip is up (its first squares were right) but the rest does not add up
+      if (Date.now() - (B.badAt || 0) > 8000) { B.badAt = Date.now(); log('a strip is on the screen but does not read cleanly (' + String(cells).length + ' squares, it starts ' + String(cells).slice(0, 40) + ')'); }
+      return null;
+    }
     const q = parsePayload(frame.payload);
     if (!q) return null;
     const beacon = q.flags.includes('k');
