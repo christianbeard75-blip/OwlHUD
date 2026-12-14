@@ -23073,7 +23073,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 160, 150
+local BUILD, MEDIA_BUILD = 161, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25199,7 +25199,8 @@ O.commands.ai = function(arg, raw)
     print("   /owl ai voice switches reading the answers out loud on and off.")
     print("   /owl ai status says what is working.  /owl ai again repeats my last answer.  /owl ai cancel drops a question.")
     print("   Or open the Roost, Ask page, and type in the box at the bottom.")
-  elseif word == "status" then A.Status()
+  elseif word == "status" or word == "settings" then Owl.aiSet.Open()
+  elseif word == "status text" then A.Status()
   elseif word == "talk" or word == "listen" then A.Listen()
   elseif word == "voice" or word == "voice on" or word == "voice off" or word == "speak" or word == "quiet" or word == "mute" then
     if word == "voice on" or word == "speak" then OwlHUDDB.aiVoice = true
@@ -25211,11 +25212,11 @@ O.commands.ai = function(arg, raw)
   elseif word == "again" then
     local log = type(OwlHUDDB.aiLog) == "table" and OwlHUDDB.aiLog or {}
     local e = log[#log]
-    if e then O.Print("|cff8cccffYou asked:|r " .. tostring(e.q)) print("   |cffffd870" .. Name() .. ":|r " .. tostring(e.a)) if Owl.panel.have then Owl.panel.Again() end
+    if e then O.Print("|cff8cccffYou asked:|r " .. tostring(e.q)) print("   |cffffd870" .. Name() .. ":|r " .. tostring(e.a)) if Owl.panel.On() then Owl.panel.Again() end
     else O.Print("I have not answered anything yet.") end
   else A.Ask(text) end
 end
-O.commands.aistatus = function() A.Status() end
+O.commands.aistatus = function() Owl.aiSet.Open() end
 O.commands.aivoice = function() O.commands.ai("voice", "voice") end
 O.commands.paneltoggle = function() O.commands.panel(Owl.panel.On() and "off" or "on") end
 O.commands.panelchat = function() O.commands.panel("chat") end
@@ -25840,9 +25841,33 @@ do
       left, top, sc = okL and Num(Plain(left)), okT and Num(Plain(top)), okS and Num(Plain(sc)) or 1
       if left and top then OwlHUDDB.aiPanelPos = { left * sc, top * sc } P.Place() end
     end)
-    f:SetScript("OnMouseUp", function(self, button) if button == "RightButton" then self:Hide() end end)
+    f:SetScript("OnMouseUp", function(self, button) if button == "RightButton" and not P.Moving() then self:Hide() end end)
+    -- earlier answers: the two arrows, or the mouse wheel over the box
+    f.page = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.page:SetPoint("TOPRIGHT", f, "TOPRIGHT", -58, -11)
+    f.page:SetTextColor(0.6, 0.6, 0.6)
+    local function arrow(text, x, step)
+      local b = CreateFrame("Button", nil, f)
+      b:SetSize(22, 20)
+      b:SetPoint("TOPRIGHT", f, "TOPRIGHT", x, -6)
+      b.t = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+      b.t:SetPoint("CENTER", b, "CENTER", 0, 0)
+      b.t:SetText(text)
+      b:SetScript("OnClick", function() P.Go(step) end)
+      return b
+    end
+    f.prev, f.next = arrow("<", -30, -1), arrow(">", -6, 1)
+    if f.EnableMouseWheel then
+      pcall(f.EnableMouseWheel, f, true)
+      f:SetScript("OnMouseWheel", function(_, delta) P.Go((Num(Plain(delta)) or 0) > 0 and -1 or 1) end)
+    end
+    f.grip = f:CreateTexture(nil, "OVERLAY")          -- green while it is free to be dragged (/owl unlock, or /owl panel move)
+    f.grip:SetAllPoints()
+    f.grip:SetColorTexture(0, 1, 0, 0.22)
+    f.grip:Hide()
     f:SetScript("OnUpdate", function(self)
       local now = Now()
+      if P.Moving() then self:SetAlpha(1) self.bar:SetWidth(WIDE - 2) return end
       local over = false
       pcall(function() over = self:IsMouseOver() and true or false end)
       if over then P.till = math.max(P.till or 0, now + 3) end        -- it stays while the pointer rests on it
@@ -25856,9 +25881,68 @@ do
     P.Place()
     return f
   end
+  -- what she has said, newest last: kept between sessions, thirty of them
+  function P.Hist()
+    if type(OwlHUDDB.aiSaid) ~= "table" then OwlHUDDB.aiSaid = {} end
+    return OwlHUDDB.aiSaid
+  end
+  -- put one of them in the box
+  function P.Open(i, secs)
+    local hist = P.Hist()
+    local e = hist[i]
+    if type(e) ~= "table" then return false end
+    P.at = i
+    P.you = (type(e.y) == "string" and e.y ~= "") and ("You: " .. e.y) or nil
+    P.who = (e.b and "|cffff8040" or "|cffffd870") .. tostring(e.w or Name()) .. "|r"
+    P.text = tostring(e.t or "")
+    P.lines = type(e.l) == "table" and e.l or {}
+    e.l = P.lines
+    P.span = secs or 25
+    P.till = Now() + P.span
+    P.have = true
+    P.Layout()
+    P.f:SetAlpha(1)
+    P.f:Show()
+    return true
+  end
+  -- an earlier one (-1) or a later one (+1)
+  function P.Go(step)
+    local hist = P.Hist()
+    if #hist == 0 then return end
+    local i = math.max(1, math.min(#hist, (P.at or #hist) + step))
+    P.Open(i, 30)
+  end
+  -- free to be dragged, and kept on the screen meanwhile
+  function P.Moving() return (P.move or O.unlocked) and true or false end
+  do
+    local watch, was = CreateFrame("Frame"), false
+    watch.wait = 0
+    watch:SetScript("OnUpdate", function(self, e)
+      self.wait = self.wait + (e or 0)
+      if self.wait < 0.3 then return end
+      self.wait = 0
+      local now = P.Moving() and P.On()
+      if now == was then return end
+      was = now
+      O.Try("answer box", function()
+        local f = P.Frame()
+        if now then
+          if not P.Open(#P.Hist(), 30) then P.Show(nil, Name(), "This is where my answers go. Drag me to where you want me.", false, 30) table.remove(P.Hist()) end
+          f.grip:Show()
+        else
+          f.grip:Hide()
+          P.till = Now() + 4
+        end
+      end)
+    end)
+  end
   -- lay the words out and size the box to them
   function P.Layout()
     local f = P.Frame()
+    local hist = P.Hist()
+    f.page:SetText(#hist > 1 and ((P.at or #hist) .. " of " .. #hist) or "")
+    f.prev:SetShown(#hist > 1 and (P.at or #hist) > 1)
+    f.next:SetShown(#hist > 1 and (P.at or #hist) < #hist)
     local y = -10
     local function put(s, text, gap)
       if not text or text == "" then s:SetText("") s:Hide() return end
@@ -25880,21 +25964,15 @@ do
     if not P.On() then return false end
     text = tostring(text or "")
     if #text > 1100 then text = text:sub(1, 1100):gsub("%s+%S*$", "") .. " ...  (/owl ai again prints all of it in chat)" end
-    P.you = (you and you ~= "") and ("You: " .. you) or nil
-    P.who = (bad and "|cffff8040" or "|cffffd870") .. tostring(who or Name()) .. "|r"
-    P.text, P.lines = text, {}
-    P.span = secs or math.max(12, math.min(45, #text / 11 + 8))
-    P.till = Now() + P.span
-    P.have = true
-    P.Layout()
-    local f = P.f
-    f:SetAlpha(1)
-    f:Show()
-    return true
+    local hist = P.Hist()
+    hist[#hist + 1] = { y = (you and you ~= "") and you or nil, w = tostring(who or Name()), t = text, b = bad and true or nil, l = {} }
+    while #hist > 30 do table.remove(hist, 1) end
+    P.Frame()
+    return P.Open(#hist, secs or math.max(12, math.min(45, #text / 11 + 8)))
   end
   -- a small line under the answer: a pin made, a thing she did
   function P.Add(line)
-    if not (P.On() and P.have and P.f) then return false end
+    if not (P.On() and P.have and P.f and P.at == #P.Hist()) then return false end
     if #P.lines >= 5 then return true end
     P.lines[#P.lines + 1] = tostring(line)
     P.till = math.max(P.till or 0, Now() + 10)
@@ -25902,13 +25980,8 @@ do
     return true
   end
   function P.Again()
-    if not P.have then O.Print("I have not answered anything yet this session.") return end
     P.Frame()
-    P.span = 25
-    P.till = Now() + P.span
-    P.Layout()
-    P.f:SetAlpha(1)
-    P.f:Show()
+    if not P.Open(#P.Hist(), 25) then O.Print("I have not answered anything yet.") end
   end
   O.commands.panel = function(arg)
     local w, n = tostring(arg or ""):lower():match("^%s*(%a*)%s*([%d%.]*)")
@@ -25917,12 +25990,16 @@ do
     elseif w == "chat" then OwlHUDDB.aiPanelChat = (not OwlHUDDB.aiPanelChat) or nil
     elseif w == "reset" then OwlHUDDB.aiPanelPos, OwlHUDDB.aiPanelSize = nil, nil P.Place()
     elseif w == "size" and tonumber(n) then OwlHUDDB.aiPanelSize = math.max(0.6, math.min(2, tonumber(n))) P.Place()
-    elseif w == "" and P.On() and P.have then P.Again() return
-    elseif w == "" and P.On() then
-      P.Show(nil, Name(), "This is where my answers go. Drag me where you like; right-click to put me away.", false, 12)
+    elseif w == "move" or w == "lock" then
+      P.move = (w == "move" and not P.move) or nil
+      O.Print(P.move and "my answer box is |cff40ff40free|r (green): drag it where you want it, then |cffffd870/owl panel lock|r." or "my answer box is locked in place.")
+      return
+    elseif w == "back" or w == "before" or w == "earlier" then P.Frame() P.Go(-1) return
+    elseif w == "next" or w == "later" then P.Frame() P.Go(1) return
+    elseif w == "" and P.On() and #P.Hist() > 0 then P.Again() return
     end
     O.Print("my answers in a box by me: " .. (P.On() and "|cff40ff40on|r" or "|cffff4040off|r (they go to chat)") .. (P.On() and ("; a copy in chat as well: " .. (P.Chat() and "yes" or "no")) or "")
-      .. ".  /owl panel  shows the last one again.  /owl panel off | on | chat | size 1.2 | reset.  Drag it to move it, right-click to put it away.")
+      .. ".  /owl panel  shows the last one again; the < and > on it (or the mouse wheel, or /owl panel back) go through what I said before.  |cffffd870/owl panel move|r frees it to be dragged (so does /owl unlock).  Also: off | on | chat | size 1.2 | reset.")
   end
 end
 -- ---- the wheel: one button for the things asked of her most. Nothing on the controller is taken over: the wheel is
@@ -25937,11 +26014,13 @@ do
   W.ITEMS = {
     { "Talk", ICON .. "INV_Misc_Ear_Human_02", function() A.Listen() end, function() return "she listens: speak after the beep" end },
     { "Say it again", ICON .. "INV_Misc_Note_01", function() Owl.panel.Again() end, function() return "her last answer, shown again" end },
+    { "What she said before", ICON .. "INV_Misc_Book_09", function() Owl.panel.Frame() Owl.panel.Go(-1) end, function() return "one answer further back each time" end },
     { "Lead the way", ICON .. "INV_Misc_Map_01", function() O.commands.lead("") end, function() return A.guide and "the arrow is on: this stops it" or "an arrow to the last place she named" end },
     { "Answer whispers", ICON .. "INV_Letter_15", function() O.commands.autoreply("") end, function() return onoff(OwlHUDDB.aiAutoReply) end },
     { "Open mic", ICON .. "INV_Misc_Horn_01", function() O.commands.openmic("") end, function() return onoff(OwlHUDDB.aiOpenMic) end },
     { "Her remarks", ICON .. "INV_Misc_Bell_01", function() O.commands.chipin("") end, function() return "now " .. A.ChipMode() .. ": this moves to the next of off, rare, some, often" end },
     { "Her voice", ICON .. "INV_Misc_Drum_01", function() O.commands.ai("voice", "voice") end, function() return onoff(OwlHUDDB.aiVoice ~= false) end },
+    { "Settings", ICON .. "INV_Misc_Gear_01", function() Owl.aiSet.Toggle() end, function() return "all her switches on one page" end },
     { "Close", ICON .. "INV_Misc_QuestionMark", nil, function() return "nothing is done" end },
   }
   local RADIUS, SIZE, WAIT = 118, 46, 1.25
@@ -26078,6 +26157,131 @@ do
     else O.Print("|cffff8040" .. padSays .. " already holds " .. tostring(there) .. "|r, so I left it alone. Pick other buttons, or to push it out: /owl wheel " .. text .. " replace") end
   end
 end
+-- ---- her settings on one page: /owl ai status (or the wheel). Every line is a switch; a click turns it. ----
+Owl.aiSet = { rows = {} }
+do
+  local S2 = Owl.aiSet
+  local WIDE, ROW = 440, 24
+  function S2.List()
+    local out = {}
+    for _, set in ipairs(Owl.moreSets or {}) do
+      if set[1] == "Asking the AI" then
+        for _, row in ipairs(set[2]) do if row[2] ~= "aistatus" then out[#out + 1] = row end end
+      end
+    end
+    out[#out + 1] = { "Her sign in the stars while she listens and thinks", "signtoggle", function() return OwlHUDDB.sign ~= false end }
+    return out
+  end
+  function S2.Frame()
+    if S2.f then return S2.f end
+    local f = CreateFrame("Frame", "OwlHUDAISettings", UIParent)
+    S2.f = f
+    f:SetSize(WIDE, 200)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+    if f.SetFrameStrata then f:SetFrameStrata("DIALOG") end
+    if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+    f.bg = f:CreateTexture(nil, "BACKGROUND")
+    f.bg:SetAllPoints()
+    f.bg:SetColorTexture(0.03, 0.04, 0.08, 0.94)
+    local function edge(a, b, w)
+      local t = f:CreateTexture(nil, "BORDER")
+      t:SetColorTexture(0.86, 0.71, 0.36, 0.85)
+      t:SetPoint(a, f, a, 0, 0) t:SetPoint(b, f, b, 0, 0)
+      if w then t:SetWidth(1) else t:SetHeight(1) end
+    end
+    edge("TOPLEFT", "TOPRIGHT") edge("BOTTOMLEFT", "BOTTOMRIGHT") edge("TOPLEFT", "BOTTOMLEFT", true) edge("TOPRIGHT", "BOTTOMRIGHT", true)
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -12)
+    f.status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -36)
+    f.status:SetWidth(WIDE - 28)
+    if f.status.SetJustifyH then f.status:SetJustifyH("LEFT") end
+    if f.status.SetSpacing then f.status:SetSpacing(3) end
+    f.foot = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 10)
+    f.foot:SetTextColor(0.6, 0.6, 0.6)
+    f.foot:SetText("Click a line to switch it.  Escape closes.  /owl ai status text  prints the old list.")
+    f.close = CreateFrame("Button", nil, f)
+    f.close:SetSize(26, 26)
+    f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
+    f.close.x = f.close:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.close.x:SetPoint("CENTER", f.close, "CENTER", 0, 0)
+    f.close.x:SetText("x")
+    f.close:SetScript("OnClick", function() f:Hide() end)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) pcall(self.StartMoving, self) end)
+    f:SetScript("OnDragStop", function(self) pcall(self.StopMovingOrSizing, self) end)
+    f.wait = 0
+    f:SetScript("OnUpdate", function(self, e)
+      self.wait = self.wait + (e or 0)
+      if self.wait < 0.5 then return end
+      self.wait = 0
+      O.Try("ai settings", S2.Fill)
+    end)
+    if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "OwlHUDAISettings") end
+    f:Hide()
+    return f
+  end
+  function S2.Fill()
+    local f = S2.Frame()
+    f.title:SetText(Name() .. "  |cff909090AI|r")
+    local installed = A.Installed()
+    f.status:SetText((installed and "|cff40ff40Bridge found.|r" or "|cffff8040Bridge not set up:|r start Owl Bridge on the PC, then restart the game.")
+      .. "  Answer slots left: " .. (SLOTS - A.slot) .. " of " .. SLOTS .. " (/reload refills)."
+      .. "\nThis session: " .. A.stats.asked .. " asked, " .. A.stats.answered .. " answered, " .. A.stats.lost .. " lost, " .. (A.stats.chips or 0) .. " remarks of her own."
+      .. (A.pending and "  |cffffd870Thinking about one now.|r" or "")
+      .. "\nTalk: /owl talk" .. (Str(OwlHUDDB.aiTalkKey) and (", or " .. OwlHUDDB.aiTalkKey) or "") .. ".   Wheel: /owl wheel" .. (Str(OwlHUDDB.wheelKey) and (", or " .. OwlHUDDB.wheelKey) or "") .. ".")
+    local list = S2.List()
+    local top = -92
+    for i, row in ipairs(list) do
+      local b = S2.rows[i]
+      if not b then
+        b = CreateFrame("Button", nil, f)
+        b:SetSize(WIDE - 20, ROW)
+        b.hi = b:CreateTexture(nil, "BACKGROUND")
+        b.hi:SetAllPoints()
+        b.hi:SetColorTexture(1, 1, 1, 0.07)
+        b.hi:Hide()
+        b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        b.label:SetPoint("LEFT", b, "LEFT", 6, 0)
+        b.value = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        b.value:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+        b:SetScript("OnEnter", function(self) self.hi:Show() end)
+        b:SetScript("OnLeave", function(self) self.hi:Hide() end)
+        b:SetScript("OnClick", function(self)
+          local cmd = self.cmd and O.commands[self.cmd]
+          if type(cmd) == "function" then O.Try("ai setting " .. tostring(self.cmd), cmd, "", "") end
+          O.Try("ai settings", S2.Fill)
+        end)
+        S2.rows[i] = b
+      end
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", f, "TOPLEFT", 10, top - (i - 1) * ROW)
+      b.cmd = row[2]
+      b.label:SetText(row[1])
+      local okV, v = pcall(row[3])
+      if not okV then v = "?" end
+      if v == true then b.value:SetText("|cff40ff40ON|r") elseif v == false or v == nil then b.value:SetText("|cff808080OFF|r") else b.value:SetText("|cffffd870" .. tostring(v) .. "|r") end
+      b:Show()
+    end
+    for i = #list + 1, #S2.rows do S2.rows[i]:Hide() end
+    f:SetHeight(-top + #list * ROW + 34)
+  end
+  function S2.Open()
+    local f = S2.Frame()
+    S2.Fill()
+    f:Show()
+  end
+  function S2.Toggle()
+    local f = S2.Frame()
+    local shown = false
+    pcall(function() shown = f:IsShown() and true or false end)
+    if shown then f:Hide() else S2.Open() end
+  end
+  O.commands.signtoggle = function() O.commands.sign(OwlHUDDB.sign == false and "on" or "off") end
+end
 Owl.probe = Owl.probe or {}
 Owl.probe.ai = function()
   return "installed=" .. tostring(A.Installed()) .. " slot=" .. A.slot .. " px=" .. tostring(A.px)
@@ -26097,9 +26301,307 @@ O.On("PLAYER_LOGIN", function()
 end)
 end
 
+-- ---- the seal counter ----
+(function()
+-- A small counter for Unsealed Wrath (it was the separate OwlSeals addon; /owl seals, or /seals as before).
+-- The game hides your buffs from addons during a fight, so this does not read the buff. It counts your own melee
+-- swings (the PLAYER_SWING event) and watches which seal you cast, and works the copies out from that:
+--   every swing with a seal up stores one copy of it, up to three, for fifteen seconds;
+--   the first swing with a different seal up spends them all.
+local MAIN = "Seal of Command"
+local MAX, LAST = 3, 15
+
+local function Secret(v) return type(issecretvalue) == "function" and issecretvalue(v) and true or false end
+local function Now() return GetTime() end
+local function Print(msg) O.Print("seal counter: " .. msg) end
+local function DB() if type(OwlHUDDB.seals) ~= "table" then OwlHUDDB.seals = {} end return OwlHUDDB.seals end
+
+local S = { active = nil, stored = nil, stacks = 0, expire = 0, spent = 0, spentAt = -100, combat = false, swings = 0, secretCasts = 0, secretSwings = 0 }
+OwlSeals = S
+
+local function IsPaladin()
+  local ok, _, class = pcall(UnitClass, "player")
+  return ok and class == "PALADIN"
+end
+
+-- the seal on you, read from your buffs when the game allows it (out of a fight)
+local function AurasHidden()
+  if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+    local ok, secret = pcall(C_Secrets.ShouldAurasBeSecret)
+    if ok and not Secret(secret) then return secret and true or false end
+    return true
+  end
+  return false
+end
+local function ReadSeal()
+  if AurasHidden() or not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return false end
+  for i = 1, 40 do
+    local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+    if not ok or not aura then break end
+    local name = aura.name
+    if Secret(name) then return false end
+    if type(name) == "string" and name:find("^Seal of ") then S.active = name return true end
+  end
+  S.active = nil
+  return true
+end
+
+local function SpellName(id)
+  if C_Spell and C_Spell.GetSpellName then
+    local ok, name = pcall(C_Spell.GetSpellName, id)
+    if ok and not Secret(name) and type(name) == "string" then return name end
+  end
+  if GetSpellInfo then
+    local ok, name = pcall(GetSpellInfo, id)
+    if ok and not Secret(name) and type(name) == "string" then return name end
+  end
+  return nil
+end
+
+local function Chime()
+  if DB().sound == false then return end
+  if type(PlaySound) == "function" then pcall(PlaySound, 856, "SFX") end
+end
+
+function S.Swing()
+  S.swings = S.swings + 1
+  if not S.active then return end
+  local now = Now()
+  if S.stacks > 0 and now > S.expire then S.stacks, S.stored = 0, nil end
+  if S.stacks > 0 and S.stored ~= S.active then
+    S.spent, S.spentAt = S.stacks, now
+    S.stacks, S.stored = 1, S.active
+  else
+    local before = S.stacks
+    S.stored = S.active
+    S.stacks = math.min(MAX, S.stacks + 1)
+    if before < MAX and S.stacks == MAX and S.active == MAIN then Chime() end
+  end
+  S.expire = now + LAST
+end
+
+function S.Cast(spellID)
+  if Secret(spellID) then S.secretCasts = S.secretCasts + 1 return end
+  local name = SpellName(spellID)
+  if name and name:find("^Seal of ") then S.active = name end
+end
+
+-- what to tell him: the words, and whether they should pulse
+function S.Advice()
+  local now = Now()
+  if S.stacks > 0 and now > S.expire then S.stacks, S.stored = 0, nil end
+  if not S.active then return S.combat and "NO SEAL" or "", false end
+  if now - S.spentAt < 1.2 then return "+" .. S.spent .. " RELEASED", false end
+  if S.stacks > 0 and S.stored ~= S.active then return "HIT!", true end
+  if S.active == MAIN then
+    if S.stacks >= MAX then return "SWITCH SEAL", true end
+    return "", false
+  end
+  return "BACK TO COMMAND", false
+end
+
+-- ---------- the little display ----------
+local f = CreateFrame("Frame", "OwlSealsFrame", UIParent)
+f:SetSize(120, 46)
+f:SetPoint("CENTER", UIParent, "CENTER", 0, -170)
+if f.SetFrameStrata then f:SetFrameStrata("MEDIUM") end
+if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+f:SetMovable(true)
+f:EnableMouse(false)
+f:RegisterForDrag("LeftButton")
+f:SetScript("OnDragStart", function(self) if S.unlocked or O.unlocked then self:StartMoving() end end)
+f:SetScript("OnDragStop", function(self)
+  self:StopMovingOrSizing()
+  local x, y = self:GetCenter()
+  local s, u = self:GetEffectiveScale(), UIParent:GetEffectiveScale()
+  if x and y and u and u > 0 then DB().pos = { x * s / u, y * s / u } end
+end)
+f.back = f:CreateTexture(nil, "BACKGROUND")
+f.back:SetAllPoints()
+f.back:SetColorTexture(0, 0, 0, 0)
+-- Everything hangs from the middle of the frame, one under the other, so it all lines up:
+--   the seal's name, then a triforce whose three triangles fill as copies are stored, then the advice.
+-- The two pictures live in OwlHUD's Media folder. Until the game has been restarted since they arrived
+-- (it only finds new files when it starts), three plain squares stand in.
+f:SetSize(170, 104)
+local TRI, TRI_BACK = "Interface\\AddOns\\OwlHUD\\Media\\seal_tri.tga", "Interface\\AddOns\\OwlHUD\\Media\\seal_tri_back.tga"
+f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+f.name:SetPoint("TOP", f, "TOP", 0, 0)
+pcall(f.name.SetFont, f.name, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
+f.tri = f:CreateTexture(nil, "BORDER")
+f.tri:SetSize(64, 64)
+f.tri:SetPoint("TOP", f, "TOP", 0, -18)
+do
+  local ok, loaded = pcall(f.tri.SetTexture, f.tri, TRI_BACK)
+  local okG, got = pcall(f.tri.GetTexture, f.tri)
+  f.useTri = ok and loaded ~= false and okG and got ~= nil and got ~= ""
+end
+f.pips = {}
+if f.useTri then
+  -- first copy bottom-left, second bottom-right, third on top
+  local SPOT = { { 6, 34 }, { 32, 34 }, { 19, 11.5 } }
+  for i = 1, MAX do
+    local pip = f:CreateTexture(nil, "ARTWORK")
+    pip:SetSize(26, 26)
+    pip:SetPoint("TOPLEFT", f.tri, "TOPLEFT", SPOT[i][1], -SPOT[i][2])
+    pip:SetTexture(TRI)
+    f.pips[i] = pip
+  end
+else
+  f.tri:SetColorTexture(0, 0, 0, 0)
+  for i = 1, MAX do
+    local rim = f:CreateTexture(nil, "BORDER")
+    rim:SetSize(26, 26)
+    rim:SetPoint("TOP", f, "TOP", (i - 2) * 32, -36)
+    rim:SetColorTexture(0.05, 0.04, 0.02, 0.85)
+    local pip = f:CreateTexture(nil, "ARTWORK")
+    pip:SetSize(20, 20)
+    pip:SetPoint("CENTER", rim, "CENTER", 0, 0)
+    pip:SetColorTexture(1, 1, 1, 1)
+    f.pips[i] = pip
+  end
+end
+f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+f.text:SetPoint("TOP", f, "TOP", 0, -86)
+pcall(f.text.SetFont, f.text, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
+f:Hide()
+
+local function Place()
+  local pos = DB().pos
+  f:ClearAllPoints()
+  if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
+    f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+  else
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, -170)
+  end
+  f:SetScale(tonumber(DB().scale) or 1)
+end
+
+local function Draw()
+  local words, pulse = S.Advice()
+  local gold = S.stored == MAIN or (S.stacks == 0 and S.active == MAIN)
+  -- colour says it too: Command is blue, any other seal is red
+  for i = 1, MAX do
+    local pip = f.pips[i]
+    local r, g, b, a = 0.28, 0.25, 0.22, 0.8
+    if i <= S.stacks then
+      if gold then r, g, b, a = 0.35, 0.65, 1, 1 else r, g, b, a = 1, 0.32, 0.25, 1 end
+    end
+    if f.useTri then pip:SetVertexColor(r, g, b, a) else pip:SetColorTexture(r, g, b, a) end
+  end
+  f.text:SetText(words)
+  f.name:SetText(S.active or "")
+  if S.active == MAIN then f.name:SetTextColor(0.45, 0.72, 1) else f.name:SetTextColor(1, 0.4, 0.32) end
+  local a = pulse and (0.55 + 0.45 * math.abs(math.sin(Now() * 5))) or 1
+  f.text:SetAlpha(a)
+  if words == "SWITCH SEAL" or words == "HIT!" then f.text:SetTextColor(1, 0.85, 0.3) else f.text:SetTextColor(0.85, 0.85, 0.8) end
+  f.back:SetColorTexture(0, 0, 0, (S.unlocked or O.unlocked) and 0.5 or 0)
+end
+
+local tick = 0
+local driver = CreateFrame("Frame")
+driver:SetScript("OnUpdate", function(_, e)
+  tick = tick + e
+  if tick < 0.05 then return end
+  tick = 0
+  if not S.ready then return end
+  if S.demoUntil and Now() > S.demoUntil then S.demoUntil = nil S.stacks, S.stored = 0, nil ReadSeal() end
+  -- in a fight, and for three seconds after it: stored copies no longer keep it on the screen for their full fifteen
+  -- (/owl unlock moves it along with everything else of hers)
+  local free = (S.unlocked or O.unlocked) and true or false
+  if free ~= S.mouse then S.mouse = free f:EnableMouse(free) end
+  local show = DB().on ~= false and (free or S.demoUntil or S.combat or (S.stacks > 0 and Now() - (S.leftAt or -100) < 3))
+  if show then
+    if not f:IsShown() then f:Show() end
+    Draw()
+  elseif f:IsShown() then
+    f:Hide()
+  end
+end)
+
+-- ---------- what the game tells us ----------
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function(_, event, a1, a2, a3)
+  if event == "PLAYER_LOGIN" then
+    if rawget(_G, "OwlSeals") ~= S then return end          -- the old separate OwlSeals addon is still loaded: it keeps the job
+    -- once: the place and choices kept by the old separate addon come along
+    local old = rawget(_G, "OwlSealsDB")
+    if type(old) == "table" and not DB().moved then
+      local d = DB()
+      d.moved = true
+      for _, k in ipairs({ "pos", "scale", "on", "sound" }) do if d[k] == nil then d[k] = old[k] end end
+    end
+    if not IsPaladin() then return end
+    S.ready = true
+    Place()
+    ReadSeal()
+    for _, name in ipairs({ "PLAYER_SWING", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ENTERING_WORLD" }) do
+      pcall(ev.RegisterEvent, ev, name)
+    end
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
+  elseif event == "PLAYER_SWING" then
+    -- (duration, kind): kind 2 is a ranged shot, which stores nothing
+    if Secret(a2) then S.secretSwings = S.secretSwings + 1 elseif a2 == 2 then return end
+    S.Swing()
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    S.Cast(a3)
+  elseif event == "UNIT_AURA" or event == "PLAYER_ENTERING_WORLD" then
+    if not S.demoUntil then ReadSeal() end
+  elseif event == "PLAYER_REGEN_DISABLED" then
+    S.combat = true
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    S.combat = false
+    S.leftAt = Now()
+    if not S.demoUntil then ReadSeal() end
+  elseif event == "PLAYER_DEAD" then
+    S.stacks, S.stored, S.active = 0, nil, nil
+  end
+end)
+
+-- ---------- /seals ----------
+SLASH_OWLSEALS1, SLASH_OWLSEALS2 = "/seals", "/owlseals"
+SlashCmdList["OWLSEALS"] = function(msg)
+  msg = (msg or ""):lower():match("^%s*(.-)%s*$")
+  if not S.ready then Print("this one is for paladins.") return end
+  if msg == "move" then
+    S.unlocked = not S.unlocked
+    Print(S.unlocked and "drag the counter where you want it, then type /owl seals move again to lock it." or "locked in place.")
+  elseif msg == "reset" then
+    DB().pos, DB().scale = nil, nil
+    Place()
+    Print("back to its starting place and size.")
+  elseif msg == "sound" then
+    DB().sound = DB().sound == false
+    Print("the soft tick at three copies: " .. (DB().sound and "|cff40ff40on|r" or "|cffff4040off|r"))
+  elseif msg == "big" or msg == "small" or msg == "normal" then
+    DB().scale = msg == "big" and 1.4 or (msg == "small" and 0.8 or 1)
+    Place()
+    Print("size: " .. msg)
+  elseif msg == "off" or msg == "on" then
+    DB().on = msg == "on"
+    Print("counter " .. (DB().on and "|cff40ff40on|r" or "|cffff4040off|r"))
+  elseif msg == "test" then
+    S.active, S.stored, S.stacks, S.expire, S.demoUntil = MAIN, MAIN, MAX, Now() + 8, Now() + 8
+    Print("this is what three copies looks like. It clears in a few seconds.")
+  elseif msg == "status" then
+    Print("seal: " .. tostring(S.active) .. "  stored: " .. tostring(S.stored) .. " x" .. S.stacks .. "  swings seen: " .. S.swings
+      .. "  hidden casts: " .. S.secretCasts .. "  hidden swing kinds: " .. S.secretSwings)
+  else
+    Print("three pips fill as you swing. At three it says SWITCH SEAL: cast Seal of Righteousness, land one hit, go back to Command.")
+    Print("/owl seals move, big, small or normal, sound, test, off or on, reset, status.  (/seals works as well.)")
+  end
+end
+O.commands.seals = function(arg) SlashCmdList["OWLSEALS"](tostring(arg or "")) end
+O.commands.sealstoggle = function() SlashCmdList["OWLSEALS"](DB().on == false and "on" or "off") end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Seal counter", { { "Seal counter in a fight (paladins)", "sealstoggle", function() return DB().on ~= false end } } } end
+end)()
+
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Her settings are one page of switches now: /owl ai status, or Settings on her wheel. And the seal counter is part of OwlHUD (/owl seals); the separate OwlSeals addon is no longer needed.",
   "Her wheel: one button for talk, say it again, lead the way, answering whispers, open mic, her remarks and her voice. /owl wheel opens it, the same button moves to the next choice, and when you stop the lit one is done. /owl wheel lt rt up puts it on your controller (only into an empty slot).",
   "Her answers now come up in a small box beside her, not as lines in chat. Drag it where you like; /owl panel shows the last one again, /owl panel chat keeps a copy in chat.",
   "She looks for an answer sooner and more often, so it shows closer to the moment it is ready. And she speaks up on her own now (that never worked before): /owl chipin off, rare, some or often.",
