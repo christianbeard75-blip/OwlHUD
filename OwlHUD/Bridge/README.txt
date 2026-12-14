@@ -9,7 +9,7 @@ What you need
 
 Starting it
   Double-click "Start Owl Bridge.bat" and leave the window open while you play.
-  The first time, it makes 100 small "OwlHUD mail" addons and some silent sound files.
+  The first time, it makes 100 small "OwlHUD mail" addons.
   The game only finds new files when it starts, so exit the game fully and start it again once.
   Leave the "OwlHUD mail" addons ticked in the AddOns list.
 
@@ -31,6 +31,7 @@ Open mic (/owl openmic in the game)
   thing you say to ElevenLabs to be turned into words, and the owl answers what is meant for him and lets the rest pass.
   It stops when you turn it off in the game, and when the game is closed. "openGate" in config.json is how loud a sound
   must be to count as speech (raise it if noises set him off).
+  Open-mic answers are spoken only: for an arrow, map pins or a command, use the talk button.
 
 How it works
   The addon paints your question as a strip of coloured squares in the top-left corner of the screen for a moment.

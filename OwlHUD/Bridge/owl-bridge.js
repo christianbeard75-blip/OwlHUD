@@ -4,12 +4,12 @@
 //   Out of the game: the addon paints the question as a strip of coloured squares in the top-left corner of the game
 //                    window. capture.ps1 reads those squares off the screen and hands them to this program.
 //   Into the game:   this program writes the answer into small load-on-demand addons (OwlMail_001 ...), which the game
-//                    reads from disk at the moment it loads one, and "rings" by writing a silent sound over an empty file.
+//                    reads from disk at the moment it loads one. (The game opens them on a timer.)
 //
 // It reads nothing from the game's memory and presses no keys. It needs Node.js and no other packages.
 //
 //   node owl-bridge.js            run the bridge
-//   node owl-bridge.js setup      create the mailboxes and signal files, then stop
+//   node owl-bridge.js setup      create the mailboxes, then stop
 //   node owl-bridge.js test "Where is Hogger?"     ask the AI directly, without the game
 //   node owl-bridge.js selftest   check the decoder and the file writer
 'use strict';
@@ -18,7 +18,7 @@ const path = require('path');
 const os = require('os');
 const cp = require('child_process');
 
-const SLOTS = 100, IDS = 200, REQS = 600, COLS = 200, ROWS = 100;
+const SLOTS = 100, IDS = 200, COLS = 200, ROWS = 100;
 const MAGIC1 = 0xB7, MAGIC2 = 0x0A;
 
 const HERE = __dirname;
@@ -26,7 +26,6 @@ const paths = {
   owlhud: process.env.OWL_BRIDGE_OWLHUD || path.resolve(HERE, '..'),
 };
 paths.addons = process.env.OWL_BRIDGE_ADDONS || path.resolve(paths.owlhud, '..');
-paths.ai = path.join(paths.owlhud, 'Media', 'ai');
 paths.data = process.env.OWL_BRIDGE_DATA || HERE;
 paths.config = path.join(paths.data, 'config.json');
 paths.state = path.join(paths.data, 'state.json');
@@ -50,8 +49,6 @@ const DEFAULTS = {
   sttModel: 'scribe_v2',  // the ElevenLabs model that turns your speech into words
   eyes: true,             // lets him take one picture of the game window when you ask him to look at something
   effort: 'low',          // how hard the AI thinks before it answers: low is quickest and plenty for talk; medium or high for more careful answers
-  wakeConfidence: 0.8,    // hands-free: how sure Windows must be that it heard his name (0 to 1). Raise it if he wakes by mistake, lower it if he does not hear you
-  wakeWords: '',          // hands-free: what wakes him, separated by commas. Empty: his name, and "hey" with his name
   openGate: 500,          // open mic: how loud a sound must be to count as speech. Raise it (800, 1200) if noises set him off, lower it if he misses you
   openQuietMs: 1100,      // open mic: how long a pause ends what you were saying, in thousandths of a second
   openBeep: true,         // open mic: a short beep when he has caught something you said
@@ -141,52 +138,11 @@ function parsePayload(buf) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// the mailboxes and the signal files
+// the mailboxes
 // ---------------------------------------------------------------------------------------------------------------
-function silentWav() {
-  const rate = 22050, samples = 1102;                       // a twentieth of a second of nothing
-  const data = Buffer.alloc(samples * 2);
-  const head = Buffer.alloc(44);
-  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVE', 8);
-  head.write('fmt ', 12); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
-  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
-  head.write('data', 36); head.writeUInt32LE(data.length, 40);
-  return Buffer.concat([head, data]);
-}
-// a short, silent Ogg Vorbis sound. (The game plays .ogg and .mp3; it will not play a .wav, which is what these were at first.)
-const SILENT_OGG = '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ABhwAAAIMKEMFBqyIgCIAgAAnHPOOeecc84555xzzjnnnHPOOecYY4wxxhhjjDHGGGOMMcYYY4wxxhhjjDHGGGOMMcYEAOxEOADsRFgIhYasBADCAQAAhBSCklIppZQSOeeklFJKKaWUyEEIpZRSSimlRNJJKaWUUkoppXFQSimllFJKKaGUUkoppZRSSgmllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoBACYPDgBQCTbOsJJ0VjgaXGjISgAgNwAAUIo5xiSUkEpIJYQQSuUYhM5JCSm1VkIKrYQKOmido5BSS62VlEpJmYQQQiihhFJaKSW1UjIIoYRQSgghpVJKCaFlUEIKJZSUUkkttFRKySCEUFoJqZXUWgollZRBKamEklIqrbWUSkqtg9JSKa211kpKIZWWUgelpJZSKaW1FkprrbVOUiktpNZSa62VVkopnaWUSkmttZZaaymlVkIprbTSWikltdZSay2V1FpLraXWUmutpdZKKSWlllprrbWWWioptZRCKaWVkkJqqaXWSiothNBSSaWVVlprKaWUSigllZRaKqm1llJopYXSSkklpZZKKiml1FIqoZQSUiqhldRSa6mllkoqLbXUUiuplJZKSqkUAAB04AAAEGBEpYXYacaVR+CIQoYJKAAAEAQAGIiQmUCgAAoMZADAAUKCFABQWGAoXeiCECJIF0EWD1w4ceOJG07o0AYAGIiQmQChGCIkZAPABEWFdACwuMAoXeiCECJIF0EWD1w4ceOJG07o0AIBAAAAAAACAB8AAAcGEBHRXIbGBkeHxwdIiAgAAAAAAAAAAAAAAIBPZ2dTAATkBgAAAAAAAKuIEtYCAAAAMdoNAAUBAQEBAQAAAAAA';
-const silentOgg = () => Buffer.from(SILENT_OGG, 'base64');
 const mailName = (i) => 'OwlMail_' + pad3(i);
-// Every signal is rung two ways, a sound file and a font file, because game clients differ in which of the two they can
-// tell from an empty file. The game tests both when it starts and uses the one that works.
-const RING_TTF = 'AAEAAAAKAIAAAwAgT1MvMkUARDUAAAEoAAAAYGNtYXAAdABcAAABkAAAADxnbHlmTjxOOgAAAdQAAAA0aGVhZC/uVVwAAACsAAAANmhoZWEFegH2AAAA5AAAACRobXR4ArwAyAAAAYgAAAAIbG9jYQANACcAAAHMAAAACG1heHAABQAGAAABCAAAACBuYW1lTEaK1AAAAggAAABgcG9zdAAIACQAAAJoAAAAKAABAAAAAQAAdS2wTV8PPPUAAwPoAAAAAOdACOAAAAAA50AI4ABkAAAB9AK8AAAAAwACAAAAAAAAAAEAAAMg/zgAAAJYAGQAZAH0AAEAAAAAAAAAAAAAAAAAAAABAAEAAAADAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwJYAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAACAAQQMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAACWABkAGQAZAAAAAIAAAADAAAAFAADAAEAAAAUAAQAKAAAAAYABAABAAIAIABB//8AAAAgAEH////h/8EAAQAAAAAAAAAAAA0ADQAaAAEAZAAAAfQCvAADAAAzESERZAGQArz9RAAAAQBkAAAB9AK8AAMAADMRIRFkAZACvP1EAAAAAAQANgABAAAAAAABAAcAAAABAAAAAAACAAcABwADAAEECQABAA4ADgADAAEECQACAA4AHE93bFJpbmdSZWd1bGFyAE8AdwBsAFIAaQBuAGcAUgBlAGcAdQBsAGEAcgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAADACQ=';
-// The game turns a font into its own form before using it, and the tiny font above did not pass. So the ring is a
-// copy of a real font already on this PC: "ringFont" in config.json, else one that another addon ships, else Arial.
-let ringFontBytes = null;
-function ringTtf() {
-  if (ringFontBytes) return ringFontBytes;
-  const cfg = readJson(paths.config, {});
-  const addons = paths.addons;
-  // (a font the game is already known to load comes first: MelloUI's are in use on this PC)
-  const tries = [cfg.ringFont, path.join(addons, 'MelloUI', 'Media', 'Fonts', 'Fredoka', 'Fredoka-Regular.ttf'), path.join(addons, 'MelloUI', 'Media', 'Fonts', 'Prototype.ttf'),
-    path.join(addons, 'Details', 'fonts', 'Accidental Presidency.ttf'), path.join(addons, 'Plater', 'fonts', 'Accidental Presidency.ttf'),
-    path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', 'arial.ttf')];
-  for (const f of tries) {
-    try { if (f && fs.existsSync(f) && fs.statSync(f).size > 1000) { ringFontBytes = fs.readFileSync(f); ringFontBytes.from = f; return ringFontBytes; } } catch (e) { /* next */ }
-  }
-  ringFontBytes = Buffer.from(RING_TTF, 'base64');
-  ringFontBytes.from = 'the small one built in';
-  return ringFontBytes;
-}
-// a small real picture (16 by 16, plain white), for the same test with pictures
-function ringTga() {
-  const head = Buffer.from([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 16, 0, 32, 8]);
-  return Buffer.concat([head, Buffer.alloc(16 * 16 * 4, 255)]);
-}
-const EXTS = ['ogg', 'ttf'];
-const ringBytes = (ext) => (ext === 'ttf' ? ringTtf() : silentOgg());
-const signalFile = (kind, id, ext) => path.join(paths.ai, kind, pad3(id) + '.' + (ext || 'ogg'));
-const kindCount = (kind) => (kind === 'req' ? REQS : IDS);
+// (There were signal files here once, which the bridge rewrote to tell the game an answer was ready. This game cannot
+// tell a rewritten file from the one it saw at start-up, so the game opens its mailboxes on a timer instead.)
 function interfaceNumber() {
   try {
     const m = fs.readFileSync(path.join(paths.owlhud, 'OwlHUD.toc'), 'utf8').match(/^##\s*Interface:\s*([\d, ]+)/m);
@@ -208,28 +164,6 @@ function mailToc(i) {
 // make sure every file the game must know about at start-up exists. Returns how many were missing.
 function setup() {
   let made = 0;
-  for (const kind of ['ack', 'sig', 'req', 'ctl']) fs.mkdirSync(path.join(paths.ai, kind), { recursive: true });
-  for (const kind of ['ack', 'sig', 'req']) {
-    for (let id = 1; id <= kindCount(kind); id++) {
-      for (const ext of EXTS) {
-        const f = signalFile(kind, id, ext);
-        if (!fs.existsSync(f)) { fs.writeFileSync(f, ''); made++; }
-      }
-    }
-  }
-  for (const ext of EXTS) {
-    const empty = path.join(paths.ai, 'ctl', 'empty.' + ext), valid = path.join(paths.ai, 'ctl', 'valid.' + ext);
-    if (!fs.existsSync(empty) || fs.statSync(empty).size !== 0) { fs.writeFileSync(empty, ''); made++; }
-    const want = ringBytes(ext);
-    if (!fs.existsSync(valid) || fs.statSync(valid).size !== want.length) { fs.writeFileSync(valid, want); if (!fs.existsSync(valid)) made++; }
-  }
-  // pictures: a real one, an empty one, and one that is empty until the game has started
-  const tga = (name) => path.join(paths.ai, 'ctl', name + '.tga');
-  try {
-    if (!fs.existsSync(tga('valid')) || fs.statSync(tga('valid')).size !== ringTga().length) { const fresh = !fs.existsSync(tga('valid')); fs.writeFileSync(tga('valid'), ringTga()); if (fresh) made++; }
-    if (!fs.existsSync(tga('empty')) || fs.statSync(tga('empty')).size !== 0) { const fresh = !fs.existsSync(tga('empty')); fs.writeFileSync(tga('empty'), ''); if (fresh) made++; }
-    if (!fs.existsSync(tga('flip'))) { fs.writeFileSync(tga('flip'), ''); made++; }
-  } catch (e) { /* the folder is read-only: said elsewhere */ }
   for (let i = 1; i <= SLOTS; i++) {
     const dir = path.join(paths.addons, mailName(i));
     const toc = path.join(dir, mailName(i) + '.toc');
@@ -241,31 +175,6 @@ function setup() {
     if (!fs.existsSync(inbox)) { fs.writeFileSync(inbox, 'OwlHUD_Mail = { v = 1, stamp = 0, replies = {} }\r\n'); made++; }
   }
   return made;
-}
-function raise(kind, id) {
-  let ok = false;
-  for (const ext of EXTS) {
-    try { fs.writeFileSync(signalFile(kind, id, ext), ringBytes(ext)); ok = true; }
-    catch (e) { log('could not ring', kind, pad3(id), ext, e.message); }
-  }
-  return ok;
-}
-const isRung = (kind, id) => { try { return fs.statSync(signalFile(kind, id, 'ttf')).size > 0; } catch (e) { return false; } };
-// a rung file stays rung for as long as the game runs, so they are emptied only when the game has been started afresh
-function lowerAll() {
-  let n = 0;
-  for (const kind of ['ack', 'sig', 'req']) {
-    for (let id = 1; id <= kindCount(kind); id++) {
-      let rung = false;
-      for (const ext of EXTS) {
-        const f = signalFile(kind, id, ext);
-        try { if (fs.existsSync(f) && fs.statSync(f).size > 0) { fs.writeFileSync(f, ''); rung = true; } } catch (e) { /* in use */ }
-      }
-      if (rung) n++;
-    }
-  }
-  try { fs.writeFileSync(path.join(paths.ai, 'ctl', 'flip.tga'), ''); } catch (e) { /* in use */ }
-  return n;
 }
 // a Lua string that holds exactly this text. The answer is data: nothing the AI writes is ever run as code.
 function luaString(text) {
@@ -840,43 +749,21 @@ function createBridge(cfg, opts) {
   B.onGame = (pid, started) => {
     const tag = pid + ':' + started;
     if (state.game !== tag) {
-      const n = lowerAll();
       state.game = tag;
       writeJson(paths.state, state);
-      log('the game is running (process ' + pid + ').' + (n ? ' Reset ' + n + ' signals from last time.' : ''));
+      log('the game is running (process ' + pid + ').');
     }
   };
-  // what the game says about itself with every frame: which wake signal it is watching, whether it can hear my ring,
-  // and whether hands-free or the open microphone is wanted
+  // what the game says about itself with every frame: whether the open microphone is wanted
   let last = null;                 // the newest facts the game sent, for when he speaks with the microphone open
   const beacons = new Set();
   const note = (frame, q) => {
-    const hands = q.flags.includes('w'), open = q.flags.includes('m');
-    const w = /(?:^|;)w=(\d+)/.exec(q.more), c = /(?:^|;)c=([a-z-])/.exec(q.more), bits = /(?:^|;)s=([01]+)/.exec(q.more);
-    const ring = c ? c[1] : '';
-    const probe = /(?:^|;)d=([^;]*)/.exec(q.more), flip = /(?:^|;)f=([01-]+)/.exec(q.more), pics = /(?:^|;)x=([^;]*)/.exec(q.more);
-    const report = bits ? bits[1] + ring + '|' + (probe ? probe[1] : '') + '|' + (flip ? flip[1] : '') + '|' + (pics ? pics[1] : '') : '';
-    // two signals and a picture are rung just so the game can say whether it notices a ring made after it started
-    if (flip && state.testRung !== state.game) {
-      state.testRung = state.game;
-      raise('req', REQS); raise('req', REQS - 1);
-      try { fs.writeFileSync(path.join(paths.ai, 'ctl', 'flip.tga'), ringTga()); } catch (e) { /* no matter */ }
-      log('rang the test signals, to learn whether the game notices a ring made while it is running (the ring is a copy of ' + ringTtf().from + ')');
-    }
-    if (report && state.ringSeen !== report) {
-      const t = (ch) => (ch === '1' ? 'yes' : 'no');
-      log('the game says about my ring: a sound plays ' + t(bits[1][0]) + ' / an empty one plays ' + t(bits[1][1]) + '; a font loads ' + t(bits[1][2]) + ' / an empty one loads ' + t(bits[1][3])
-        + '; heard my last ring ' + t(bits[1][4]) + (probe ? '; font test ' + probe[1] : '') + (flip ? '; test rings ' + flip[1] : '') + (pics ? '; pictures ' + pics[1] : '') + '.  ' + (ring === 't' ? 'It listens for the font ring.' : ring === 'o' ? 'It listens for the sound ring.' : 'It cannot hear me, so it checks its mail on a timer.'));
-    }
-    const wake = w ? Math.min(Math.max(parseInt(w[1], 10) || 0, 0), REQS) : 0;
-    if (state.lastId !== frame.id || !!state.handsFree !== hands || !!state.openMic !== open || state.owl !== q.owl || (wake && state.wake !== wake) || (report && state.ringSeen !== report)) {
-      state.lastId = frame.id; state.handsFree = hands; state.openMic = open; state.owl = q.owl;
-      if (wake) state.wake = wake;
-      if (report) { state.ringSeen = report; state.ring = ring; }
+    const open = q.flags.includes('m');
+    if (state.lastId !== frame.id || !!state.openMic !== open || state.owl !== q.owl) {
+      state.lastId = frame.id; state.openMic = open; state.owl = q.owl;
       writeJson(paths.state, state);
     }
     last = q;
-    B.wake(hands && !open, q.owl);
     B.open(open);
   };
   B.onCells = (cells) => {
@@ -888,8 +775,6 @@ function createBridge(cfg, opts) {
     const q = parsePayload(frame.payload);
     if (!q) return null;
     const beacon = q.flags.includes('k');
-    const attach = q.flags.includes('o') && q.flags.includes('l');      // the facts that go with what the open microphone is recording
-    if (!attach) raise('ack', frame.id);
     if (seen.has(q.token)) return seen.get(q.token);
     const sayOnly = q.flags.includes('s');            // something to say aloud in his own manner: a reminder come due
     if ((beacon || sayOnly) && beacons.has(q.token)) return null;
@@ -898,7 +783,6 @@ function createBridge(cfg, opts) {
       if (beacons.size > 60) beacons.clear();
       beacons.add(q.token);
       B.hushEar();
-      B.busy();
       log('a reminder to say (' + pad3(frame.id) + '): ' + q.question);
       aloud(q);
       return null;
@@ -912,13 +796,7 @@ function createBridge(cfg, opts) {
     seen.set(q.token, reply);
     replies.push(reply);
     while (replies.length > 12) seen.delete(replies.shift().token);
-    if (attach) {
-      if (ear && ear.take) ear.take({ q, id: frame.id, reply });
-      else { reply.status = 'done'; reply.skip = true; }             // nothing is being recorded: the game will let it go
-      return reply;
-    }
     B.hushEar();                   // asked the usual way: the open microphone waits its turn
-    B.busy();
     const listen = q.flags.includes('l');
     const chip = q.flags.includes('c');
     log(listen ? 'listening for ' + q.owl + ' (' + pad3(frame.id) + ')...' : (q.flags.includes('r') ? 'a whisper to answer ' : chip ? 'a moment ' : 'question ') + pad3(frame.id) + ' from ' + q.owl + ': ' + q.question);
@@ -1023,8 +901,7 @@ function createBridge(cfg, opts) {
       } else if (r.ok && chip) { remarks.push({ q: q.question, a: reply.text }); while (remarks.length > 8) remarks.shift(); }
       else if (r.ok && !reply.local && !answering) { history.push({ q: q.question, a: reply.text }); while (history.length > 6) history.shift(); }
       if (r.ok && !chip && !opts.memory) saveMemory(memory);
-      if (!(pre && pre.voiceOnly)) { publish(replies); raise('sig', id); }
-      B.busy();
+      if (!(pre && pre.voiceOnly)) publish(replies);
       if (q.flags.includes('v') && reply.text && (r.ok || !chip)) (opts.speak || speak)(aloud, cfg);
       log((answering ? (reply.skip ? 'let pass ' : r.ok ? 'wrote back ' : 'could not write back ') : r.ok ? 'answered ' : 'could not answer ') + pad3(id) + ' in ' + ((Date.now() - began) / 1000).toFixed(1) + 's: ' + reply.text.slice(0, 120).replace(/\s+/g, ' '));
       working--;
@@ -1033,53 +910,6 @@ function createBridge(cfg, opts) {
   };
 
   B.idle = () => chain;
-  // ---- hands-free: when the game says it is wanted (flag w), listen for his name and ring the game to start listening
-  let wake = null, wakeFor = '', busyUntil = 0;
-  B.busy = () => { busyUntil = Date.now() + 2500; };
-  B.wake = (want, owl) => {
-    const words = String(cfg.wakeWords || '').trim() || (owl + ', hey ' + owl);
-    if (!want) { if (wake) { try { wake.kill(); } catch (e) { /* gone */ } wake = null; wakeFor = ''; log('hands-free is off'); } return; }
-    if (wake && wakeFor === words) return;
-    if (wake) { try { wake.kill(); } catch (e) { /* gone */ } }
-    if (process.platform !== 'win32') return;
-    wakeFor = words;
-    let child;
-    try { child = cp.spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'wake.ps1'), '-Words', words, '-Confidence', String(cfg.wakeConfidence || 0.8)], { windowsHide: true }); }
-    catch (e) { log('hands-free could not start:', e.message); return; }
-    wake = child;
-    let buf = '';
-    child.stdout.on('data', (d) => {
-      buf += d;
-      let nl;
-      while ((nl = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
-        if (line.startsWith('READY')) log('hands-free is on: say "' + words.split(',')[0].trim() + '" and wait for the beep');
-        else if (line.startsWith('WAKE')) {
-          if (Date.now() < busyUntil || speaking || working > 0) continue;         // not while he is talking or thinking
-          busyUntil = Date.now() + 6000;
-          const rang = B.ringReq();
-          log('heard his name (' + line.slice(5) + '): ' + (rang ? 'ringing the game on ' + pad3(rang) : 'but the game cannot hear my ring yet (exit the game fully and start it again)'));
-        }
-      }
-    });
-    child.stderr.on('data', (d) => log('hands-free says:', String(d).trim().slice(0, 200)));
-    child.on('close', () => { if (wake === child) { wake = null; wakeFor = ''; } });
-    process.on('exit', () => { try { child.kill(); } catch (e) { /* gone */ } });
-  };
-
-  // ---- waking the game: the game watches a signal of its own choosing (it says which with every frame); I ring that one
-  let spent = 0;
-  B.ringReq = () => {
-    if (state.ring !== 'o' && state.ring !== 't') return 0;
-    const from = state.wake || 1;
-    for (let i = 0; i < 3; i++) {
-      const id = ((from - 1 + i) % REQS) + 1;
-      if (!isRung('req', id)) { raise('req', id); state.wake = (id % REQS) + 1; writeJson(paths.state, state); return id; }
-    }
-    if (Date.now() - spent > 60000) { spent = Date.now(); log('the wake signals the game is watching are all rung already; it will move on to fresh ones by itself'); }
-    return 0;
-  };
   // ---- the open microphone: while the game wants it, listen all the time; each thing said is answered, or let pass
   let openOn = false, ear = null, looping = false, quietUntil = 0, noKey = 0;
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -1092,7 +922,7 @@ function createBridge(cfg, opts) {
         '-WaitSec', '300', '-MaxSec', String(cfg.openMaxSec || 25), '-QuietMs', String(cfg.openQuietMs || 1100), '-Gate', String(cfg.openGate || 500), '-Beep', cfg.openBeep === false ? '0' : '1'], { windowsHide: true });
     } catch (e) { return resolve({ spoke: false, error: e.message }); }
     mine.child = child;
-    child.stdout.on('data', (d) => { out += d; if (!mine.onset && /SPEECH/.test(out)) { mine.onset = true; onSpeech(); } });
+    child.stdout.on('data', (d) => { out += d; if (!mine.onset && /SPEECH/.test(out)) { mine.onset = true; if (onSpeech) onSpeech(); } });
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => resolve({ spoke: false, error: e.message }));
     child.on('close', (code) => {
@@ -1101,7 +931,6 @@ function createBridge(cfg, opts) {
       resolve({ spoke, wav, info: (out.match(/DONE.*/) || [''])[0].trim(), error: code !== 0 && !mine.aborted && !/DONE/.test(out) ? (err || 'the microphone stopped').trim().slice(0, 200) : '' });
     });
   }));
-  const drop = (f) => { if (f && f.reply.status === 'working') { f.reply.status = 'done'; f.reply.skip = true; } };
   async function loop() {
     if (looping) return;
     looping = true;
@@ -1117,29 +946,24 @@ function createBridge(cfg, opts) {
           await sleep(5000);
           continue;
         }
-        const mine = { aborted: false, frame: null, take: null, rang: 0 };
-        let gotFrame;
-        const attached = new Promise((res) => { gotFrame = res; });
-        mine.take = (f) => { if (!mine.frame) { mine.frame = f; gotFrame(f); } };
+        const mine = { aborted: false };
         ear = mine;
-        const out = await record(mine, () => { mine.rang = B.ringReq(); });      // he began to speak: ask the game for a fresh look at things
+        const out = await record(mine, null);
+        ear = null;
         if (mine.aborted || !openOn || !out.spoke) {
           if (out.spoke) { try { fs.unlinkSync(out.wav); } catch (e) { /* none */ } }
-          mine.take = null; drop(mine.frame); ear = null;
           if (out.error) { log('open mic, the microphone: ' + out.error); await sleep(5000); }
           continue;
         }
-        let f = mine.frame;
-        if (!f && mine.rang) f = await Promise.race([attached, sleep(2500).then(() => null)]);
-        mine.take = null; ear = null;
-        if (!f && !last) {
+        if (!last) {
           log('open mic: I heard you, but the game has not told me anything yet. Type /owl openmic on in the game.');
           try { fs.unlinkSync(out.wav); } catch (e) { /* none */ }
           continue;
         }
-        const q = f ? f.q : Object.assign({}, last, { token: '', question: '' });
+        // answered by voice alone, from the newest facts the game sent: nothing can be handed back to the game from here
+        const q = Object.assign({}, last, { token: '', question: '' });
         q.open = true;
-        await run(q, f ? f.id : 0, f ? f.reply : { token: '', id: 0, status: 'working', text: '' }, { wav: out.wav, voiceOnly: !f });
+        await run(q, 0, { token: '', id: 0, status: 'working', text: '' }, { wav: out.wav, voiceOnly: true });
       }
     } finally { looping = false; ear = null; }
   }
@@ -1151,7 +975,7 @@ function createBridge(cfg, opts) {
     if (want) loop(); else B.hushEar();
   };
   // the game has gone: nothing listens while nobody is playing
-  B.onNoGame = () => { B.open(false); B.wake(false); };
+  B.onNoGame = () => { B.open(false); };
   return B;
 }
 function startEye(bridge) {
@@ -1243,7 +1067,7 @@ async function main() {
   console.log('  Owl Bridge. Leave this window open while you play; close it to stop.');
   console.log('');
   const made = setup();
-  if (made) log('first run: made ' + made + ' mailbox and signal files. EXIT THE GAME FULLY AND START IT AGAIN so it finds them.');
+  if (made) log('first run: made ' + made + ' mailbox files. EXIT THE GAME FULLY AND START IT AGAIN so it finds them.');
   log(elevenKey() ? 'ElevenLabs key found: he speaks in an ElevenLabs voice and can hear you.' : 'no ElevenLabs key (elevenlabs-key.txt): he speaks in a Windows voice and cannot hear you.');
   log('answers come from: ' + cfg.agent + ' (' + cfg.model + ')' + (findClaude(cfg) ? '' : '   NOTE: Claude Code was not found on this PC'));
   process.on('SIGINT', () => process.exit(0));
@@ -1279,5 +1103,5 @@ function selftest() {
   process.exitCode = bad ? 1 : 0;
 }
 
-module.exports = { replyPrompt, chipPrompt, takeMemory, memoryLines, PERSONAS, takeDo, isLocal, elevenKey, speak, hush, takePins, decodeCells, encodeCells, parsePayload, luaString, inboxText, setup, publish, raise, lowerAll, isRung, words, createBridge, tidy, silentWav, signalFile, mailName, paths, DEFAULTS, SLOTS, IDS, REQS };
+module.exports = { replyPrompt, chipPrompt, takeMemory, memoryLines, PERSONAS, takeDo, isLocal, elevenKey, speak, hush, takePins, decodeCells, encodeCells, parsePayload, luaString, inboxText, setup, publish, words, createBridge, tidy, mailName, paths, DEFAULTS, SLOTS, IDS };
 if (require.main === module) main().catch((e) => { log('stopped:', e && e.stack || e); process.exitCode = 1; });
