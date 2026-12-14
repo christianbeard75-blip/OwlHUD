@@ -14205,7 +14205,7 @@ local function BuildSettings(page)
   local PLAN = {
     { "Audio", { "sound", "talksound", "hootstoggle", "hootmusic", "zonesongs", "mymusic", "flightmusic", "flightsong", "zonesound", "marketsplash" } },
     { "Talking", { "tips", "chatty", "voice", "tempercycle", "variety", "flavor", "flytalk", "goalstoggle", "uncanny", "tipnotes", "questhelp", "deep", "bis", "sense", "lfgtoggle", "replies", "online", "dicttoggle", "dictscope", "dictreset", "book" } },
-    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aieyes", "openmic", "autoreply", "aivoice", "paneltoggle", "panelchat", "personanext", "chipin" } },
+    { "Asking the AI", { "aistatus", "aicontext", "aichat", "aieyes", "openmic", "autoreply", "aivoice", "shortcuts", "paneltoggle", "panelchat", "personanext", "chipin" } },
     { "Her look", { "perch", "size-", "size+", "hats", "outfit", "scarftoggle", "fancy", "eyesnext", "eyesbattle", "fortuneeyes", "talkgrow", "windtoggle", "flytest" } },
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
@@ -23107,7 +23107,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 163, 150
+local BUILD, MEDIA_BUILD = 164, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25801,6 +25801,7 @@ if Owl.moreSets then
     { "Open mic: just talk, no button", "openmic", function() return OwlHUDDB.aiOpenMic and true or false end },
     { "Answer my whispers for me", "autoreply", function() return OwlHUDDB.aiAutoReply and (OwlHUDDB.aiAutoReply == "all" and "everyone" or "friends") or false end },
     { "Read her answers out loud", "aivoice", function() return OwlHUDDB.aiVoice ~= false end },
+    { "Wheel and Settings buttons on the screen", "shortcuts", function() return OwlHUDDB.shortcuts ~= false end },
     { "Her answers in a box beside her", "paneltoggle", function() return Owl.panel.On() end },
     { "A copy of her answers in chat", "panelchat", function() return Owl.panel.Chat() end },
     { "Her personality", "personanext", function() local _, name = A.Persona() return name end },
@@ -26201,7 +26202,10 @@ do
     f:SetScript("OnUpdate", function(self)
       if not W.till then return end
       local left = W.till - Now()
-      if left <= 0 then W.Do() return end
+      if left <= 0 then
+        if W.hold then W.hold, W.till = nil, nil self:Hide() else W.Do() end        -- opened by the pointer: it only closes
+        return
+      end
       local part = math.min(1, left / (W.span or WAIT))
       self.bar:SetWidth(math.max(1, 160 * part))
       if self.dots then for d = 1, 36 do self.dots[d]:SetShown(d <= math.ceil(part * 36)) end end
@@ -26234,7 +26238,7 @@ do
   function W.Do()
     local item = W.ITEMS[W.sel]
     if W.f then W.f:Hide() end
-    W.till = nil
+    W.till, W.hold = nil, nil
     if item and item[3] then O.Try("wheel " .. item[1], item[3]) end
   end
   -- the one button: open on the first choice, or move on to the next
@@ -26243,6 +26247,7 @@ do
     local shown = false
     pcall(function() shown = f:IsShown() and true or false end)
     if shown then W.sel = W.sel % #W.ITEMS + 1 else W.sel = 1 end
+    W.hold = nil
     W.span = WAIT + (shown and 0 or 0.35)          -- a little longer on the first, to take in the wheel
     W.till = Now() + W.span
     W.Draw()
@@ -26262,6 +26267,104 @@ do
   end
   O.On("PLAYER_LOGIN", function() if Str(OwlHUDDB.wheelKey) then O.Try("wheel key", W.Bind) end end)
   O.On("PLAYER_REGEN_ENABLED", function() if W.bindLater then O.Try("wheel key", W.Bind) end end)
+  -- opened with the pointer (her two small buttons on the screen): it waits, and nothing is done until a choice is clicked
+  function W.Open()
+    local f = W.Frame()
+    local shown = false
+    pcall(function() shown = f:IsShown() and true or false end)
+    if shown then W.hold, W.till = nil, nil f:Hide() return end
+    W.sel, W.hold, W.span = 1, true, 10
+    W.till = Now() + W.span
+    W.Draw()
+    f:Show()
+  end
+  -- two small buttons on the screen, so nothing has to be typed: her wheel, and her settings. Drag them where you like.
+  W.short = {}
+  function W.Shortcut(key, label, icon, slot, dx, click)
+    if W.short[key] then return W.short[key] end
+    local b = CreateFrame("Button", "OwlHUDShort" .. key, UIParent)
+    b:SetSize(40, 40)
+    local pos = type(OwlHUDDB.shortPos) == "table" and type(OwlHUDDB.shortPos[key]) == "table" and OwlHUDDB.shortPos[key] or nil
+    local perch = _G.OwlHUDPerch
+    if pos then b:SetPoint("CENTER", UIParent, "CENTER", Num(pos[1]) or 0, Num(pos[2]) or 0)
+    elseif type(perch) == "table" then b:SetPoint("TOPLEFT", perch, "BOTTOMLEFT", dx, -8)
+    else b:SetPoint("CENTER", UIParent, "CENTER", -300 + dx, -200) end
+    if b.SetFrameStrata then b:SetFrameStrata("MEDIUM") end
+    if b.SetClampedToScreen then b:SetClampedToScreen(true) end
+    b.rim = b:CreateTexture(nil, "BACKGROUND") b.rim:SetAllPoints() b.rim:SetColorTexture(0.85, 0.66, 0.25, 0.9)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2) b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+    b.icon:SetTexture(icon)
+    if b.icon.SetTexCoord then b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+    b.glow = b:CreateTexture(nil, "OVERLAY") b.glow:SetAllPoints() b.glow:SetColorTexture(1, 1, 1, 0.18) b.glow:Hide()
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.label:SetPoint("TOP", b, "BOTTOM", 0, -1)
+    pcall(b.label.SetFont, b.label, "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+    b.label:SetText(label)
+    if Owl.look.Ready() then
+      local K = Owl.look
+      b.rim:SetTexture(K.LK .. "badge.tga")
+      b.rim:ClearAllPoints() b.rim:SetPoint("CENTER", b, "CENTER", 0, 0) b.rim:SetSize(50, 50)
+      b.icon:ClearAllPoints() b.icon:SetPoint("CENTER", b, "CENTER", 0, 0) b.icon:SetSize(30, 30)
+      if slot then
+        b.icon:SetTexture(K.LK .. "icons.tga")
+        if b.icon.SetTexCoord then b.icon:SetTexCoord((slot - 1) * 0.0625, slot * 0.0625, 0, 1) end
+      else          -- her wheel: a small ring of lights
+        b.icon:Hide()
+        for d = 1, 8 do
+          local t = K.Tex(b, "dot", "ARTWORK")
+          local ang = d * math.pi / 4
+          t:SetSize(d == 2 and 9 or 6, d == 2 and 9 or 6)
+          t:SetPoint("CENTER", b, "CENTER", math.cos(ang) * 12, math.sin(ang) * 12)
+          K.Tint(t, d == 2 and K.teal or { 0.9, 0.9, 1 }, 1)
+        end
+      end
+      b.ring = K.Tex(b, "ring", "OVERLAY")
+      b.ring:SetPoint("CENTER", b, "CENTER", 0, 0) b.ring:SetSize(50, 50)
+      K.Tint(b.ring, K.teal, 0.9)
+      b.glow:SetTexture(K.LK .. "glow.tga")
+      if b.glow.SetBlendMode then b.glow:SetBlendMode("ADD") end
+      b.glow:ClearAllPoints() b.glow:SetPoint("CENTER", b, "CENTER", 0, 0) b.glow:SetSize(84, 84)
+      K.Tint(b.glow, K.teal, 0.8)
+      b.label:ClearAllPoints() b.label:SetPoint("TOP", b, "BOTTOM", 0, -6)
+    end
+    if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
+    b:SetScript("OnClick", function() O.Try("shortcut " .. key, click) end)
+    b:SetScript("OnEnter", function(self) self.glow:Show() end)
+    b:SetScript("OnLeave", function(self) self.glow:Hide() end)
+    b:SetMovable(true)
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function(self) pcall(self.StartMoving, self) end)
+    b:SetScript("OnDragStop", function(self)
+      pcall(self.StopMovingOrSizing, self)
+      local okc, cx, cy = pcall(self.GetCenter, self)
+      local okp, px, py = pcall(UIParent.GetCenter, UIParent)
+      cx, cy, px, py = Num(Plain(cx)), Num(Plain(cy)), Num(Plain(px)), Num(Plain(py))
+      if okc and okp and cx and cy and px and py then
+        if type(OwlHUDDB.shortPos) ~= "table" then OwlHUDDB.shortPos = {} end
+        OwlHUDDB.shortPos[key] = { floor(cx - px + 0.5), floor(cy - py + 0.5) }
+        self:ClearAllPoints() self:SetPoint("CENTER", UIParent, "CENTER", OwlHUDDB.shortPos[key][1], OwlHUDDB.shortPos[key][2])
+      end
+    end)
+    W.short[key] = b
+    return b
+  end
+  function W.Shortcuts()
+    local on = OwlHUDDB.shortcuts ~= false
+    if on then
+      W.Shortcut("Wheel", "Wheel", "Interface\\Icons\\Ability_Hunter_Pet_Owl", nil, 10, W.Open)
+      W.Shortcut("Settings", "Settings", "Interface\\Icons\\INV_Misc_Gear_01", 9, 66, function() Owl.aiSet.Toggle() end)
+    end
+    for _, b in pairs(W.short) do b:SetShown(on) end
+  end
+  O.On("PLAYER_LOGIN", function() O.Try("shortcuts", W.Shortcuts) end)
+  O.commands.shortcuts = function(arg)
+    local w = tostring(arg or ""):lower():gsub("%s+", "")
+    if w == "reset" then OwlHUDDB.shortPos = nil O.Print("my two buttons go back beside me at the next /reload.") return end
+    if w == "on" then OwlHUDDB.shortcuts = nil elseif w == "off" then OwlHUDDB.shortcuts = false else OwlHUDDB.shortcuts = (OwlHUDDB.shortcuts == false) and nil or false end
+    W.Shortcuts()
+    O.Print("my Wheel and Settings buttons on the screen: " .. (OwlHUDDB.shortcuts ~= false and "|cff40ff40on|r. Click one; drag to move it." or "|cffff4040off|r") .. "  (/owl shortcuts, /owl shortcuts reset)")
+  end
   O.commands.wheel = function(arg, raw)
     local text = tostring(raw or arg or ""):lower():gsub("[%+,]", " "):gsub("^%s+", ""):gsub("%s+$", "")
     if text == "" then W.Press() return end
@@ -26788,6 +26891,7 @@ end)()
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Two small buttons beside her now, so nothing has to be typed: Wheel (click it, then click a choice) and Settings (all her switches). Drag them where you like.",
   "A new look for everything of hers, to match her constellation: the answer box, her wheel, her settings page, the seal counter and the emote buttons. Its pictures show once the game has been exited fully and started again.  /owl look plain  goes back.",
   "Her settings are one page of switches now: /owl ai status, or Settings on her wheel. And the seal counter is part of OwlHUD (/owl seals); the separate OwlSeals addon is no longer needed.",
   "Her wheel: one button for talk, say it again, lead the way, answering whispers, open mic, her remarks and her voice. /owl wheel opens it, the same button moves to the next choice, and when you stop the lit one is done. /owl wheel lt rt up puts it on your controller (only into an empty slot).",
