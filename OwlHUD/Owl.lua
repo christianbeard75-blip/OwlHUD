@@ -23090,7 +23090,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 155, 150
+local BUILD, MEDIA_BUILD = 156, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23445,6 +23445,8 @@ end
 O.commands.pins = function()
   local d = Mine()
   O.Print("|cffffd100Pins|r")
+  O.Try("pins on MelloUI's map", P.MelloPins, true)
+  if P.stats.mello then print("  (" .. P.stats.mello .. ")") end
   if #d.pins == 0 then print("  None. Stand somewhere and type: /owl pin the cave with the chest") return end
   for i, p in ipairs(d.pins) do print("  " .. i .. ". |cffffd870" .. tostring(p.name) .. "|r  " .. tostring(p.zone) .. "  " .. math.floor((p.x or 0) * 100) .. ", " .. math.floor((p.y or 0) * 100)) end
   print("  Drop one: /owl pin drop 2")
@@ -23492,6 +23494,26 @@ local function DrawPins()
   P.stats.drawn = n
 end
 P.DrawPins = DrawPins
+-- MelloUI's own map is a window of its own, not the game's world map, so marks drawn on the game's map never show on
+-- it. It takes other addons' pins through MelloUI.Map:AddPin: the pins are handed over there, and again when they change.
+function P.MelloPins(force)
+  local M = type(_G.MelloUI) == "table" and _G.MelloUI.Map or nil
+  if type(M) ~= "table" or type(M.AddPin) ~= "function" then P.stats.mello = "MelloUI's map is not here" return end
+  local list = OwlHUDDB.planPins ~= false and Mine().pins or {}
+  local parts = {}
+  for i, p in ipairs(list) do parts[i] = tostring(p.map) .. ":" .. tostring(p.x) .. ":" .. tostring(p.y) .. ":" .. tostring(p.name) end
+  local sig = table.concat(parts, "|")
+  if not force and sig == P.melloSig then return end
+  P.melloSig = sig
+  pcall(M.ClearPins, M, "OwlHUD")
+  local put, refused = 0, 0
+  for i, p in ipairs(list) do
+    local ok, done = pcall(M.AddPin, M, "OwlHUD", "pin" .. i, p.map, p.x, p.y,
+      { icon = MEDIA .. "plan_pin.tga", size = 26, tip = "|cffffd870" .. tostring(p.name) .. "|r\n" .. Name() .. "'s pin, " .. tostring(p.zone or ""), show = "world" })
+    if ok and done then put = put + 1 else refused = refused + 1 end
+  end
+  P.stats.mello = put .. " on MelloUI's map" .. (refused > 0 and (", " .. refused .. " it would not take") or "")
+end
 -- you have walked up to one
 local near = {}
 local function PinCheck()
@@ -23520,10 +23542,13 @@ ticker:SetScript("OnUpdate", function(_, e)
     if type(wm) == "table" and wm.IsShown and wm:IsShown() then O.Try("plan pins", DrawPins) end
   end
   if slow >= 8 then slow = 0 O.Try("plans", AimCheck) O.Try("plans", PinCheck) end
+  P.melloAcc = (P.melloAcc or 0) + e
+  if P.melloAcc >= 2 then P.melloAcc = 0 O.Try("pins on MelloUI's map", P.MelloPins) end
 end)
 O.commands.planpins = function()
   OwlHUDDB.planPins = OwlHUDDB.planPins == false
   O.Try("plan pins", DrawPins)
+  O.Try("pins on MelloUI's map", P.MelloPins, true)
   O.Print("your pins on the world map" .. (OwlHUDDB.planPins and ": |cff40ff40shown|r" or ": |cffff4040hidden|r"))
 end
 if Owl.moreSets then
@@ -25956,6 +25981,7 @@ end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "His pins now show on MelloUI's map. (They were only ever drawn on the game's own map, which MelloUI replaces.)",
   "/owl ranks checks that every spell on your bars is the best rank you know, and /owl ranks fix swaps in the best ones. You can ask him by voice as well.",
   "The boxes your action bars throw up each time you press an attack are off (/owl bartips brings them back). Hovering a buff shows what it is again.",
   "The bright box is gone. A question is now a thin dim line along the top edge, and you see an owl's face in stars: a few stars while he listens, joining up while he thinks, eyes alight when he answers. /owl sign shows it; drag it where you like. (Exit the game fully and start it again once.)",
