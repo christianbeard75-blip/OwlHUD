@@ -23090,7 +23090,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 156, 150
+local BUILD, MEDIA_BUILD = 157, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23513,6 +23513,8 @@ function P.MelloPins(force)
     if ok and done then put = put + 1 else refused = refused + 1 end
   end
   P.stats.mello = put .. " on MelloUI's map" .. (refused > 0 and (", " .. refused .. " it would not take") or "")
+  local okS, shown = pcall(function() return M.IsShown and M:IsShown() end)
+  OwlHUDDB.melloPins = P.stats.mello .. "; of " .. #list .. "; map open: " .. tostring(okS and shown)
 end
 -- you have walked up to one
 local near = {}
@@ -25701,9 +25703,16 @@ function A.SignFrame()
   local SIGN = "Interface\\AddOns\\OwlHUD\\Media\\owlsign_"
   local f = CreateFrame("Frame", "OwlHUDSign", UIParent)
   f:SetSize(256, 256)
-  local pos = type(OwlHUDDB.signPos) == "table" and OwlHUDDB.signPos or nil
-  f:SetPoint("CENTER", UIParent, "CENTER", pos and Num(pos[1]) or 0, pos and Num(pos[2]) or 300)
-  f:SetScale(0.55 * (Num(OwlHUDDB.signSize) or 1))
+  -- (the place is kept in the screen's own measure, and a scaled frame counts in its own: so it is divided by the
+  -- scale as it is put back. Without that it came back somewhere else after every reload.)
+  function G.Place()
+    local sc = 0.55 * (Num(OwlHUDDB.signSize) or 1)
+    local pos = type(OwlHUDDB.signPos) == "table" and OwlHUDDB.signPos or nil
+    f:SetScale(sc)
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", UIParent, "CENTER", (pos and Num(pos[1]) or 0) / sc, (pos and Num(pos[2]) or 300) / sc)
+  end
+  G.Place()
   if f.SetFrameStrata then f:SetFrameStrata("HIGH") end
   if f.SetClampedToScreen then f:SetClampedToScreen(true) end
   local function tex(file, layer, mode, sub)
@@ -25822,11 +25831,11 @@ O.commands.sign = function(arg)
   if w == "on" then OwlHUDDB.sign = nil end
   if w == "size" and tonumber(n) then
     OwlHUDDB.signSize = math.max(0.4, math.min(3, tonumber(n)))
-    if A.sign.f then A.sign.f:SetScale(0.55 * OwlHUDDB.signSize) end
+    if A.sign.Place then A.sign.Place() end
   end
   if w == "reset" then
     OwlHUDDB.signPos, OwlHUDDB.signSize = nil, nil
-    if A.sign.f then A.sign.f:SetScale(0.55) A.sign.f:ClearAllPoints() A.sign.f:SetPoint("CENTER", UIParent, "CENTER", 0, 300) end
+    if A.sign.Place then A.sign.Place() end
   end
   if Owl.update and Owl.update.stale == true then O.Print("my sign in the stars needs its pictures, and the game only finds new pictures when it starts: |cffffd870exit the game fully and start it again|r.") return end
   if OwlHUDDB.sign == false then O.Print("my sign in the stars is off.  /owl sign on") return end
