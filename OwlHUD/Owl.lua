@@ -23107,7 +23107,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 164, 150
+local BUILD, MEDIA_BUILD = 165, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -24361,6 +24361,73 @@ function A.PlaceMacro(macro, slot, replace)
   pcall(PlaceAction, slot)
   if type(ClearCursor) == "function" then pcall(ClearCursor) end              -- what was there comes off the bar
   return true, there
+end
+-- ---- put a spell, a macro or an item on a controller button without dragging: /owl put Holy Strike on a
+-- (the buttons as for the other commands: lt rt, up down left right, a b x y). Nothing is pushed out unless the
+-- last word is replace.
+function A.SlotHolds(slot)
+  if not (type(HasAction) == "function" and Plain(HasAction(slot))) then return nil end
+  local kind, id = GetActionInfo(slot)
+  local there
+  if kind == "spell" then
+    if C_Spell and C_Spell.GetSpellName then there = Plain(C_Spell.GetSpellName(id)) elseif type(GetSpellInfo) == "function" then there = Plain((GetSpellInfo(id))) end
+  elseif kind == "macro" and type(GetMacroInfo) == "function" then there = Plain((GetMacroInfo(id)))
+  elseif kind == "item" and type(GetItemInfo) == "function" then there = Plain((GetItemInfo(id))) end
+  return type(there) == "string" and there or "something"
+end
+O.commands.put = function(arg, raw)
+  local text = tostring(raw or arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  local words = {}
+  for w in text:gmatch("%S+") do words[#words + 1] = w end
+  local replace = false
+  if #words > 0 and words[#words]:lower() == "replace" then replace = true table.remove(words) end
+  local names = {}
+  while #words > 0 do          -- the buttons are the last words
+    local w = words[#words]:lower():gsub("[%+,]", "")
+    local name = A.PAD and A.PAD[w] or nil
+    if not name then break end
+    table.insert(names, 1, name)
+    table.remove(words)
+  end
+  if #words > 0 and words[#words]:lower() == "on" then table.remove(words) end
+  local what = table.concat(words, " ")
+  if what == "" or #names == 0 then
+    O.Print("put something on a controller button without dragging: |cffffd870/owl put Holy Strike on a|r,  /owl put OwlSwing on rt x,  /owl put Major Healing Potion on lt up.  A spell, a macro or an item by its name; the buttons are lt rt, up down left right, a b x y. I never push out what is there unless you end with the word replace.")
+    return
+  end
+  if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("not in a fight. Try again when it is over.") return end
+  local slot, says = A.PadSlot(names)
+  if not slot then O.Print("|cffff8040I could not find the bar slot for those buttons|r, so nothing was changed.") return end
+  local there = A.SlotHolds(slot)
+  if there and there:lower() == what:lower() then O.Print("|cffffd870" .. says .. "|r already holds " .. there .. ".") return end
+  if there and not replace then
+    O.Print("|cffff8040" .. says .. " holds " .. there .. "|r, so I left it alone. To push it out: /owl put " .. what .. " on " .. table.concat(names, " "):lower():gsub("padd", ""):gsub("pad1", "a"):gsub("pad2", "b"):gsub("pad3", "x"):gsub("pad4", "y"):gsub("padltrigger", "lt"):gsub("padrtrigger", "rt") .. " replace")
+    return
+  end
+  -- pick it up: a macro of that name, else a spell you know, else an item you carry
+  if type(ClearCursor) == "function" then pcall(ClearCursor) end
+  local function held() return type(GetCursorInfo) == "function" and Plain((GetCursorInfo())) ~= nil end
+  local kind
+  local okM, index = pcall(GetMacroIndexByName, what)
+  if okM and (Num(index) or 0) > 0 then pcall(PickupMacro, what) if held() then kind = "macro" end end
+  if not kind then
+    if C_Spell and C_Spell.PickupSpell then pcall(C_Spell.PickupSpell, what) end
+    if not held() and type(PickupSpell) == "function" and type(GetSpellInfo) == "function" then
+      local okS, _, _, _, _, _, _, id = pcall(GetSpellInfo, what)
+      if okS and Num(Plain(id)) then pcall(PickupSpell, id) end
+    end
+    if held() then kind = "spell" end
+  end
+  if not kind and type(PickupItem) == "function" then pcall(PickupItem, what) if held() then kind = "item" end end
+  if not kind then
+    O.Print("|cffff8040I could not pick up \"" .. what .. "\"|r. It has to be a spell you know, a macro in your list, or an item in your bags, spelled as the game spells it. Nothing was changed.")
+    return
+  end
+  pcall(PlaceAction, slot)
+  if type(ClearCursor) == "function" then pcall(ClearCursor) end              -- what was there comes off the bar
+  local now = A.SlotHolds(slot)
+  if now then O.Print("|cff40ff40done:|r |cffffd870" .. says .. "|r now holds " .. now .. (there and (". It took the place of " .. there .. ".") or "."))
+  else O.Print("|cffff8040the game did not take it|r: " .. says .. " is still empty.") end
 end
 -- ---- your mount on one button: /owl mount lt rt down (or /owl mount F5). It makes a macro that mounts and dismounts,
 -- and puts it in the bar slot that those buttons press, or binds it to the key if that is no bar slot. ----
@@ -26891,6 +26958,7 @@ end)()
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "No dragging needed on a controller: /owl put Holy Strike on a  puts a spell, a macro or an item on a button (lt rt, up down left right, a b x y). It never pushes out what is there unless you end with the word replace.",
   "Two small buttons beside her now, so nothing has to be typed: Wheel (click it, then click a choice) and Settings (all her switches). Drag them where you like.",
   "A new look for everything of hers, to match her constellation: the answer box, her wheel, her settings page, the seal counter and the emote buttons. Its pictures show once the game has been exited fully and started again.  /owl look plain  goes back.",
   "Her settings are one page of switches now: /owl ai status, or Settings on her wheel. And the seal counter is part of OwlHUD (/owl seals); the separate OwlSeals addon is no longer needed.",
