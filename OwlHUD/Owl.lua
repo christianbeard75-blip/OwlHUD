@@ -21342,18 +21342,33 @@ Owl.auraTips = { hooked = {} }
 -- fight, by whatever is under the hidden pointer (/owl bartips)
 function Owl.auraTips.Buffs() return OwlHUDDB.buffTips == false end
 function Owl.auraTips.Bars() return OwlHUDDB.barTips == false end
-function Owl.auraTips.Off() return OwlHUDDB.buffTips == false or OwlHUDDB.barTips == false end
+function Owl.auraTips.Off() return OwlHUDDB.buffTips == false or OwlHUDDB.barTips == false or OwlHUDDB.tipsPointer ~= false end
+-- The real trouble on a controller: the pointer is hidden but still rests somewhere, and whatever is under it (a buff
+-- that has just come up, a bar button) throws its box up as if you had pointed at it. So, by default, these boxes
+-- only show when the pointer has really been moved there (/owl tips). Pointing with the mouse works as it always did.
+function Owl.auraTips.Pointer() return OwlHUDDB.tipsPointer ~= false end
+-- is this box one nobody pointed at? (the pointer has not moved for two seconds, and it is not the one being read)
+function Owl.auraTips.Unasked(tip)
+  local T = Owl.auraTips
+  if not T.Pointer() then return false end
+  local owner
+  pcall(function() owner = tip:GetOwner() end)
+  if Now() - (T.movedAt or -99) <= 2 then T.keep = owner return false end      -- just pointed at: it may stay while it is read
+  if T.keep ~= nil and owner == T.keep then return false end
+  return true
+end
 -- is this box explaining a buff or debuff? Asked three ways, since games differ: what the box says it holds, what it
 -- hangs from (a buff button, or anything inside the game's own buff rows), and whether it was just handed a buff.
 function Owl.auraTips.IsAura(tip)
   local T = Owl.auraTips
   local why
-  if T.Bars() and tip == GameTooltip then
+  local unasked = T.Unasked(tip)
+  if (T.Bars() or unasked) and tip == GameTooltip then
     pcall(function()
       local owner = tip:GetOwner()
       local fight = type(InCombatLockdown) == "function" and Plain(InCombatLockdown())
       -- in a fight, the box naming whatever the hidden pointer rests on in the world: it hangs from the screen itself
-      if fight and (owner == nil or owner == UIParent or owner == rawget(_G, "WorldFrame")) then why = "is about something in the world, in a fight" return end
+      if T.Bars() and fight and (owner == nil or owner == UIParent or owner == rawget(_G, "WorldFrame")) then why = "is about something in the world, in a fight" return end
       -- a button on an action bar: with a controller the hidden pointer sits on one, and every press shows its box again
       if type(owner) == "table" then
         local name = owner.GetName and Plain(owner:GetName()) or ""
@@ -21365,7 +21380,7 @@ function Owl.auraTips.IsAura(tip)
     end)
     if why then return true, why end
   end
-  if not T.Buffs() then return false end
+  if not (T.Buffs() or unasked) then return false end
   if tip == rawget(_G, "AuraButtonTooltip") then return true, "the buff box" end
   pcall(function()
     local data = tip.GetPrimaryTooltipData and tip:GetPrimaryTooltipData() or (tip.GetTooltipData and tip:GetTooltipData()) or nil
@@ -21409,10 +21424,10 @@ end
 function Owl.auraTips.Buttons(force)
   local T = Owl.auraTips
   local now = Now()
-  if not T.Buffs() and not T.touched and not force then return end      -- buff boxes are on and were never switched off this session: nothing to do
+  if not T.Buffs() and not T.Pointer() and not T.touched and not force then return end      -- nothing asked of the buff buttons, and nothing ever was this session
   T.touched = true
   T.rows = T.rows or {}
-  if type(EnumerateFrames) == "function" and (not T.sweptAt or now - T.sweptAt > 20) then
+  if type(EnumerateFrames) == "function" and (not T.sweptAt or now - T.sweptAt > 45) then
     T.sweptAt = now
     local seen, f, guard = {}, EnumerateFrames(), 0
     while f and guard < 60000 do
@@ -21429,7 +21444,10 @@ function Owl.auraTips.Buttons(force)
     T.looked = guard
   end
   T.done = T.done or setmetatable({}, { __mode = "k" })
-  local want = T.Buffs()
+  -- want: the buttons take no notice of the pointer. Always, with the buff boxes switched off; otherwise only while
+  -- the pointer has not really been moved (so nothing pops up from a controller press, and the mouse still works).
+  local shut = T.Buffs() or T.Pointer()                     -- no boxes in a fight
+  local want = T.Buffs() or (T.Pointer() and now - (T.movedAt or -99) > 2)
   local n, set, refused = 0, 0, 0
   for _, row in ipairs(T.rows) do
     local okC, kids = pcall(function() return { row:GetChildren() } end)
@@ -21437,7 +21455,7 @@ function Owl.auraTips.Buttons(force)
       if type(b) == "table" and type(b.SetHideTooltipInCombat) == "function" then
         n = n + 1
         if force or T.done[b] ~= want then
-          local ok1 = pcall(b.SetHideTooltipInCombat, b, want)
+          local ok1 = pcall(b.SetHideTooltipInCombat, b, shut)
           local ok2 = type(b.SetMouseMotionEnabled) == "function" and pcall(b.SetMouseMotionEnabled, b, not want)
           if ok1 or ok2 then T.done[b] = want set = set + 1 T.how = (ok1 and "shut in fights" or "") .. ((ok1 and ok2) and ", " or "") .. (ok2 and "pointer ignored" or "") else refused = refused + 1 end
         end
@@ -21448,7 +21466,7 @@ function Owl.auraTips.Buttons(force)
   -- tiny beforehand, and left that way for as long as the boxes are switched off.
   local box = rawget(_G, "AuraButtonTooltip")
   if type(box) == "table" then
-    if want then
+    if T.Buffs() then
       if not T.boxWas then local okS, sc = pcall(box.GetScale, box) T.boxWas = okS and Num(Plain(sc)) or 1 end
       local a, sc = pcall(box.SetAlpha, box, 0), pcall(box.SetScale, box, 0.01)
       T.box = (a and "made clear" or "would not go clear") .. (sc and ", shrunk" or ", would not shrink")
@@ -21488,6 +21506,17 @@ function Owl.auraTips.Hook()
         self.slow = 0
         O.Try("buff buttons", T.Buttons)        -- once a second
       end
+      -- has the pointer really been moved? (not while the camera is being turned with it)
+      pcall(function()
+        local x, y = GetCursorPosition()
+        x, y = Num(Plain(x)), Num(Plain(y))
+        if not (x and y) then return end
+        local looking = type(IsMouselooking) == "function" and Plain(IsMouselooking())
+        if T.px and not looking and (math.abs(x - T.px) + math.abs(y - T.py)) > 3 then T.movedAt = Now() end
+        T.px, T.py = x, y
+        local okS, shown = pcall(GameTooltip.IsShown, GameTooltip)
+        if not (okS and shown) and Now() - (T.movedAt or -99) > 2 then T.keep = nil end
+      end)
       if not T.Off() then
         for _, tip in ipairs({ GameTooltip, rawget(_G, "AuraButtonTooltip") }) do if type(tip) == "table" and tip.owlDim then tip.owlDim = nil pcall(tip.SetAlpha, tip, 1) end end
         return
@@ -21497,14 +21526,21 @@ function Owl.auraTips.Hook()
     end)
   end
 end
+O.commands.tips = function(arg)
+  local w = tostring(arg or ""):lower():gsub("%s+", "")
+  if w == "always" or w == "off" then OwlHUDDB.tipsPointer = false elseif w == "pointer" or w == "on" then OwlHUDDB.tipsPointer = nil
+  elseif w == "" then OwlHUDDB.tipsPointer = (OwlHUDDB.tipsPointer == false) and nil or false end
+  O.Print("boxes for buffs and bar buttons: " .. (OwlHUDDB.tipsPointer ~= false and "|cff40ff40only when you really move the pointer onto one|r (nothing pops up from a controller press)" or "|cffffd870always, as the game does it|r") .. ".  /owl tips pointer | always.  This session I have put away " .. tostring(Owl.auraTips.hidden or 0) .. " that nobody pointed at.")
+end
 O.On("PLAYER_LOGIN", function()
   -- as asked: the buff boxes stay (to hover and read), the action bars' boxes go. Set once; the two commands change it.
-  if OwlHUDDB.tipsSet ~= 2 then OwlHUDDB.tipsSet, OwlHUDDB.buffTips, OwlHUDDB.barTips = 2, nil, false end
+  -- (3: both kinds are back for the mouse; what stops is only the box nobody pointed at. See Unasked.)
+  if OwlHUDDB.tipsSet ~= 3 then OwlHUDDB.tipsSet, OwlHUDDB.buffTips, OwlHUDDB.barTips = 3, nil, nil end
   OwlHUDDB.tipSeen = nil          -- (notes from finding out which boxes these were: no longer kept)
   O.Try("buff pop-ups", Owl.auraTips.Hook)
   if C_Timer and type(C_Timer.After) == "function" then pcall(C_Timer.After, 5, function() O.Try("buff pop-ups", Owl.auraTips.Hook) end) end
 end)
-O.On("PLAYER_REGEN_DISABLED", function() if Owl.auraTips.Buffs() then O.Try("buff buttons", Owl.auraTips.Buttons, true) end end)      -- the last moment before a fight locks them
+O.On("PLAYER_REGEN_DISABLED", function() if Owl.auraTips.Buffs() or Owl.auraTips.Pointer() then O.Try("buff buttons", Owl.auraTips.Buttons, true) end end)      -- the last moment before a fight locks them
 O.commands.bufftips = function(arg)
   local w = tostring(arg or ""):lower():gsub("%s+", "")
   if w == "on" then OwlHUDDB.buffTips = nil elseif w == "off" then OwlHUDDB.buffTips = false
@@ -23107,7 +23143,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 165, 150
+local BUILD, MEDIA_BUILD = 166, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26958,6 +26994,7 @@ end)()
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The boxes that popped up when you pressed an ability are dealt with at the root: the hidden pointer was resting on a buff or a button. Now those boxes only show when you really move the pointer onto one, so pointing with the mouse works again for buffs and bars alike.  /owl tips always  is the old way.",
   "No dragging needed on a controller: /owl put Holy Strike on a  puts a spell, a macro or an item on a button (lt rt, up down left right, a b x y). It never pushes out what is there unless you end with the word replace.",
   "Two small buttons beside her now, so nothing has to be typed: Wheel (click it, then click a choice) and Settings (all her switches). Drag them where you like.",
   "A new look for everything of hers, to match her constellation: the answer box, her wheel, her settings page, the seal counter and the emote buttons. Its pictures show once the game has been exited fully and started again.  /owl look plain  goes back.",

@@ -198,9 +198,19 @@ O.commands.attack = function()
     local body = "#showtooltip " .. m.spell .. "\n/startattack\n/cast " .. m.spell
     if EnsureMacro(m.name, body) then
       made = made + 1
-      for slot = 1, 180 do
-        local actionType, id = GetActionInfo(slot)
-        if actionType == "spell" and O.SpellName(id) == m.spell then
+      -- every bar slot, and the slots of MelloUI's controller bars (which need not be among the first 180)
+      local slots, seen = {}, {}
+      for slot = 1, 180 do slots[#slots + 1] = slot seen[slot] = true end
+      for bar = 1, 4 do
+        for i = 1, 8 do
+          local button = _G["MelloUIPadBar" .. bar .. "Button" .. i]
+          local slot = type(button) == "table" and tonumber(button.action) or nil
+          if slot and slot > 0 and not seen[slot] then slots[#slots + 1] = slot seen[slot] = true end
+        end
+      end
+      for _, slot in ipairs(slots) do
+        local okA, actionType, id = pcall(GetActionInfo, slot)
+        if okA and actionType == "spell" and O.SpellName(id) == m.spell then
           PickupMacro(m.name)
           PlaceAction(slot)
           ClearCursor()
