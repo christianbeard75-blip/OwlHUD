@@ -23143,7 +23143,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 166, 150
+local BUILD, MEDIA_BUILD = 167, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25821,14 +25821,54 @@ O.commands.sign = function(arg)
   O.Print("my sign in the stars: a showing of it now (listening, thinking, answering). |cffffd870Drag it|r where you want it.  /owl sign size 1.5  makes it bigger (0.4 to 3),  /owl sign reset  puts it back,  /owl sign off  hides it for good.")
 end
 -- when the whole interface is hidden, by whatever hides it: what did it, kept for reading afterwards
-pcall(function()
-  UIParent:HookScript("OnHide", function()
-    local stack = type(debugstack) == "function" and tostring(debugstack(2, 8, 0)) or "?"
+-- (Hidden, made see-through, shrunk to nothing or switched off by the game: each is caught, with what called for it.
+-- And a watch of its own, outside the interface so it runs while that is gone, notes how long it lasted and what
+-- was going on: a fight, a mount, a flight, a film.)
+do
+  local function Note(what, depth)
+    local stack = type(debugstack) == "function" and tostring(debugstack(depth or 3, 8, 0)) or "?"
+    if type(OwlHUDDB) ~= "table" then return end
     if type(OwlHUDDB.uiHid) ~= "table" then OwlHUDDB.uiHid = {} end
-    table.insert(OwlHUDDB.uiHid, 1, date("%m-%d %H:%M:%S") .. (A.pending and " (a question was waiting)" or "") .. " :: " .. stack:gsub("%s+", " "):sub(1, 500))
-    while #OwlHUDDB.uiHid > 5 do table.remove(OwlHUDDB.uiHid) end
+    table.insert(OwlHUDDB.uiHid, 1, date("%m-%d %H:%M:%S") .. " " .. what .. (A.pending and " (a question was waiting)" or "") .. " :: " .. stack:gsub("%s+", " "):sub(1, 600))
+    while #OwlHUDDB.uiHid > 12 do table.remove(OwlHUDDB.uiHid) end
+  end
+  pcall(function() UIParent:HookScript("OnHide", function() Note("hidden") end) end)
+  pcall(hooksecurefunc, UIParent, "SetAlpha", function(_, a) a = Num(Plain(a)) if a and a < 0.05 then Note("made see-through") end end)
+  pcall(hooksecurefunc, UIParent, "SetScale", function(_, sc) sc = Num(Plain(sc)) if sc and sc < 0.05 then Note("shrunk to nothing") end end)
+  if type(SetUIVisibility) == "function" then pcall(hooksecurefunc, "SetUIVisibility", function(v) if not Plain(v) then Note("switched off by SetUIVisibility") end end) end
+  local watch, goneAt, how = CreateFrame("Frame"), nil, nil
+  watch.wait = 0
+  watch:SetScript("OnUpdate", function(self, e)
+    self.wait = self.wait + (e or 0)
+    if self.wait < 0.25 then return end
+    self.wait = 0
+    local okS, shown = pcall(UIParent.IsShown, UIParent)
+    local okA, alpha = pcall(UIParent.GetAlpha, UIParent)
+    local okC, scale = pcall(UIParent.GetEffectiveScale, UIParent)
+    alpha, scale = okA and Num(Plain(alpha)) or 1, okC and Num(Plain(scale)) or 1
+    local gone = (okS and not Plain(shown)) and "not shown" or (alpha < 0.05 and ("alpha " .. alpha)) or (scale < 0.05 and ("scale " .. scale)) or nil
+    if gone and not goneAt then
+      goneAt = Now()
+      local bits = {}
+      pcall(function()
+        if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then bits[#bits + 1] = "in a fight" end
+        if type(IsMounted) == "function" and Plain(IsMounted()) then bits[#bits + 1] = "mounted" end
+        if type(UnitOnTaxi) == "function" and Plain(UnitOnTaxi("player")) then bits[#bits + 1] = "on a flight" end
+        if type(InCinematic) == "function" and Plain(InCinematic()) then bits[#bits + 1] = "in a film" end
+        if type(IsInCinematicScene) == "function" and Plain(IsInCinematicScene()) then bits[#bits + 1] = "in a scene" end
+        if type(UnitIsAFK) == "function" and Plain(UnitIsAFK("player")) then bits[#bits + 1] = "away" end
+      end)
+      how = gone .. (#bits > 0 and (", " .. table.concat(bits, ", ")) or "")
+    elseif goneAt and not gone then
+      if type(OwlHUDDB) == "table" then
+        if type(OwlHUDDB.uiGone) ~= "table" then OwlHUDDB.uiGone = {} end
+        table.insert(OwlHUDDB.uiGone, 1, date("%m-%d %H:%M:%S") .. " back after " .. floor((Now() - goneAt) * 10 + 0.5) / 10 .. "s (" .. tostring(how) .. ")")
+        while #OwlHUDDB.uiGone > 12 do table.remove(OwlHUDDB.uiGone) end
+      end
+      goneAt, how = nil, nil
+    end
   end)
-end)
+end
 function A.Wanted() return OwlHUDDB.aiOpenMic and true or false end
 -- tell the bridge how things stand (whether the open microphone is wanted, a look at the character), with no question
 function A.Beacon(full)
