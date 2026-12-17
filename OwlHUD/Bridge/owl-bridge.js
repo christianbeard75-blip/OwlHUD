@@ -652,12 +652,33 @@ const LOCAL_WORDS = ['lead me there', 'lead me', 'track it', 'track that', 'take
 function isLocal(text) {
   return LOCAL_WORDS.includes(String(text || '').toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim());
 }
-// read an answer out loud. A new answer cuts off one still being read.
-let speaking = null;
-function hush() { if (speaking) { try { speaking.kill(); } catch (e) { /* gone */ } speaking = null; } }
+// read an answer out loud. She finishes what she is saying: anything new waits its turn and follows on after a short
+// breath (two may wait; a third pushes out the older; one that has waited half a minute is let go as stale).
+// Only you starting to talk (hush) cuts her off.
+let speaking = null, speakingAt = 0;
+const waiting = [];
+function hush() { waiting.length = 0; if (speaking) { try { speaking.kill(); } catch (e) { /* gone */ } speaking = null; } }
+function spoken(mine) {
+  if (speaking !== mine) return;
+  speaking = null;
+  setTimeout(() => {
+    while (!speaking && waiting.length) {
+      const w = waiting.shift();
+      if (Date.now() - w.at > 30000) { log('let go unsaid (it waited too long): ' + w.text.slice(0, 60)); continue; }
+      say(w.text, w.cfg);
+    }
+  }, 450);
+}
 function speak(text, cfg) {
-  hush();
   if (process.platform !== 'win32') return false;
+  if (speaking && Date.now() - speakingAt < 90000) {          // (a voice stuck for a minute and a half is taken as done)
+    waiting.push({ text, cfg, at: Date.now() });
+    while (waiting.length > 2) waiting.shift();
+    return true;
+  }
+  return say(text, cfg);
+}
+function say(text, cfg) {
   // numbers like 26.4, 92.1 read badly; and nothing but plain words should reach the voice
   const key = elevenKey();
   const eleven = key && cfg.voiceEngine !== 'windows' && !cfg._noEleven;
@@ -666,22 +687,22 @@ function speak(text, cfg) {
   if (!words) return false;
   if (eleven) {
     const mine = {};
-    speaking = mine;
+    speaking = mine; speakingAt = Date.now();
     mine.kill = () => { mine.dead = true; if (mine.child) { try { mine.child.kill(); } catch (e) { /* gone */ } } };
     elevenSpeech(words, key, cfg).then((file) => {
       if (mine.dead) { try { fs.unlinkSync(file); } catch (e) { /* gone */ } return; }
-      return runPs('play.ps1', ['-File', file], (child) => { mine.child = child; }).then(() => { try { fs.unlinkSync(file); } catch (e) { /* gone */ } if (speaking === mine) speaking = null; });
+      return runPs('play.ps1', ['-File', file], (child) => { mine.child = child; }).then(() => { try { fs.unlinkSync(file); } catch (e) { /* gone */ } spoken(mine); });
     }).catch((e) => {
       log('ElevenLabs voice failed, using the Windows voice:', e.message);
-      if (!mine.dead) speak(text, Object.assign({}, cfg, { _noEleven: true }));
+      if (!mine.dead && speaking === mine) { speaking = null; say(text, Object.assign({}, cfg, { _noEleven: true })); } else spoken(mine);
     });
     return true;
   }
   try {
     const child = cp.spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'speak.ps1'),
       '-Voice', String(cfg.voice || ''), '-Rate', String(cfg.voiceRate | 0), '-Volume', String(cfg.voiceVolume == null ? 100 : cfg.voiceVolume | 0)], { windowsHide: true });
-    speaking = child;
-    child.on('close', () => { if (speaking === child) speaking = null; });
+    speaking = child; speakingAt = Date.now();
+    child.on('close', () => spoken(child));
     child.on('error', (e) => log('could not speak:', e.message));
     child.stderr.on('data', (d) => log('the voice says:', String(d).trim().slice(0, 200)));
     child.stdin.write(words, 'utf8');
