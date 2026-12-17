@@ -476,7 +476,7 @@ function openLines(owl) {
     'The player has left the microphone open, so you hear everything they say out loud while they play: things said to you, but also things said to friends on voice chat, to someone in the room, to themselves, or half a sentence caught by accident. The words come from speech recognition and may be slightly wrong.',
     'Answer when they are talking to you, when they use your name, when it follows on from what you two were just saying, or when it is the kind of remark a companion on their shoulder would naturally answer (a question, a curse at a monster, a "did you see that"). Keep such replies short: one to three sentences unless they asked for detail.',
     'When it is clearly meant for someone else, is only a noise, a fragment that makes no sense, or needs no reply, do not answer at all: reply with exactly one line,   SKIP   and nothing else. When in doubt whether a remark is for you, a brief, natural reply is better than silence; when it is plainly a conversation with another person, stay out of it.',
-    'If they ask you to stop listening, close the microphone or be quiet for a while, end with   DO: openmic off   and say so.',
+    'This is voice only. No game actions, pins or chat messages can be delivered. Never claim to have done them. If asked to stop listening or to mute the microphone, reply with exactly DO: openmic off. The bridge will confirm a pause itself.',
   ].join('\n');
 }
 function findClaude(cfg) {
@@ -500,11 +500,12 @@ function askClaude(q, history, cfg, extra) {
     else if (extra && extra.search && cfg.webSearch && !chip) args.push('--tools', 'WebSearch', '--allowedTools', 'WebSearch');
     else args.push('--tools', '');
     let out = '', err = '', done = false;
+    let timer;
     const finish = (r) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
     let child;
     try { child = cp.spawn(exe, args, { cwd: work, windowsHide: true, shell: /\.cmd$/i.test(exe) }); }
     catch (e) { return finish({ ok: false, text: 'I could not start Claude Code: ' + e.message }); }
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       try { child.kill(); } catch (e) { /* gone */ }
       finish({ ok: false, text: 'That took too long and I gave up. Ask me again, or ask something smaller.' });
     }, cfg.timeoutSec * 1000);
@@ -605,9 +606,19 @@ async function shoot() {
   const name = 'screen.jpg';
   const file = path.join(workDir(), name);
   try { fs.unlinkSync(file); } catch (e) { /* none */ }
-  const r = await runPs('shot.ps1', ['-Out', file]);
-  if (r.code !== 0 || !/^DONE/m.test(r.out) || !fs.existsSync(file)) { log('could not look at the screen:', (r.err || r.out).trim().slice(0, 200)); return null; }
-  return name;
+  let success = false;
+  try {
+    const r = await runPs('shot.ps1', ['-Out', file]);
+    if (r.code !== 0 || !/^DONE/m.test(r.out) || !fs.existsSync(file)) { log('could not look at the screen:', (r.err || r.out).trim().slice(0, 200)); return null; }
+    success = true;
+    return name;
+  } finally {
+    if (!success) { try { fs.unlinkSync(file); } catch (e) { /* no partial image */ } }
+  }
+}
+async function withShot(shot, ask) {
+  try { return await ask(); }
+  finally { try { fs.unlinkSync(path.join(workDir(), shot)); } catch (e) { /* gone */ } }
 }
 // listen to the microphone until you stop talking, and turn it into words
 async function hear(cfg) {
@@ -780,12 +791,18 @@ function createBridge(cfg, opts) {
   const beacons = new Set();
   const note = (frame, q) => {
     const open = q.flags.includes('m');
-    if (state.lastId !== frame.id || !!state.openMic !== open || state.owl !== q.owl) {
+    // Voice-only requests cannot update the in-game checkbox. Only a real off frame rearms it.
+    const rearm = !open && state.micPaused;
+    if (rearm) delete state.micPaused;
+    if (rearm || state.lastId !== frame.id || !!state.openMic !== open || state.owl !== q.owl) {
       state.lastId = frame.id; state.openMic = open; state.owl = q.owl;
       writeJson(paths.state, state);
     }
-    last = q;
-    B.open(open);
+    // A whisper carries a private thread and no voice preference. Never reuse it as ambient context.
+    const whisper = q.flags.includes('r');
+    const voice = whisper ? last && last.owl === q.owl && last.flags.includes('v') : q.flags.includes('v');
+    last = { owl: q.owl, persona: q.persona, context: whisper ? '' : q.context, flags: voice ? 'vm' : 'm', more: '' };
+    B.open(open && !state.micPaused);
   };
   B.onCells = (cells) => {
     const frame = decodeCells(cells);
@@ -841,6 +858,23 @@ function createBridge(cfg, opts) {
     }).catch((e) => { working = Math.max(0, working - 1); log('the bridge tripped:', e && e.message || e); });
     return chain;
   };
+  function pauseMic(q) {
+    B.open(false);
+    const message = 'Listening paused in Owl Bridge. To resume, switch open mic off and then on in the game.';
+    if (state.openMic) {
+      state.micPaused = true;
+      writeJson(paths.state, state);
+    }
+    log(message);
+    if (q.flags.includes('v')) (opts.speak || speak)(message, cfg);
+  }
+  function wantsPause(text, owl) {
+    const clean = s => String(s || '').toLowerCase().replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
+    let line = clean(text);
+    const name = clean(owl);
+    if (name && line.startsWith(name + ' ')) line = line.slice(name.length + 1);
+    return /^(?:please )?(?:stop listening|(?:close|mute|disable|turn off) (?:(?:the|your|my) )?(?:open )?mic(?:rophone)?|(?:open )?mic(?:rophone)? off)(?: please)?$/.test(line);
+  }
   // answer one question. pre: a recording from the open microphone (pre.wav), perhaps with no frame of its own (pre.voiceOnly)
   let working = 0;
   const run = (q, id, reply, pre) => {
@@ -856,6 +890,12 @@ function createBridge(cfg, opts) {
       try {
         if (pre) {
           const h = await (opts.words || words)(pre.wav, cfg);
+          if (pre.voiceOnly && (!openOn || (h.ok && wantsPause(h.text, q.owl)))) {
+            if (openOn) pauseMic(q);
+            reply.skip = true;
+            reply.status = 'done';
+            return;
+          }
           if (h.ok && h.text.replace(/[^A-Za-z0-9]/g, '').length >= 2) { q.question = h.text; reply.heard = h.text; log('open mic, you said: ' + h.text); }
           else { skip = true; r = { ok: true, text: '' }; if (!h.ok) log('open mic: ' + h.text); }
           if (!skip && isLocal(h.text)) { if (pre.voiceOnly) skip = true; else reply.local = true; r = { ok: true, text: '' }; }
@@ -869,8 +909,7 @@ function createBridge(cfg, opts) {
         if (!r && chip && q.flags.includes('e') && cfg.eyes !== false && ask) {
           const shot = await (opts.shoot || shoot)();           // a glance at the screen before he speaks up
           if (shot) {
-            r = await ask(q, remarks.slice(-6), cfg, { memory, look: shot });
-            try { fs.unlinkSync(path.join(workDir(), shot)); } catch (e) { /* gone */ }
+            r = await withShot(shot, () => ask(q, remarks.slice(-6), cfg, { memory, look: shot }));
             if (!r.ok) r = null;
           }
         }
@@ -882,8 +921,7 @@ function createBridge(cfg, opts) {
           const shot = await (opts.shoot || shoot)();
           if (!shot) r = { ok: false, text: 'I tried to look and could not see your screen. Is the game on screen and not minimised?' };
           else {
-            r = await ask(q, history.slice(-4), cfg, { memory, look: shot });
-            try { fs.unlinkSync(path.join(workDir(), shot)); } catch (e) { /* gone */ }
+            r = await withShot(shot, () => ask(q, history.slice(-4), cfg, { memory, look: shot }));
             looked = true;
             if (r.ok && /^\s*\**LOOK\**\s*[.!]?\s*$/im.test(r.text)) r = { ok: false, text: 'I looked and somehow saw nothing. Ask me once more.' };
           }
@@ -896,13 +934,19 @@ function createBridge(cfg, opts) {
           if (r.ok && /^\s*\**LOOKUP:/im.test(r.text)) r = { ok: false, text: 'I tried to look that up and lost my place. Ask me once more.' };
         }
       } catch (e) { r = { ok: false, text: 'Something broke in the bridge: ' + e.message }; }
+      if (pre && pre.voiceOnly && !skip) {
+        if (!openOn) skip = true;
+        else if (r.ok && takeDo(r.text).cmds.some(cmd => /^openmic\s+off$/i.test(cmd))) {
+          pauseMic(q);
+          skip = true;
+        }
+      }
       if (pre && !skip && (!r.ok || /^\s*\**SKIP\**\s*[.!]?\s*$/i.test(r.text))) {
         skip = true;
         log(r.ok ? 'open mic: not for ' + q.owl + ', so nothing said' : 'open mic: could not answer (' + String(r.text).slice(0, 120) + ')');
       }
       if (skip) {                                // overheard, not answered: nothing goes to the game and nothing is said
         reply.status = 'done'; reply.skip = true; reply.text = '';
-        working--;
         return;
       }
       const mem = takeMemory(r.text, r.ok && !chip ? memory : null);
@@ -911,10 +955,11 @@ function createBridge(cfg, opts) {
       const taken = takePins(did.text);
       if (chip) { did.cmds = []; taken.pins = []; taken.text = taken.text.replace(/\s*\n+\s*/g, ' '); }
       reply.cmds = r.ok ? did.cmds : [];
+      if (pre && pre.voiceOnly) reply.cmds = [];
       if (reply.cmds.length) log('she does: ' + reply.cmds.join(' ; '));
       reply.status = r.ok ? 'done' : 'error';
       reply.text = tidy(stripTags(taken.text), cfg, looked);
-      reply.pins = r.ok ? taken.pins : [];
+      reply.pins = r.ok && !(pre && pre.voiceOnly) ? taken.pins : [];
       const aloud = tidy(taken.text, cfg, looked);
       if (answering) {
         if (r.ok && /^\s*\**SKIP\**\s*[.!]?\s*$/i.test(r.text)) { reply.skip = true; reply.text = ''; }
@@ -925,8 +970,7 @@ function createBridge(cfg, opts) {
       if (!(pre && pre.voiceOnly)) publish(replies);
       if (q.flags.includes('v') && reply.text && (r.ok || !chip)) (opts.speak || speak)(aloud, cfg);
       log((answering ? (reply.skip ? 'let pass ' : r.ok ? 'wrote back ' : 'could not write back ') : r.ok ? 'answered ' : 'could not answer ') + pad3(id) + ' in ' + ((Date.now() - began) / 1000).toFixed(1) + 's: ' + reply.text.slice(0, 120).replace(/\s+/g, ' '));
-      working--;
-    }).catch((e) => { working = Math.max(0, working - 1); log('the bridge tripped:', e && e.message || e); });
+    }).catch((e) => { log('the bridge tripped:', e && e.message || e); }).finally(() => { working--; });
     return chain;
   };
 
@@ -1064,13 +1108,14 @@ async function main() {
     const tq = { owl: 'Banjo', question, flags: 'v' + (process.env.OWL_CHIP ? 'c' : ''), persona: process.env.OWL_PERSONA || '', context: 'character: Tester, level 10 Human Paladin\nwhere: Elwynn Forest, Goldshire' };
     const tm = loadMemory();
     let eyeShot = process.env.OWL_EYES ? await shoot() : null;
-    let r = await AGENTS[cfg.agent](tq, [], cfg, { memory: tm, look: eyeShot || undefined });
-    if (eyeShot) { console.log('(glanced at the screen first)'); try { fs.unlinkSync(path.join(workDir(), eyeShot)); } catch (e) { /* gone */ } }
+    const first = () => AGENTS[cfg.agent](tq, [], cfg, { memory: tm, look: eyeShot || undefined });
+    let r = eyeShot ? await withShot(eyeShot, first) : await first();
+    if (eyeShot) console.log('(glanced at the screen first)');
     if (r.ok && /^\s*\**LOOK\**\s*[.!]?\s*$/im.test(r.text)) {
       console.log('LOOK (' + ((Date.now() - began) / 1000).toFixed(1) + 's)');
       const shot = await shoot();
       console.log('shot: ' + shot);
-      if (shot) { r = await AGENTS[cfg.agent](tq, [], cfg, { memory: tm, look: shot }); try { fs.unlinkSync(path.join(workDir(), shot)); } catch (e) { /* gone */ } }
+      if (shot) r = await withShot(shot, () => AGENTS[cfg.agent](tq, [], cfg, { memory: tm, look: shot }));
     }
     const look = r.ok && String(r.text).match(/^\s*\**LOOKUP:\**\s*(.{2,200})\s*$/im);
     if (look) { console.log('LOOKUP ' + look[1].trim() + ' (' + ((Date.now() - began) / 1000).toFixed(1) + 's)'); r = await AGENTS[cfg.agent](tq, [], cfg, { memory: tm, search: look[1].trim() }); }

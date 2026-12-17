@@ -23143,7 +23143,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 168, 150
+local BUILD, MEDIA_BUILD = 169, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -24089,8 +24089,28 @@ function A.Context(brief)
     local d = type(OwlHUDDB.plans) == "table" and OwlHUDDB.plans[Me()] or nil
     if type(d) ~= "table" then return end
     local todo, aims = {}, {}
-    for _, t in ipairs(type(d.todos) == "table" and d.todos or {}) do if type(t) == "table" and not t.done and type(t.t) == "string" and #todo < 8 then todo[#todo + 1] = t.t end end
-    for _, t in ipairs(type(d.aims) == "table" and d.aims or {}) do if type(t) == "table" and not t.done and type(t.t or t.text) == "string" and #aims < 6 then aims[#aims + 1] = t.t or t.text end end
+    local function active(t)
+      return type(t) == "table" and not (t.d or t.done or t.won)
+    end
+    local function label(t)
+      if t.kind == "level" or t.kind == "gold" or t.kind == "item" then
+        if type(t.target) ~= "number" or t.target <= 0 then return end
+        if t.kind == "item" and (type(t.name) ~= "string" or t.name == "") then return end
+        return Owl.planner.AimText(t)
+      end
+      return t.t or t.text
+    end
+    for _, t in ipairs(type(d.todos) == "table" and d.todos or {}) do
+      if #todo >= 8 then break end
+      if active(t) and type(t.t) == "string" and t.t ~= "" then todo[#todo + 1] = t.t end
+    end
+    for _, t in ipairs(type(d.aims) == "table" and d.aims or {}) do
+      if #aims >= 6 then break end
+      if active(t) then
+        local ok, text = pcall(label, t)
+        if ok and type(text) == "string" and text ~= "" then aims[#aims + 1] = text end
+      end
+    end
     if #todo > 0 then add("my to-do list", table.concat(todo, "; ")) end
     if #aims > 0 then add("my goals", table.concat(aims, "; ")) end
   end)
@@ -25885,7 +25905,9 @@ end
 function A.Wanted() return OwlHUDDB.aiOpenMic and true or false end
 -- tell the bridge how things stand (whether the open microphone is wanted, a look at the character), with no question
 function A.Beacon(full)
-  if A.pending and not (A.pending.chip or A.pending.beacon) then A.beaconDue = true A.HandsFree() return end
+  -- A.Send refuses a beacon during a remark. Mic-off takes priority over that remark.
+  if A.pending and A.pending.chip and not A.Wanted() then A.Done(A.pending) end
+  if A.pending and not A.pending.beacon then A.beaconDue = true A.HandsFree() return end
   A.beaconDue = nil
   A.beaconFull = full
   A.beaconAt = Now()
@@ -25933,7 +25955,7 @@ do
         O.Print("open mic: |cff40ff40on|r, but |cffff8040the bridge is not set up|r. Start Owl Bridge on the PC, then exit the game fully and start it again.")
         return
       end
-      O.Print("open mic: |cff40ff40on|r.  Just talk: no button, no name. I answer what is meant for me and let the rest go by.  While it is on, everything your microphone picks up is sent to ElevenLabs to be turned into words.  |cffffd870/owl openmic|r turns it off, or tell me to close the mic.")
+      O.Print("open mic: |cff40ff40on|r.  Just talk: no button, no name. I answer what is meant for me and let the rest go by.  While it is on, everything your microphone picks up is sent to ElevenLabs to be turned into words.  |cffffd870/owl openmic|r turns it off, or say stop listening to pause the bridge. To resume after a voice pause, use /owl openmic off then /owl openmic on.")
       print("   |cffffd870I answer these by voice only|r: no arrow, pins or commands from what you say, and my reply is not written in chat. For those, use the talk button.")
     else
       O.Print("open mic: |cffff4040off|r.")
@@ -27047,6 +27069,7 @@ end)()
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Open mic: say \"stop listening\" and she really stops now (before, she said so and kept listening). To start again, switch open mic off and on. And she no longer brings up to-dos you have ticked off, and knows your level, gold and item goals.",
   "The boxes that popped up when you pressed an ability are dealt with at the root: the hidden pointer was resting on a buff or a button. Now those boxes only show when you really move the pointer onto one, so pointing with the mouse works again for buffs and bars alike.  /owl tips always  is the old way.",
   "No dragging needed on a controller: /owl put Holy Strike on a  puts a spell, a macro or an item on a button (lt rt, up down left right, a b x y). It never pushes out what is there unless you end with the word replace.",
   "Two small buttons beside her now, so nothing has to be typed: Wheel (click it, then click a choice) and Settings (all her switches). Drag them where you like.",
