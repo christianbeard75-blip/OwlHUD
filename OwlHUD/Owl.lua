@@ -23143,7 +23143,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 167, 150
+local BUILD, MEDIA_BUILD = 168, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25826,10 +25826,12 @@ end
 -- was going on: a fight, a mount, a flight, a film.)
 do
   local function Note(what, depth)
-    local stack = type(debugstack) == "function" and tostring(debugstack(depth or 3, 8, 0)) or "?"
+    -- (the first frames are the game's own panel manager; who asked it is further down, so a long look, cut short of its start)
+    local stack = type(debugstack) == "function" and tostring(debugstack(depth or 3, 24, 0)) or "?"
+    stack = stack:gsub("%s+", " "):gsub("Interface/AddOns/", ""):gsub("Blizzard_UIParentPanelManager/Shared/UIParentPanelManager", "PanelManager")
     if type(OwlHUDDB) ~= "table" then return end
     if type(OwlHUDDB.uiHid) ~= "table" then OwlHUDDB.uiHid = {} end
-    table.insert(OwlHUDDB.uiHid, 1, date("%m-%d %H:%M:%S") .. " " .. what .. (A.pending and " (a question was waiting)" or "") .. " :: " .. stack:gsub("%s+", " "):sub(1, 600))
+    table.insert(OwlHUDDB.uiHid, 1, date("%m-%d %H:%M:%S") .. " " .. what .. (A.pending and " (a question was waiting)" or "") .. " :: " .. stack:sub(1, 1800))
     while #OwlHUDDB.uiHid > 12 do table.remove(OwlHUDDB.uiHid) end
   end
   pcall(function() UIParent:HookScript("OnHide", function() Note("hidden") end) end)
@@ -25857,6 +25859,17 @@ do
         if type(InCinematic) == "function" and Plain(InCinematic()) then bits[#bits + 1] = "in a film" end
         if type(IsInCinematicScene) == "function" and Plain(IsInCinematicScene()) then bits[#bits + 1] = "in a scene" end
         if type(UnitIsAFK) == "function" and Plain(UnitIsAFK("player")) then bits[#bits + 1] = "away" end
+      end)
+      -- which whole-screen window took the interface's place, if one did
+      pcall(function()
+        local full = type(GetUIPanel) == "function" and GetUIPanel("fullscreen") or nil
+        if type(full) == "table" then
+          local okN, name = pcall(full.GetName, full)
+          local okA2, al = pcall(full.GetAlpha, full)
+          bits[#bits + 1] = "whole-screen window: " .. tostring(okN and Plain(name) or "?") .. " (alpha " .. tostring(okA2 and Plain(al) or "?") .. ")"
+        end
+        local map = rawget(_G, "WorldMapFrame")
+        if type(map) == "table" and Plain(map:IsShown()) then bits[#bits + 1] = "the game's own map is open (alpha " .. tostring(Plain(map:GetAlpha())) .. ")" end
       end)
       how = gone .. (#bits > 0 and (", " .. table.concat(bits, ", ")) or "")
     elseif goneAt and not gone then
