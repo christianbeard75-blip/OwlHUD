@@ -9661,9 +9661,9 @@ O.On("CHAT_MSG_COMBAT_XP_GAIN", function(msg)
   sessKills = sessKills + 1
   AddShared(1)
 end)
-local function Board()
+local function Board(roster)
   local rows = { { Me(), sessKills } }
-  for name, p in pairs(peers) do if (p.kills or 0) > 0 or Grouped(name) then rows[#rows + 1] = { name, p.kills or 0 } end end
+  for name, p in pairs(peers) do if (roster and roster[name]) or (not roster and ((p.kills or 0) > 0 or Grouped(name))) then rows[#rows + 1] = { name, p.kills or 0 } end end
   table.sort(rows, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
   return rows
 end
@@ -9680,10 +9680,18 @@ local function Recap()
   pcall(Note, "Played with " .. table.concat(Here(), ", ") .. ".")
 end
 O.commands.party = function()
-  local here = Here()
+  local here, roster = {}, {}
+  local raid = Plain(Q("IsInRaid"))
+  for i = 1, raid and 40 or 4 do
+    local unit = (raid and "raid" or "party") .. i
+    local name = Plain(Q("UnitExists", unit)) and Plain(UnitName(unit))
+    if name and name ~= Me() and peers[name] and not roster[name] then
+      roster[name], here[#here + 1] = true, name
+    end
+  end
   if #here == 0 then O.Print("no friends' owls in your group right now.") return end
   O.Print("|cffffd100The party, by owl|r  (foes beaten together, ever: " .. (Num(Soc().partyKills) or 0) .. ")")
-  for _, r in ipairs(Board()) do print("  " .. r[1] .. ": " .. r[2] .. " kills this session") end
+  for _, r in ipairs(Board(roster)) do print("  " .. r[1] .. ": " .. r[2] .. " kills this session") end
   for _, name in ipairs(here) do
     for what, o in pairs(peers[name].obj) do print("  " .. name .. ": " .. what .. " " .. o.have .. "/" .. o.need) end
   end
@@ -11757,19 +11765,20 @@ local function Announce(dungeon)
   announcedAt[dungeon] = Now()
   local parts = {}
   -- Floor Inspector: the most deaths
-  local most, mostN, shared = nil, 0, false
+  local most, mostN = {}, 0
   for _, name in ipairs(names) do
     local d = set[name].deaths
-    if d > mostN then most, mostN, shared = name, d, false elseif d == mostN and d > 0 then shared = true end
+    if d > mostN then most, mostN = { name }, d elseif d == mostN and d > 0 then most[#most + 1] = name end
   end
-  if most then parts[#parts + 1] = "Floor Inspector: " .. most .. (shared and " (shared)" or "") .. ", " .. mostN .. (mostN == 1 and " death" or " deaths") end
+  if mostN > 0 then parts[#parts + 1] = "Floor Inspector: " .. table.concat(most, ", ") .. ", " .. mostN .. (mostN == 1 and " death" or " deaths") end
   -- Closest Shave: got lowest and lived to tell
-  local shave, shaveN = nil, 20
+  local shave, shaveN = {}, 20
   for _, name in ipairs(names) do
     local low = set[name].low
-    if low > 0 and low < shaveN then shave, shaveN = name, low end
+    if low > 0 and low < shaveN then shave, shaveN = { name }, low
+    elseif low == shaveN and low < 20 then shave[#shave + 1] = name end
   end
-  if shave then parts[#parts + 1] = "Closest Shave: " .. shave .. ", down to " .. shaveN .. "% health" end
+  if #shave > 0 then parts[#parts + 1] = "Closest Shave: " .. table.concat(shave, ", ") .. ", down to " .. shaveN .. "% health" end
   -- Finisher: the most killing blows, when one of you is clearly ahead
   local fin, finN, finTie = nil, 4, false
   for _, name in ipairs(names) do
@@ -12990,7 +12999,7 @@ local function Gold(copper)
 end
 
 -- ---------- what he counts for you each week ----------
-local function WeekId() return math.floor((Clock() - 4 * 86400) / 604800) end   -- weeks turn over on Tuesday
+local function WeekId() return math.floor((Clock() - 4 * 86400) / 604800) end   -- Monday 00:00 UTC, shared with earlier clients
 local function Week()
   local rec = Owl.Record()
   local id = WeekId()
@@ -13287,7 +13296,7 @@ local CHALLENGES = {
   { key = "pvp", goal = 150, text = "Win 150 honour kills between you" },
 }
 local function Challenge() return CHALLENGES[WeekId() % #CHALLENGES + 1] end
--- level, bond and lands are how things stand; every other number is this week's and starts again on Tuesday
+-- level, bond and lands are how things stand; every other number is this week's and starts again on Monday UTC
 local WEEKLY = { "gold", "kills", "deaths", "runs", "levels", "quests", "pvp", "mins", "gathered", "yards" }
 local function Members()
   -- you, and every friend whose owl has reported in this week
@@ -13302,8 +13311,8 @@ local function Members()
   local out = { mine }
   for name, m in pairs(Flock()) do
     if type(m) == "table" and name ~= Me() then
-      local fresh, more = m.week == w.id, m.moreWeek == w.id
-      local row = { name = name, level = Num(m.level) or 0, bond = Num(m.bond) or 0, lands = Num(m.lands) or 0, at = m.at }
+      local fresh, more = m.week == w.id, m.week == w.id and m.moreWeek == w.id
+      local row = { name = name, waiting = not fresh, level = Num(m.level) or 0, bond = Num(m.bond) or 0, lands = Num(m.lands) or 0, at = m.at }
       for _, k in ipairs(WEEKLY) do row[k] = fresh and (Num(m[k]) or 0) or 0 end
       for _, k in ipairs(KEYS_A) do row[k] = more and (Num(m[k]) or 0) or 0 end
       for _, k in ipairs(KEYS_B) do row[k] = more and (Num(m[k]) or 0) or 0 end
@@ -13314,16 +13323,17 @@ local function Members()
   end
   return out
 end
-local function Progress()
-  local c = Challenge()
-  local total = 0
-  for _, m in ipairs(Members()) do total = total + (m[c.key] or 0) end
-  return c, total
+local function Progress(members)
+  local c, total, reports = Challenge(), 0, 0
+  for _, m in ipairs(members or Members()) do
+    if not m.waiting then total, reports = total + (m[c.key] or 0), reports + 1 end
+  end
+  return c, total, reports
 end
 local function CheckChallenge()
-  local c, total = Progress()
+  local c, total, reports = Progress()
   local rec = Owl.Record()
-  if total >= c.goal and rec.challengeDone ~= WeekId() and #Members() >= 2 then
+  if total >= c.goal and rec.challengeDone ~= WeekId() and reports >= 2 then
     rec.challengeDone = WeekId()
     OwlHUDDB.feathers = (Num(OwlHUDDB.feathers) or 0) + 1
     stage.Notice("Flock challenge complete!", { stage.Key(c.text) .. ".", "A flock feather for everyone. You have " .. stage.Key(OwlHUDDB.feathers) .. " now." }, 9)
@@ -13362,31 +13372,40 @@ local COLS = TABS[1][2]
 local PER_ROW = 4
 local function Shown(value, how)
   value = Num(value) or 0
-  if how == "money" then return Gold(value) end
+  if how == "money" then value = math.floor(value) return string.format("%dg %02ds %02dc", math.floor(value / 10000), math.floor(value / 100) % 100, value % 100) end
   if how == "time" then value = math.floor(value) return value >= 60 and (math.floor(value / 60) .. "h " .. (value % 60) .. "m") or (value .. "m") end
   if how == "miles" then return string.format("%.1f mi", value / 1760) end
   return tostring(math.floor(value))
 end
--- one column's lines: the five highest, yours in white, the leader in gold
-local function ColumnText(members, col, limit)
-  limit = Num(limit) or 5
-  table.sort(members, function(a, b)
-    local x, y = Num(a[col[2]]) or 0, Num(b[col[2]]) or 0
-    if x ~= y then return x > y end
-    return a.name < b.name
+-- Rank a copy. Equal scores share a place. A missing report is never a zero.
+local function Ranked(members, col)
+  local rows, mine = {}
+  for _, m in ipairs(members) do
+    local row = { member = m, value = Num(m[col[2]]) or 0 }
+    if not m.waiting then rows[#rows + 1] = row end
+  end
+  table.sort(rows, function(a, b)
+    if a.value ~= b.value then return a.value > b.value end
+    return a.member.name < b.member.name
   end)
+  for i, row in ipairs(rows) do
+    row.rank = i > 1 and row.value == rows[i - 1].value and rows[i - 1].rank or i
+    if row.member.me then mine = row end
+  end
+  return rows, mine
+end
+local function ColumnText(members, col, limit)
+  local rows, mine = Ranked(members, col)
   local lines = { "|cff8cccff" .. col[1] .. "|r" }
-  local last = math.min(#members, limit)
-  for at = 1, last do
-    local rank = at
-    -- when the list is cut short, the last line is always you, with your real place
-    if at == last and last < #members then
-      for r = last, #members do if members[r].me then rank = r break end end
-    end
-    local m = members[rank]
+  local last, seen = math.min(#rows, Num(limit) or 5), false
+  for i = 1, last do
+    local r = i == last and not seen and mine or rows[i]
+    local m = r.member
+    seen = seen or m.me
     local name = m.me and ("|cffffffff" .. m.name .. "|r") or m.name
     if m.crown then name = name .. " |T" .. MEDIA .. "crown.tga:12:12|t" end
-    lines[#lines + 1] = (rank == 1 and (Num(m[col[2]]) or 0) > 0 and "|cffffd24a" or "|cffc8c8c8") .. rank .. ". " .. name .. "  " .. Shown(m[col[2]], col[3]) .. "|r"
+    local place = r.value > 0 and (r.rank .. ". ") or "- "
+    lines[#lines + 1] = (r.rank == 1 and r.value > 0 and "|cffffd24a" or "|cffc8c8c8") .. place .. name .. "  " .. Shown(r.value, col[3]) .. "|r"
   end
   return table.concat(lines, "\n")
 end
@@ -13468,8 +13487,12 @@ local function CloseWeek()
   if h.closed == id then return end
   h.closed = id
   Remember(members)
-  if #members < 2 then return end
-  local winner, top, firsts = Judge(members)
+  if #members < 2 or id ~= WeekId() - 1 then return end
+  local winner, top, firsts, tied = Judge(members)
+  if tied then
+    stage.Notice("Last week's flock", { "Tied at " .. top .. " category wins. No crown this week." }, 9)
+    return true
+  end
   if not winner then return end
   h.wins[winner] = (Num(h.wins[winner]) or 0) + 1
   h.crown = { week = Week().id, name = winner, points = top }
@@ -13483,7 +13506,7 @@ local function CloseWeek()
   if winner == Me() and Owl.cos.Idle then pcall(Owl.cos.Idle, "dance", 3) end
   return winner
 end
-Owl.flockApi = { Members = Members, Progress = Progress, Gold = Gold, COLS = COLS, TABS = TABS, PER_ROW = PER_ROW, ColumnText = ColumnText,
+Owl.flockApi = { Members = Members, Progress = Progress, Gold = Gold, COLS = COLS, TABS = TABS, PER_ROW = PER_ROW, ColumnText = ColumnText, Ranked = Ranked,
   Records = Records, Bump = Bump, Week = Week, Flock = Flock, Hall = Hall, Judge = Judge, CloseWeek = CloseWeek, LastWeek = LastWeek, Shown = Shown, JUDGED = JUDGED,
   Top = function(key, value) local w = Week() if (Num(value) or 0) > (Num(w[key]) or 0) then w[key] = math.floor(value) end end }
 -- ---------- the board ----------
@@ -13491,7 +13514,7 @@ local board
 local function Fill()
   local members = Members()
   local c, total = Progress()
-  local done = total >= c.goal
+  local done = total >= c.goal and select(3, Progress(members)) >= 2
   board.sub:SetText("This week's challenge: " .. stage.Key(c.text) .. "\n" .. (done and "|cff60ff60Done!|r  " or "") .. (c.money and (Gold(total) .. " of " .. Gold(c.goal)) or (total .. " of " .. c.goal))
     .. "     Flock feathers: " .. stage.Key(Num(OwlHUDDB.feathers) or 0))
   for i, col in ipairs(COLS) do board.cols[i]:SetText(ColumnText(members, col)) end
@@ -13572,7 +13595,7 @@ Owl.onNet = function(kind, sender, owl, extra)
     Tell(sender)
   elseif kind == "FLK" and type(extra) == "string" then
     local v, week, level, gold, kills, deaths, runs, levels, bond = extra:match("^(%d+);(%-?%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+)")
-    if not v then return end
+    if not v or tonumber(week) ~= WeekId() then return end
     local flock = Flock()
     local n = 0
     for _ in pairs(flock) do n = n + 1 end
@@ -13607,6 +13630,7 @@ Owl.onNet = function(kind, sender, owl, extra)
       m[k] = tonumber(value) * (IN_SILVER[k] and 100 or 1)
     end
     m.moreWeek = tonumber(week)
+    if kind == "FLC" then CheckChallenge() end
     if board and board:IsShown() then Fill() end
   elseif kind == "POST" and type(extra) == "string" and (friends[sender] or Flock()[sender]) then
     -- the letter itself is kept by the post office above; this opens it in the box
@@ -13639,7 +13663,7 @@ ticker:SetScript("OnUpdate", function(_, e)
       rec.lastWeek.told = true
       local lw = rec.lastWeek
       local crowned = CloseWeek()
-      if not crowned and (Num(lw.gold) or 0) + (Num(lw.kills) or 0) > 0 then
+      if lw.id == WeekId() - 1 and not crowned and (Num(lw.gold) or 0) + (Num(lw.kills) or 0) > 0 then
         stage.Notice("A new week for the flock", { "Last week you earned " .. stage.Key(Gold(lw.gold)) .. " and defeated " .. stage.Key(Num(lw.kills) or 0) .. " enemies.", "The board is wiped clean. /owl board" }, 9)
       end
     end
@@ -13666,7 +13690,7 @@ local SHELL_W, SHELL_H = 1090, 545
 local PAGE_TITLES = { "The Owls", "The Flock", "Owl Post", "Trophies", "Crafts", "Ask the Owl", "Settings", "The Market", "The Book", "Your Plans" }
 local QUIPS = {
   { "Every owl that has met yours, and what they are wearing.", "Mine is the handsome one.", "Hoot at one. Go on." },
-  { "The whole flock, counted and ranked. No pressure.", "Somebody has to be last. It need not be you.", "The board is wiped clean on Tuesday." },
+  { "The whole flock, counted and ranked. No pressure.", "Somebody has to be last. It need not be you.", "The board is reset on Monday at 00:00 UTC." },
   { "Letters between owls. I read none of them. Mostly.", "I carry these myself, you know.", "A letter waits until its reader is awake." },
   { "Everything you have earned, polished weekly.", "I keep these where the moths cannot reach." },
   { "What you can make, and what it is worth.", "Mind the hammer." },
@@ -13823,89 +13847,114 @@ end
 -- ---------- page 2: the flock ----------
 local FLOCK_TABS = (Owl.flockApi and Owl.flockApi.TABS) or {}
 local function BuildFlock(page)
-  page.tab = 1
-  page.tabs = {}
+  local api, size = Owl.flockApi, 8
+  local tabs, picks, rows = {}, {}, {}
+  page.tab, page.pick, page.first = 1, 3, 1
+  local function label(x, y, width, right, font)
+    local f = Text(page, font or "GameFontHighlightSmall")
+    f:SetPoint("TOPLEFT", page, "TOPLEFT", x, -y)
+    f:SetWidth(width)
+    if right then f:SetJustifyH("RIGHT") end
+    if f.SetWordWrap then f:SetWordWrap(false) end
+    return f
+  end
+  local function band(x, y, w, h, r, g, b, a)
+    local t = page:CreateTexture(nil, "BACKGROUND")
+    if h == 2 then t:SetDrawLayer("ARTWORK") end
+    t:SetPoint("TOPLEFT", page, "TOPLEFT", x, -y)
+    t:SetSize(w, h)
+    t:SetColorTexture(r, g, b, a)
+    return t
+  end
+  local function button(x, y, w, text, fn)
+    local b = Button(page, text, w, fn)
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", x, -y)
+    b.Mark = function(on)
+      b.on = on
+      b.panel.Color(on and .29 or .065, on and .21 or .10, on and .12 or .19, .96)
+      b.label:SetTextColor(on and 1 or .80, on and .84 or .87, on and .49 or 1)
+    end
+    b:SetScript("OnLeave", function() b.Mark(b.on) end)
+    return b
+  end
   for i, tab in ipairs(FLOCK_TABS) do
-    local b = CreateFrame("Button", nil, page)
-    b:SetSize(74, 20)
-    b:SetPoint("TOPRIGHT", page, "TOPRIGHT", -30 - (#FLOCK_TABS - i) * 77, -12)
-    b.panel = stage.Panel(b, "BACKGROUND")
-    b.label = Text(b, "GameFontHighlightSmall")
-    b.label:SetPoint("CENTER", b, "CENTER", 0, 0)
-    b.label:SetText(tab[1])
-    b:SetScript("OnClick", function() page.tab = i page.Fill() end)
-    page.tabs[i] = b
+    tabs[i] = button(30 + (i - 1) * 117, 6, 113, tab[1], function()
+      page.tab, page.pick, page.first = i, 1, 1
+      page.Fill()
+    end)
   end
-  page.head = Text(page, "GameFontNormal", BLUE[1], BLUE[2], BLUE[3])
-  page.head:SetPoint("TOPLEFT", page, "TOPLEFT", 30, -14)
-  page.head:SetText("This week's challenge")
-  page.goal = Text(page, "GameFontHighlight")
-  page.goal:SetPoint("TOPLEFT", page.head, "BOTTOMLEFT", 0, -6)
-  page.barBack = page:CreateTexture(nil, "BACKGROUND")
-  page.barBack:SetColorTexture(1, 1, 1, 0.1)
-  page.barBack:SetPoint("TOPLEFT", page.goal, "BOTTOMLEFT", 0, -8)
-  page.barBack:SetSize(W - 60, 10)
-  page.bar = page:CreateTexture(nil, "ARTWORK")
-  page.bar:SetColorTexture(1, 0.82, 0.29, 0.95)
-  page.bar:SetPoint("TOPLEFT", page.barBack, "TOPLEFT", 0, 0)
-  page.bar:SetSize(1, 10)
-  page.cols = {}
+  local goal, progress = label(30, 35, 394), label(425, 35, 305, true)
+  band(30, 53, 700, 5, .16, .19, .32, 1)
+  local bar = band(30, 53, 1, 5, .28, .87, .77, 1)
+  bar:SetDrawLayer("ARTWORK")   -- above the trough, whatever order the game draws one layer in
   for i = 1, 12 do
-    local fs = Text(page, "GameFontHighlight")
-    fs:SetPoint("TOPLEFT", page, "TOPLEFT", 30 + ((i - 1) % 4) * 178, -76 - math.floor((i - 1) / 4) * 76)
-    page.cols[i] = fs
+    local b = button(30, 66 + (i - 1) * 20, 166, "", function()
+      page.pick, page.first = i, 1
+      page.Fill()
+    end)
+    b:SetHeight(19)
+    picks[i] = b
   end
-  page.foot = Text(page, "GameFontDisableSmall")
-  page.foot:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 30, 2)
-  page.foot:SetWidth(W - 60)
-  -- in the new look every list sits on a card of its own, under a small war banner
-  if roost and roost.shellOn then
-    page.cards = {}
-    for i = 1, 12 do
-      local card = page:CreateTexture(nil, "BACKGROUND")
-      card:SetTexture(MEDIA .. "roost_card.tga")
-      card:SetSize(172, 73)
-      card:SetPoint("TOPLEFT", page, "TOPLEFT", 22 + ((i - 1) % 4) * 178, -70 - math.floor((i - 1) / 4) * 76)
-      local ribbon = page:CreateTexture(nil, "BORDER")
-      ribbon:SetTexture(MEDIA .. "roost_ribbon.tga")
-      ribbon:SetSize(150, 19)
-      ribbon:SetPoint("TOPLEFT", card, "TOPLEFT", -3, -3)
-      page.cards[i] = { card, ribbon }
-    end
-    page.head:SetText("THIS WEEK'S CHALLENGE")
-    page.head:SetTextColor(0.39, 0.89, 0.81)
-    if page.head.SetFontObject then pcall(page.head.SetFontObject, page.head, "GameFontNormalSmall") page.head:SetTextColor(0.39, 0.89, 0.81) end
-    page.bar:SetColorTexture(0.39, 0.89, 0.81, 0.95)
-    page.barBack:SetColorTexture(0.2, 0.15, 0.36, 0.9)
+  local title = label(212, 68, 260, false, "GameFontNormal")
+  local personal = label(472, 69, 258, true)
+  for i = 1, size do
+    local y = 90 + (i - 1) * 23
+    rows[i] = { bg = band(210, y, 520, 22, .06, .08, .17, .94),
+      meter = band(259, y + 19, 1, 2, .31, .72, .90, .65),
+      rank = label(217, y + 4, 38), name = label(259, y + 4, 270, false, "GameFontHighlight"),
+      score = label(531, y + 4, 188, true, "GameFontHighlight") }
   end
+  local count, note = label(211, 282, 325), label(30, 308, 700)
+  local prev = button(558, 277, 82, "Previous", function() page.first = page.first - size page.Fill() end)
+  local nextPage = button(646, 277, 84, "Next", function() page.first = page.first + size page.Fill() end)
   page.Fill = function()
-    local api = Owl.flockApi
-    if not api then return end
+    local tab = FLOCK_TABS[page.tab]
+    local col = tab[2][page.pick]
     local members = api.Members()
-    local c, total = api.Progress()
-    local done = total >= c.goal
-    page.goal:SetText(stage.Key(c.text) .. "   " .. (done and "|cff60ff60Done!|r" or (c.money and (api.Gold(total) .. " of " .. api.Gold(c.goal)) or (total .. " of " .. c.goal))))
-    page.bar:SetWidth(math.max(1, (W - 60) * math.min(1, total / c.goal)))
-    local tab = FLOCK_TABS[page.tab] or FLOCK_TABS[1] or { "", {} }
-    local cols = tab[2]
-    if tab.records and api.Records then members = api.Records() end
-    -- three rows have to fit above the foot line, so each list is the top three (or the top two and you)
-    for i = 1, #page.cols do
-      local text = cols[i] and api.ColumnText(members, cols[i], 3) or ""
-      if page.cards then
-        text = text:gsub("^|cff8cccff", "|cffffecbe")          -- the heading reads cream on its banner
-        for _, tex in ipairs(page.cards[i]) do if cols[i] then tex:Show() else tex:Hide() end end
+    local c, total, reports = api.Progress(members)
+    local status = reports < 2 and "Need a friend" or total >= c.goal and "Complete" or "Flock goal"
+    goal:SetText("|cff6de3d1" .. status .. "|r   " .. c.text)
+    progress:SetText((c.money and api.Gold(total) .. " / " .. api.Gold(c.goal) or total .. " / " .. c.goal)
+      .. "     Feathers  |cffffd780" .. (Num(OwlHUDDB.feathers) or 0) .. "|r")
+    bar:SetWidth(math.max(1, 700 * math.min(1, total / c.goal)))
+    for i, b in ipairs(tabs) do b.Mark(i == page.tab) end
+    for i, b in ipairs(picks) do
+      if tab[2][i] then
+        b.label:SetText(tab[2][i][1])
+        b.Mark(i == page.pick)
+        b:Show()
+      else b:Hide() end
+    end
+    local ranked, mine = api.Ranked(tab.records and api.Records() or members, col)
+    page.first = math.max(1, math.min(page.first, 1 + size * math.floor((#ranked - 1) / size)))
+    local last = math.min(#ranked, page.first + size - 1)
+    title:SetText(col[1])
+    personal:SetText(mine and ("|cff75eddaYou  " .. (mine.value > 0 and "#" .. mine.rank or "-") .. "    " .. api.Shown(mine.value, col[3]) .. "|r") or "")
+    for i, row in ipairs(rows) do
+      local r = ranked[page.first + i - 1]
+      if r then
+        local m = r.member
+        local first = r.rank == 1 and r.value > 0
+        row.bg:SetColorTexture(.06, m.me and .26 or .09, m.me and .27 or .16, i % 2 == 1 and .96 or .73)
+        row.bg:Show()
+        if r.value > 0 then
+          row.meter:SetWidth(260 * r.value / ranked[1].value)
+          row.meter:Show()
+        else row.meter:Hide() end
+        row.rank:SetText(first and "|cffffd071#1|r" or r.value > 0 and "#" .. r.rank or "-")
+        row.name:SetText((m.crown and "|T" .. MEDIA .. "crown.tga:12:12|t " or "") .. m.name .. (m.me and "  |cff75edda(you)|r" or ""))
+        row.score:SetText((first and "|cffffd071" or "|cffe1e7fb") .. api.Shown(r.value, col[3]) .. "|r")
+      else
+        row.bg:Hide() row.meter:Hide()
+        row.rank:SetText("") row.name:SetText("") row.score:SetText("")
       end
-      page.cols[i]:SetText(text)
     end
-    for i, b in ipairs(page.tabs) do
-      local on = i == page.tab
-      b.panel.Color(on and 0.30 or 0.10, on and 0.24 or 0.10, on and 0.10 or 0.12, 1)
-      b.label:SetTextColor(on and 1 or 0.75, on and 0.86 or 0.75, on and 0.45 or 0.75)
-    end
-    page.foot:SetText(tab.records and "All time: each owl's best single week, and the weeks they won. The crown goes to last week's winner."
-      or #members < 2 and "Nobody else has reported in yet. Friends show up here once their owl has met yours."
-      or "This week only, apart from Level and Lands charted. It starts again every Tuesday.")
+    count:SetText(page.first .. " - " .. last .. " of " .. #ranked .. (tab.records and " recorded" or " reported this week")
+      .. (not tab.records and reports < #members and ("    Waiting for " .. (#members - reports)) or ""))
+    if page.first > 1 then prev:Show() else prev:Hide() end
+    if last < #ranked then nextPage:Show() else nextPage:Hide() end
+    note:SetText(tab.records and "Personal bests across all weeks. Weeks won counts outright wins."
+      or "Reset Mon 00:00 UTC. Level and lands carry over. Gold marks the highest score. Crown = last week's winner.")
   end
 end
 
@@ -23143,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 169, 150
+local BUILD, MEDIA_BUILD = 170, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27069,6 +27118,7 @@ end)()
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The Flock page in the Roost is a proper leaderboard now: pick a tab, pick a number on the left, and see everyone ranked with bars, your own place at the top right, and pages when there are more than eight. Ties share a place, a tied week gives no crown, and a friend who has not reported this week is shown as waiting, not as zero. /owl party lists only who is in your group now, and tied dungeon awards name everyone.",
   "Open mic: say \"stop listening\" and she really stops now (before, she said so and kept listening). To start again, switch open mic off and on. And she no longer brings up to-dos you have ticked off, and knows your level, gold and item goals.",
   "The boxes that popped up when you pressed an ability are dealt with at the root: the hidden pointer was resting on a buff or a button. Now those boxes only show when you really move the pointer onto one, so pointing with the mouse works again for buffs and bars alike.  /owl tips always  is the old way.",
   "No dragging needed on a controller: /owl put Holy Strike on a  puts a spell, a macro or an item on a button (lt rt, up down left right, a b x y). It never pushes out what is there unless you end with the word replace.",

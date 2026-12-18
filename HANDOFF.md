@@ -4,6 +4,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Open
 
+- Flock (from ChatGPT's kit notes): the Market ledger counts net purse change on a Thursday UTC week while the Flock
+  counts gross gains from Monday UTC; older clients still crown alphabetically on a tie; check mixed-version sync in
+  game. The new Flock page has not been looked at in the game yet, in either Roost skin.
 - The whole interface sometimes vanishes for about ten seconds. One capture (Dec 16, 23:47) shows the game's own
   panel manager hiding it because a whole-screen window was shown (`ShowUIPanel`). Who asked is not yet known; build
   168 records the full trail in `OwlHUDDB.uiHid` and `OwlHUDDB.uiGone`. Not OwlHUD's own code.
@@ -14,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 170 (ChatGPT's Flock kit, reviewed and installed by Claude): the Flock page is a ranked leaderboard (tabs, a list of
+  numbers to pick, eight rows a page, bars, ties share a place, a tied week gives no crown, a friend with no report
+  this week is "waiting" and never a zero); `/owl party` lists the current group only; tied awards name everyone.
+  Claude's two changes on review: the progress bar is put on its own draw layer, and money is floored before printing.
 - 169 (Claude, from ChatGPT's review kit): voice "stop listening" really pauses the open mic; no whisper context in
   open-mic questions; mic-off not held up by a remark; screenshot cleanup on failure; planner context fixed.
 - Bridge (Claude): she finishes what she is saying; new lines wait their turn.
