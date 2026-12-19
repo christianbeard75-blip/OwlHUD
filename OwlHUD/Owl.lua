@@ -23192,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 170, 150
+local BUILD, MEDIA_BUILD = 171, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27115,9 +27115,293 @@ O.commands.sealstoggle = function() SlashCmdList["OWLSEALS"](DB().on == false an
 if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Seal counter", { { "Seal counter in a fight (paladins)", "sealstoggle", function() return DB().on ~= false end } } } end
 end)()
 
+-- ---- the Hammer of Wrath prompt ----
+do (function()
+-- Paladins: a round picture of the hammer pops up when Hammer of Wrath can be thrown right now: the enemy you have
+-- targeted is at 20% health or less, you have the mana and the hammer is off its cooldown. It goes the moment that
+-- stops being true. /owl hammer says what it sees; /owl hammer test shows it for a few seconds.
+-- The game hides some numbers in a fight, so each thing is asked only as far as the game answers plainly:
+--   usable    the game itself calls the spell usable only under 20% and with mana;
+--   health    the target's health, when it is shown: over 20% always means no;
+--   cooldown  read when it is shown, else six seconds counted from your own throw.
+local SPELL, COOLDOWN, UNDER = "Hammer of Wrath", 6, 20
+local ICON = "Interface\\Icons\\Ability_ThunderClap"
+local GOLD = { 1, 0.82, 0.32 }
+local function Secret(v) return type(issecretvalue) == "function" and issecretvalue(v) and true or false end
+local function Now() return GetTime() end
+local function Print(msg) O.Print("hammer: " .. msg) end
+local function DB() if type(OwlHUDDB.hammer) ~= "table" then OwlHUDDB.hammer = {} end return OwlHUDDB.hammer end
+local H = { castAt = -100, why = "not looked yet", shown = 0, askedAt = -100 }
+Owl.hammer = H
+local function IsPaladin() local ok, _, class = pcall(UnitClass, "player") return ok and class == "PALADIN" end
+-- one plain answer from the game, or nil (no such function, an error, or a hidden value)
+local function Ask(name, ...)
+  local fn = rawget(_G, name)
+  if type(fn) ~= "function" then return nil end
+  local ok, v = pcall(fn, ...)
+  if not ok or Secret(v) then return nil end
+  return v
+end
+
+-- the spell's number and picture, when you know it (asked again every few seconds: a new rank has a new number)
+local function Known(id)
+  if type(id) ~= "number" then return true end
+  local asked = false
+  local fns = { C_SpellBook and C_SpellBook.IsSpellKnown or false, rawget(_G, "IsPlayerSpell") or false, rawget(_G, "IsSpellKnown") or false }
+  for i = 1, 3 do
+    if type(fns[i]) == "function" then
+      local ok, v = pcall(fns[i], id)
+      if ok and not Secret(v) then asked = true if v then return true end end
+    end
+  end
+  return not asked
+end
+local function Spell()
+  if Now() - H.askedAt < 4 then return H.id end
+  H.askedAt, H.id = Now(), nil
+  local id, icon
+  if C_Spell and C_Spell.GetSpellInfo then
+    local ok, info = pcall(C_Spell.GetSpellInfo, SPELL)
+    if ok and type(info) == "table" and not Secret(info.spellID) and type(info.spellID) == "number" then
+      id, icon = info.spellID, info.iconID
+    end
+  end
+  if not id and type(rawget(_G, "GetSpellInfo")) == "function" then
+    local ok, name, _, tex, _, _, _, num = pcall(GetSpellInfo, SPELL)
+    if ok and name and not Secret(name) then id, icon = (type(num) == "number" and not Secret(num)) and num or SPELL, tex end
+  end
+  if id and Known(id) then
+    H.id = id
+    if icon and not Secret(icon) then H.icon = icon end
+  end
+  return H.id
+end
+local function Usable(id)          -- true or false, or nil when the game will not say
+  if C_Spell and C_Spell.IsSpellUsable then
+    local ok, usable = pcall(C_Spell.IsSpellUsable, id)
+    if ok and not Secret(usable) and type(usable) == "boolean" then return usable end
+  end
+  if type(rawget(_G, "IsUsableSpell")) == "function" then
+    local ok, usable = pcall(IsUsableSpell, id)
+    if ok and not Secret(usable) then return (usable and usable ~= 0) and true or false end
+  end
+  return nil
+end
+local function OffCooldown(id)     -- true or false, or nil when the game will not say
+  if C_Spell and C_Spell.GetSpellCooldown then
+    local ok, cd = pcall(C_Spell.GetSpellCooldown, id)
+    if ok and type(cd) == "table" then
+      local gcd, dur, active, start = cd.isOnGCD, cd.duration, cd.isActive, cd.startTime
+      if not Secret(gcd) and gcd == true then return true end                               -- only the shared pause
+      if not Secret(dur) and type(dur) == "number" then return dur <= 1.6 end
+      if not Secret(active) and type(active) == "boolean" then return not active end
+      if not Secret(start) and type(start) == "number" then return start == 0 end
+    end
+    return nil
+  end
+  if type(rawget(_G, "GetSpellCooldown")) == "function" then
+    local ok, _, dur = pcall(GetSpellCooldown, id)
+    if ok and not Secret(dur) and type(dur) == "number" then return dur <= 1.6 end
+  end
+  return nil
+end
+local function InReach(id)         -- false only when the game plainly says the target is too far
+  if C_Spell and C_Spell.IsSpellInRange then
+    local ok, v = pcall(C_Spell.IsSpellInRange, id, "target")
+    return not (ok and not Secret(v) and v == false)
+  end
+  return Ask("IsSpellInRange", SPELL, "target") ~= 0
+end
+
+-- can it be thrown now?  ->  yes or no, why (in words, for /owl hammer), and whether the target is only too far
+function H.Check()
+  if not Ask("UnitExists", "target") then return false, "nothing targeted" end
+  if Ask("UnitIsDeadOrGhost", "target") then return false, "the target is dead" end
+  if Ask("UnitCanAttack", "player", "target") == false then return false, "the target is not an enemy" end
+  local id = Spell()
+  if not id then return false, "you do not know " .. SPELL .. " yet" end
+  local hp, max = Ask("UnitHealth", "target"), Ask("UnitHealthMax", "target")
+  local pct = (type(hp) == "number" and type(max) == "number" and max > 0) and hp / max * 100 or nil
+  if pct and pct <= 0 then return false, "the target is dead" end
+  if pct and pct > UNDER then return false, ("the target is at %d%%"):format(pct) end
+  local usable = Usable(id)
+  if usable == false then return false, pct and ("the target is at %d%%, but the game says it cannot be cast (mana?)"):format(pct) or "the game says it cannot be cast yet" end
+  if usable == nil and not pct then return false, "the game hides both the target's health and whether the spell can be cast" end
+  local off = OffCooldown(id)
+  if off == false then return false, "it is on its cooldown" end
+  if off == nil and Now() - H.castAt < COOLDOWN then return false, "it is on its cooldown (counted from your throw)" end
+  local where = pct and ("the target is at %d%%"):format(pct) or "the game says it can be cast"
+  if not InReach(id) then return true, where .. ", but too far away", true end
+  return true, where, false
+end
+
+-- ---------- the picture ----------
+local f = CreateFrame("Frame", "OwlHUDHammer", UIParent)
+f:SetSize(96, 112)
+f:SetPoint("CENTER", UIParent, "CENTER", 0, -60)
+if f.SetFrameStrata then f:SetFrameStrata("HIGH") end
+if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+f:SetMovable(true)
+f:EnableMouse(false)
+f:RegisterForDrag("LeftButton")
+f:SetScript("OnDragStart", function(self) if H.unlocked or O.unlocked then self:StartMoving() end end)
+f:SetScript("OnDragStop", function(self)
+  self:StopMovingOrSizing()
+  local x, y = self:GetCenter()
+  if x and y then DB().pos = { x, y } end       -- in the picture's own units, which is what SetPoint takes back
+end)
+f.back = f:CreateTexture(nil, "BACKGROUND")
+f.back:SetAllPoints()
+f.back:SetColorTexture(0, 0, 0, 0)
+f.edge = f:CreateTexture(nil, "BORDER")          -- plain look: a gold square behind the picture
+f.edge:SetSize(60, 60)
+f.edge:SetPoint("TOP", f, "TOP", 0, -12)
+f.edge:SetColorTexture(1, 0.82, 0.32, 0.9)
+f.icon = f:CreateTexture(nil, "ARTWORK")
+f.icon:SetSize(54, 54)
+f.icon:SetPoint("CENTER", f.edge, "CENTER", 0, 0)
+f.icon:SetTexture(ICON)
+if f.icon.SetTexCoord then f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+f.text:SetPoint("TOP", f.edge, "BOTTOM", 0, -8)
+pcall(f.text.SetFont, f.text, "Fonts\\FRIZQT__.TTF", 14, "OUTLINE")
+f:Hide()
+
+local function Place()
+  local pos = DB().pos
+  f:SetScale(tonumber(DB().scale) or 1)
+  f:ClearAllPoints()
+  if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
+    f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+  else
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, -60)
+  end
+end
+
+local function Draw(far)
+  local K = Owl.look
+  if f.sky == nil then           -- once, after the game is in: her night-sky look, when its pictures are there
+    f.sky = K and K.Ready() or false
+    if f.sky then
+      f.edge:SetColorTexture(0, 0, 0, 0)
+      f.glow = K.Tex(f, "glow", "BACKGROUND", true)
+      f.glow:SetPoint("CENTER", f.icon, "CENTER", 0, 0)
+      f.rim = K.Tex(f, "badge", "BORDER")
+      f.rim:SetSize(84, 84)
+      f.rim:SetPoint("CENTER", f.icon, "CENTER", 0, 0)
+      pcall(function()
+        local mask = f:CreateMaskTexture()
+        mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetPoint("CENTER", f.icon, "CENTER", 0, 0) mask:SetSize(62, 62)
+        f.icon:AddMaskTexture(mask)
+      end)
+      f.ring = K.Tex(f, "ring", "OVERLAY")
+      f.ring:SetSize(84, 84)
+      f.ring:SetPoint("CENTER", f.icon, "CENTER", 0, 0)
+    end
+  end
+  local beat = 0.5 + 0.5 * math.sin(Now() * 7)
+  local age = Now() - (H.cameAt or 0)
+  f.icon:SetTexture(H.icon or ICON)
+  if f.icon.SetDesaturated then pcall(f.icon.SetDesaturated, f.icon, far and true or false) end
+  f:SetAlpha(far and 0.6 or 1)
+  f.text:SetText(far and "|cffc8c8c8TOO FAR|r" or "|cffffd24aHAMMER!|r")
+  if f.sky then
+    local g = 150 + (age < 0.3 and (1 - age / 0.3) * 150 or 0)      -- it arrives with a burst
+    f.glow:SetSize(g, g)
+    K.Tint(f.glow, GOLD, far and 0.15 or (0.45 + 0.45 * beat))
+    K.Tint(f.ring, GOLD, far and 0.5 or (0.75 + 0.25 * beat))
+  else
+    f.edge:SetColorTexture(1, 0.82, 0.32, far and 0.4 or (0.6 + 0.4 * beat))
+  end
+end
+
+local tick = 0
+local driver = CreateFrame("Frame")
+driver:SetScript("OnUpdate", function(_, e)
+  tick = tick + e
+  if tick < 0.08 then return end
+  tick = 0
+  if not H.on then return end
+  local free = (H.unlocked or O.unlocked) and true or false
+  if free ~= H.mouse then H.mouse = free f:EnableMouse(free) f.back:SetColorTexture(0, 0, 0, free and 0.5 or 0) end
+  local ready, why, far = false, "switched off (/owl hammer on)", false
+  if DB().on ~= false then ready, why, far = H.Check() end
+  H.ready, H.why = ready, why
+  local demo = H.demoUntil and Now() < H.demoUntil
+  if ready or demo or free then
+    if not f:IsShown() then
+      H.cameAt = Now()
+      if ready then H.shown = H.shown + 1 end
+      f:Show()
+    end
+    Draw(ready and far and not demo)
+  elseif f:IsShown() then
+    f:Hide()
+  end
+end)
+
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function(_, event, a1, a2, a3)
+  if event == "PLAYER_LOGIN" then
+    if not IsPaladin() then return end
+    H.on = true
+    Place()
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")
+    for _, name in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB" }) do pcall(ev.RegisterEvent, ev, name) end
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    if a1 ~= "player" or Secret(a3) or a3 == nil then return end
+    local mine = a3 == H.id
+    if not mine and C_Spell and C_Spell.GetSpellName then
+      local ok, name = pcall(C_Spell.GetSpellName, a3)
+      mine = ok and not Secret(name) and name == SPELL
+    end
+    if mine then H.castAt = Now() end
+  else
+    H.askedAt = -100          -- a spell was learned: look the hammer up again
+  end
+end)
+
+-- ---------- /owl hammer ----------
+O.commands.hammer = function(arg)
+  local cmd, rest = tostring(arg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+  if not H.on then Print("this one is for paladins.") return end
+  if cmd == "on" or cmd == "off" then
+    DB().on = cmd == "on"
+    Print(cmd == "on" and "on. It pops up when the enemy you have targeted is at 20% or less and the hammer can be thrown." or "off.")
+  elseif cmd == "move" or cmd == "unlock" or cmd == "lock" then
+    H.unlocked = cmd ~= "lock" and not H.unlocked
+    Print(H.unlocked and "drag the hammer where you want it, then type /owl hammer move again to lock it." or "locked in place.")
+  elseif cmd == "reset" then
+    DB().pos, DB().scale = nil, nil
+    Place()
+    Print("back in the middle, normal size.")
+  elseif cmd == "size" or cmd == "scale" then
+    local n = tonumber(rest)
+    if not n or n < 0.5 or n > 3 then Print("a size between 0.5 and 3, like /owl hammer size 1.3") return end
+    local old, pos = tonumber(DB().scale) or 1, DB().pos
+    if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then DB().pos = { pos[1] * old / n, pos[2] * old / n } end
+    DB().scale = n
+    Place()
+    H.demoUntil = Now() + 4
+    Print("size " .. n .. ".")
+  elseif cmd == "test" or cmd == "show" then
+    H.demoUntil = Now() + 5
+    f:Hide()
+    Print("showing it for five seconds. To move it: /owl hammer move.")
+  else
+    Print((DB().on == false and "off" or "on") .. ".  Right now: " .. (H.ready and "|cff40ff40showing|r" or "not showing") .. " (" .. tostring(H.why) .. ").  Popped up " .. H.shown .. " times this session.  /owl hammer on | off | test | move | size 1.3 | reset")
+  end
+end
+O.commands.hammertoggle = function() O.commands.hammer(DB().on == false and "on" or "off") end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Hammer of Wrath", { { "Pop up when Hammer of Wrath can be thrown (paladins)", "hammertoggle", function() return DB().on ~= false end } } } end
+end)() end
+
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Paladins: a hammer pops up in the middle of the screen the moment Hammer of Wrath can be thrown: your target is at 20% health or less, you have the mana and it is off its cooldown. It greys out and says TOO FAR when the target is out of reach. /owl hammer test shows it, /owl hammer move lets you drag it, /owl hammer off switches it off.",
   "The Flock page in the Roost is a proper leaderboard now: pick a tab, pick a number on the left, and see everyone ranked with bars, your own place at the top right, and pages when there are more than eight. Ties share a place, a tied week gives no crown, and a friend who has not reported this week is shown as waiting, not as zero. /owl party lists only who is in your group now, and tied dungeon awards name everyone.",
   "Open mic: say \"stop listening\" and she really stops now (before, she said so and kept listening). To start again, switch open mic off and on. And she no longer brings up to-dos you have ticked off, and knows your level, gold and item goals.",
   "The boxes that popped up when you pressed an ability are dealt with at the root: the hidden pointer was resting on a buff or a button. Now those boxes only show when you really move the pointer onto one, so pointing with the mouse works again for buffs and bars alike.  /owl tips always  is the old way.",

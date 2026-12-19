@@ -17,6 +17,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 171 (Claude): Hammer of Wrath prompt for paladins (`/owl hammer`): pops up when the target is at 20% or less and the
+  spell can be cast; asks the game for usable, health and cooldown, each only where the answer is not hidden.
+  Not yet seen in the game.
 - 170 (ChatGPT's Flock kit, reviewed and installed by Claude): the Flock page is a ranked leaderboard (tabs, a list of
   numbers to pick, eight rows a page, bars, ties share a place, a tied week gives no crown, a friend with no report
   this week is "waiting" and never a zero); `/owl party` lists the current group only; tied awards name everyone.
