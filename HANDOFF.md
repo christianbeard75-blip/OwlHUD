@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 180 (Claude): the target plate shows two rows of badges: enemy = the player's debuffs, then its buffs; friend = their
+  buffs, then their debuffs (teal where the player's cure removes them). An art size sheet for 15 textures went to
+  ChatGPT through Christian (plate_frame, portrait_ring, level_gem, bar_fill, bar_back, star_mark, badge_back/ring/glow,
+  pill, prompt_ring, compass_strip/notch, slot_back/ring); the style is his pick of three.
 - 179 (Claude): hold Shift and drag moves every piece without /owl unlock (Core.lua; `/owl shiftdrag` toggles). Plates
   made smaller after seeing them beside MelloUI's in a screenshot (bars 170 wide), `/owl frames size N` added. Seen in
   the game by screenshot: the player plate, the compass with coordinates and the +long pill all render.

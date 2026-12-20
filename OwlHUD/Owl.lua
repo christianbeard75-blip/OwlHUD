@@ -23192,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 179, 150
+local BUILD, MEDIA_BUILD = 180, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28199,7 +28199,7 @@ local function Build(unit, name, flip)
     f.star:SetSize(14, 14)
     f.star:SetPoint("BOTTOM", f.notch, "TOP", 0, -2)
     f.star:SetColorTexture(1, 0.82, 0.32, 1)
-    f.badges = {}
+    f.rows = {}
   end
   f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   f.label:SetPoint("BOTTOM", f, "BOTTOM", 0, 0)
@@ -28334,20 +28334,43 @@ local function Values(f)
     end
   end
 end
--- your own debuffs on the target, as badges under its plate (through the buffs code, which never reads hidden data)
+-- under the target's plate, two rows of badges (through the buffs code, which never reads hidden data):
+--   an enemy: your own debuffs on it, then the buffs it carries;
+--   a friend: the buffs they carry (so you can see which blessing is missing), then their debuffs, teal for the
+--   ones your own cure takes off.
+local TEAL = { 0.45, 0.9, 0.8 }
+local function Row(f, key, list, size, y, max, tone)
+  local U = Owl.auras
+  local pool, n = f.rows[key], 0
+  if not pool then pool = {} f.rows[key] = pool end
+  for _, a in ipairs(list or {}) do
+    if n >= max then break end
+    n = n + 1
+    local b = pool[n]
+    if not b then b = U.Badge(f, size) pool[n] = b end
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", f, "BOTTOMLEFT", (n - 1) * (size + 5) + 2, y)
+    local col, lit = tone(a)
+    U.Fill(b, a, col, lit)
+  end
+  for i = n + 1, #pool do pool[i]:Hide() end
+end
 local function Marks(f)
   local U = Owl.auras
   if not (U and U.Read and U.Badge and U.Fill) then return end
-  local list = U.Read("HARMFUL|PLAYER", "target")
-  local n = 0
-  for _, a in ipairs(list) do
-    if n >= 7 then break end
-    n = n + 1
-    local b = f.badges[n]
-    if not b then b = U.Badge(f, 22) f.badges[n] = b b:SetPoint("TOPLEFT", f, "BOTTOMLEFT", (n - 1) * 27 + 2, 10) end
-    U.Fill(b, a, GOLD, false)
+  local buffs = U.Read("HELPFUL", "target")
+  if Ask("UnitCanAttack", "player", "target") then
+    Row(f, "mine", U.Read("HARMFUL|PLAYER", "target"), 22, 10, 7, function() return GOLD, false end)
+    Row(f, "buffs", buffs, 20, -19, 10, function() return VIOLET, false end)
+    Row(f, "harms", nil, 22, 0, 0)
+  else
+    local cure = {}
+    for _, a in ipairs(U.Read("HARMFUL|RAID", "target")) do if type(a.id) == "number" then cure[a.id] = true end end
+    Row(f, "buffs", buffs, 20, 10, 10, function() return VIOLET, false end)
+    Row(f, "harms", U.Read("HARMFUL", "target"), 22, -17, 7, function(a) local c = cure[a.id] and true or false return c and TEAL or RED, c end)
+    Row(f, "mine", nil, 22, 0, 0)
   end
-  for i = n + 1, #f.badges do f.badges[i]:Hide() end
+  F.stats.targetBuffs = #buffs
 end
 
 -- the game's own two frames, put away when asked (they come back with /owl frames game on and a /reload)
@@ -28460,6 +28483,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Her target plate now shows what is on whoever you target: on an enemy your own debuffs and then its buffs; on a friend their buffs (so a missing blessing is plain to see) and then their debuffs, teal for the ones your cure takes off.",
   "Hold Shift and drag: every piece of hers can be dragged straight away, with no unlock and lock. The plates for you and your target are smaller now, and /owl frames size 0.8 makes them any size.",
   "Her own plates for you and your target: round portrait, level, name, health with the number, power, your cast as a line; on the target a gold line at 20% with a star that lights for Hammer of Wrath, and your debuffs on it as badges. /owl frames move drags them, /owl frames off hides them, and the Settings page can put the two frames of the game itself away.",
   "Tidy buffs and debuffs, a first version: short buffs are round badges with a ring that drains, long ones are counted in a +long pill that opens when you point at it, and your debuffs stand beside your character (teal means your cure takes it off). /owl auras move lets you drag both; /owl auras off switches them off. To see only these, switch off Auras in your other interface addon.",
