@@ -17,6 +17,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 181 (Claude): tooltips cycling in fights (seen in four screenshots: MelloUI's buff row sits where the hidden pointer
+  rests, and each buff sliding under it showed its box). In a fight with the controller active (`Owl.auraTips.OnPad`,
+  GAME_PAD_ACTIVE_CHANGED or the GamePadEnable setting) every GameTooltip is hidden. `OwlHUDDB.tipsFight` counts them.
 - 180 (Claude): the target plate shows two rows of badges: enemy = the player's debuffs, then its buffs; friend = their
   buffs, then their debuffs (teal where the player's cure removes them). An art size sheet for 15 textures went to
   ChatGPT through Christian (plate_frame, portrait_ring, level_gem, bar_fill, bar_back, star_mark, badge_back/ring/glow,

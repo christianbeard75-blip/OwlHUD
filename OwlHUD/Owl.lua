@@ -21397,9 +21397,28 @@ function Owl.auraTips.Off() return OwlHUDDB.buffTips == false or OwlHUDDB.barTip
 -- only show when the pointer has really been moved there (/owl tips). Pointing with the mouse works as it always did.
 function Owl.auraTips.Pointer() return OwlHUDDB.tipsPointer ~= false end
 -- is this box one nobody pointed at? (the pointer has not moved for two seconds, and it is not the one being read)
+-- is the controller the thing in your hands right now? (the game says when it changes; before it has said, the
+-- controller setting decides)
+function Owl.auraTips.OnPad()
+  local T = Owl.auraTips
+  if T.pad ~= nil then return T.pad end
+  if C_GamePad and C_GamePad.IsEnabled then
+    local ok, on = pcall(C_GamePad.IsEnabled)
+    if ok and Plain(on) ~= nil then return on and true or false end
+  end
+  return type(GetCVar) == "function" and Plain(GetCVar("GamePadEnable")) == "1"
+end
+O.On("GAME_PAD_ACTIVE_CHANGED", function(active) if Plain(active) ~= nil then Owl.auraTips.pad = active and true or false end end)
 function Owl.auraTips.Unasked(tip)
   local T = Owl.auraTips
   if not T.Pointer() then return false end
+  -- In a fight with the controller in your hands, nothing was pointed at: turning the camera shifts the hidden pointer
+  -- about, which used to pass for pointing, so the boxes for the buffs sliding under it kept cycling.
+  if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and T.OnPad() then
+    T.fightHid = (T.fightHid or 0) + 1
+    OwlHUDDB.tipsFight = T.fightHid
+    return true
+  end
   local owner
   pcall(function() owner = tip:GetOwner() end)
   if Now() - (T.movedAt or -99) <= 2 then T.keep = owner return false end      -- just pointed at: it may stay while it is read
@@ -21411,6 +21430,12 @@ end
 function Owl.auraTips.IsAura(tip)
   local T = Owl.auraTips
   local why
+  -- a fight, with the controller in your hands: whatever box the game throws up, nobody pointed at it
+  if tip == GameTooltip and T.Pointer() and type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and T.OnPad() then
+    T.fightHid = (T.fightHid or 0) + 1
+    OwlHUDDB.tipsFight = T.fightHid
+    return true, "came up in a fight, with the controller in your hands"
+  end
   local unasked = T.Unasked(tip)
   if (T.Bars() or unasked) and tip == GameTooltip then
     pcall(function()
@@ -23192,7 +23217,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 180, 150
+local BUILD, MEDIA_BUILD = 181, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28483,6 +28508,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Fixed, I hope for good: the buff and button boxes that kept cycling during a fight. With the controller in your hands, a fight now shows none of them, however the hidden pointer drifts. Out of a fight, pointing at a buff still shows its box. (/owl tips always brings them all back.)",
   "Her target plate now shows what is on whoever you target: on an enemy your own debuffs and then its buffs; on a friend their buffs (so a missing blessing is plain to see) and then their debuffs, teal for the ones your cure takes off.",
   "Hold Shift and drag: every piece of hers can be dragged straight away, with no unlock and lock. The plates for you and your target are smaller now, and /owl frames size 0.8 makes them any size.",
   "Her own plates for you and your target: round portrait, level, name, health with the number, power, your cast as a line; on the target a gold line at 20% with a star that lights for Hammer of Wrath, and your debuffs on it as badges. /owl frames move drags them, /owl frames off hides them, and the Settings page can put the two frames of the game itself away.",
