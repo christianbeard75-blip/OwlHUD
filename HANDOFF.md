@@ -17,6 +17,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 172 (Claude): a compass strip at the top of the screen (`/owl compass`), with a gold star for the place Nel is
+  leading to. Bridge: speech to text asks for scribe_v3 first; answers lose Sources lists, links and [1] numbers
+  before they are shown or spoken. Not yet seen in the game.
 - 171 (Claude): Hammer of Wrath prompt for paladins (`/owl hammer`): pops up when the target is at 20% or less and the
   spell can be cast; asks the game for usable, health and cooldown, each only where the answer is not hidden.
   Not yet seen in the game.

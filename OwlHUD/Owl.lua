@@ -23192,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 171, 150
+local BUILD, MEDIA_BUILD = 172, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27398,9 +27398,203 @@ O.commands.hammertoggle = function() O.commands.hammer(DB().on == false and "on"
 if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Hammer of Wrath", { { "Pop up when Hammer of Wrath can be thrown (paladins)", "hammertoggle", function() return DB().on ~= false end } } } end
 end)() end
 
+-- ---- the compass ----
+do (function()
+-- A strip across the top of the screen that turns as you turn: N, NE, E ... slide past a notch in the middle, so the
+-- letter under the notch is the way you are facing. When she is leading you somewhere (/owl lead, "lead me there"),
+-- a gold star rides the strip where that place lies, with the distance under it; at the edge it means "behind you".
+-- Where the game will not say which way you face (inside dungeons), the strip hides.
+-- /owl compass on | off | move | size 1.2 | reset.
+local WIDE, TALL, SPAN = 440, 30, 180            -- SPAN: how many degrees fit across the strip
+local NAMES = { { 0, "N" }, { 45, "NE" }, { 90, "E" }, { 135, "SE" }, { 180, "S" }, { 225, "SW" }, { 270, "W" }, { 315, "NW" } }
+local GOLD, LILAC, DIM = { 1, 0.82, 0.32 }, { 0.84, 0.78, 1 }, { 0.6, 0.63, 0.8 }
+local function Now() return GetTime() end
+local function Print(msg) O.Print("compass: " .. msg) end
+local function DB() if type(OwlHUDDB.compass) ~= "table" then OwlHUDDB.compass = {} end return OwlHUDDB.compass end
+local C = { shownFor = 0 }
+Owl.compass = C
+
+local f = CreateFrame("Frame", "OwlHUDCompass", UIParent)
+f:SetSize(WIDE, TALL)
+f:SetPoint("TOP", UIParent, "TOP", 0, -14)
+if f.SetFrameStrata then f:SetFrameStrata("MEDIUM") end
+if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+f:SetMovable(true)
+f:EnableMouse(false)
+f:RegisterForDrag("LeftButton")
+f:SetScript("OnDragStart", function(self) if C.unlocked or O.unlocked then self:StartMoving() end end)
+f:SetScript("OnDragStop", function(self)
+  self:StopMovingOrSizing()
+  local x, y = self:GetCenter()
+  if x and y then DB().pos = { x, y } end
+end)
+local function Band(layer, w, h, point, x, y, r, g, b, a)
+  local t = f:CreateTexture(nil, layer)
+  t:SetSize(w, h)
+  t:SetPoint(point, f, point, x, y)
+  t:SetColorTexture(r, g, b, a)
+  return t
+end
+f.bg = Band("BACKGROUND", WIDE, TALL, "CENTER", 0, 0, 0.03, 0.03, 0.10, 0.5)
+f.top = Band("BORDER", WIDE, 1, "TOP", 0, 0, 0.55, 0.5, 0.95, 0.75)
+f.bot = Band("BORDER", WIDE, 1, "BOTTOM", 0, 0, 0.45, 0.9, 0.8, 0.75)
+f.notchTop = Band("OVERLAY", 2, 7, "TOP", 0, 0, 1, 0.82, 0.32, 1)
+f.notchBot = Band("OVERLAY", 2, 7, "BOTTOM", 0, 0, 1, 0.82, 0.32, 1)
+f.marks = {}
+for i, n in ipairs(NAMES) do
+  local main = i % 2 == 1
+  local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  pcall(fs.SetFont, fs, "Fonts\\FRIZQT__.TTF", main and 15 or 10, "OUTLINE")
+  fs:SetText(n[2])
+  local col = n[1] == 0 and GOLD or (main and LILAC or DIM)
+  fs:SetTextColor(col[1], col[2], col[3])
+  f.marks[#f.marks + 1] = { at = n[1], region = fs, y = 0 }
+end
+for d = 0, 345, 15 do
+  if d % 45 ~= 0 then
+    local t = f:CreateTexture(nil, "ARTWORK")
+    t:SetSize(1, 6)
+    t:SetColorTexture(0.6, 0.63, 0.8, 0.7)
+    f.marks[#f.marks + 1] = { at = d, region = t, y = 0 }
+  end
+end
+f.star = f:CreateTexture(nil, "OVERLAY")
+f.star:SetSize(18, 18)
+f.star:SetColorTexture(1, 0.82, 0.32, 1)
+f.star:Hide()
+f.far = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+pcall(f.far.SetFont, f.far, "Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
+f.far:SetTextColor(1, 0.82, 0.32)
+f.far:Hide()
+f:Hide()
+
+local function Place()
+  local pos = DB().pos
+  f:SetScale(tonumber(DB().scale) or 1)
+  f:ClearAllPoints()
+  if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
+    f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+  else
+    f:SetPoint("TOP", UIParent, "TOP", 0, -14)
+  end
+end
+
+-- which way you face, in degrees round from north the way a compass counts (east is 90), or nil
+function C.Heading()
+  local face = Num(Plain(Q("GetPlayerFacing")))         -- the game counts the other way round, in radians
+  if not face then return nil end
+  return (360 - math.deg(face)) % 360
+end
+-- how far round from straight ahead a compass direction lies: -180 .. 180, right is positive
+function C.Off(at, heading) return ((at - heading + 540) % 360) - 180 end
+
+local function Put(region, off, y)
+  local half = SPAN / 2
+  if math.abs(off) > half then region:Hide() return end
+  local edge = math.abs(off) / half
+  region:ClearAllPoints()
+  region:SetPoint("CENTER", f, "CENTER", off / half * (WIDE / 2 - 12), y)
+  region:SetAlpha(1 - edge * edge * edge)
+  region:Show()
+end
+
+local function Draw(heading)
+  if f.sky == nil then          -- once, after the game is in: her star for the place she is leading you to
+    f.sky = Owl.look and Owl.look.Ready() or false
+    if f.sky then f.star:SetTexture(Owl.look.STAR) if f.star.SetVertexColor then f.star:SetVertexColor(1, 0.82, 0.32, 1) end end
+  end
+  for _, m in ipairs(f.marks) do Put(m.region, C.Off(m.at, heading), m.y) end
+  -- the place she is leading you to: asked five times a second, drawn every frame from where it was last
+  local A = Owl.ai
+  if A and A.guide and A.Way then
+    if Now() - (C.askedAt or -100) > 0.2 then
+      C.askedAt = Now()
+      local ok, yards, turn = pcall(A.Way)
+      if ok and turn then C.goal, C.yards = (heading - math.deg(turn)) % 360, yards else C.goal = nil end
+    end
+  else
+    C.goal = nil
+  end
+  if C.goal then
+    local off = C.Off(C.goal, heading)
+    local behind = math.abs(off) > SPAN / 2
+    local x = math.max(-1, math.min(1, off / (SPAN / 2))) * (WIDE / 2 - 12)
+    f.star:ClearAllPoints()
+    f.star:SetPoint("CENTER", f, "CENTER", x, 0)
+    f.star:SetAlpha(behind and (0.45 + 0.3 * math.abs(math.sin(Now() * 4))) or 1)
+    f.star:Show()
+    if C.yards then
+      f.far:SetText(C.yards >= 1000 and ("%.1fk yd"):format(C.yards / 1000) or ("%d yd"):format(C.yards))
+      f.far:ClearAllPoints()
+      f.far:SetPoint("TOP", f.star, "BOTTOM", 0, -6)
+      f.far:Show()
+    else
+      f.far:Hide()
+    end
+  else
+    f.star:Hide()
+    f.far:Hide()
+  end
+end
+
+local tick = 0
+local driver = CreateFrame("Frame")
+driver:SetScript("OnUpdate", function(_, e)
+  tick = tick + e
+  if tick < 0.025 then return end
+  tick = 0
+  if not C.on then return end
+  local free = (C.unlocked or O.unlocked) and true or false
+  if free ~= C.mouse then C.mouse = free f:EnableMouse(free) f.bg:SetColorTexture(0.03, 0.03, 0.10, free and 0.85 or 0.5) end
+  local heading = DB().on ~= false and C.Heading() or nil
+  C.heading = heading
+  if heading or free then
+    if not f:IsShown() then f:Show() end
+    Draw(heading or 0)
+  elseif f:IsShown() then
+    f:Hide()
+  end
+end)
+
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function() C.on = true Place() end)
+
+O.commands.compass = function(arg)
+  local cmd, rest = tostring(arg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+  if cmd == "on" or cmd == "off" then
+    DB().on = cmd == "on"
+    Print(cmd == "on" and "on. The letter under the gold notch is the way you are facing." or "off.")
+  elseif cmd == "move" or cmd == "unlock" or cmd == "lock" then
+    C.unlocked = cmd ~= "lock" and not C.unlocked
+    Print(C.unlocked and "drag the strip where you want it, then type /owl compass move again to lock it." or "locked in place.")
+  elseif cmd == "reset" then
+    DB().pos, DB().scale = nil, nil
+    Place()
+    Print("back at the top of the screen, normal size.")
+  elseif cmd == "size" or cmd == "scale" then
+    local n = tonumber(rest)
+    if not n or n < 0.5 or n > 3 then Print("a size between 0.5 and 3, like /owl compass size 1.2") return end
+    local old, pos = tonumber(DB().scale) or 1, DB().pos
+    if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then DB().pos = { pos[1] * old / n, pos[2] * old / n } end
+    DB().scale = n
+    Place()
+    Print("size " .. n .. ".")
+  else
+    local h = C.heading
+    local name = "?"
+    if h then name = NAMES[(math.floor((h + 22.5) / 45) % 8) + 1][2] end
+    Print((DB().on == false and "off" or "on") .. ".  " .. (h and ("You are facing " .. name .. " (" .. math.floor(h + 0.5) .. " degrees).") or "The game is not saying which way you face here.") .. "  /owl compass on | off | move | size 1.2 | reset")
+  end
+end
+O.commands.compasstoggle = function() O.commands.compass(DB().on == false and "on" or "off") end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Compass", { { "A compass strip at the top of the screen", "compasstoggle", function() return DB().on ~= false end } } } end
+end)() end
+
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "A compass: a strip at the top of the screen that turns as you turn. The letter under the gold notch is the way you are facing, and when she is leading you somewhere a gold star rides the strip where that place lies, with the distance under it. /owl compass move lets you drag it, /owl compass off switches it off.",
   "Paladins: a hammer pops up in the middle of the screen the moment Hammer of Wrath can be thrown: your target is at 20% health or less, you have the mana and it is off its cooldown. It greys out and says TOO FAR when the target is out of reach. /owl hammer test shows it, /owl hammer move lets you drag it, /owl hammer off switches it off.",
   "The Flock page in the Roost is a proper leaderboard now: pick a tab, pick a number on the left, and see everyone ranked with bars, your own place at the top right, and pages when there are more than eight. Ties share a place, a tied week gives no crown, and a friend who has not reported this week is shown as waiting, not as zero. /owl party lists only who is in your group now, and tied dungeon awards name everyone.",
   "Open mic: say \"stop listening\" and she really stops now (before, she said so and kept listening). To start again, switch open mic off and on. And she no longer brings up to-dos you have ticked off, and knows your level, gold and item goals.",
