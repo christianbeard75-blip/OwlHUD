@@ -125,6 +125,32 @@ O.commands.lock = function()
   O.SetUnlocked(false)
   O.Print("locked.")
 end
+-- Hold Shift and drag: every movable piece can be dragged without typing /owl unlock first. Shift held for a quarter
+-- of a second (and not while typing) unlocks them; letting go locks them again, once the mouse button is up.
+-- /owl shiftdrag switches this off and on.
+do
+  local held, byShift = 0, false
+  local watch = CreateFrame("Frame")
+  watch:SetScript("OnUpdate", function(_, e)
+    if type(OwlHUDDB) ~= "table" or OwlHUDDB.shiftDrag == false then return end
+    local down = type(IsShiftKeyDown) == "function" and IsShiftKeyDown() and true or false
+    if down and type(GetCurrentKeyBoardFocus) == "function" and GetCurrentKeyBoardFocus() then down = false end
+    if down then
+      held = held + (tonumber(e) or 0)
+      if held >= 0.25 and not O.unlocked then byShift = true O.SetUnlocked(true) end
+    else
+      held = 0
+      if byShift and not (type(IsMouseButtonDown) == "function" and IsMouseButtonDown("LeftButton")) then
+        byShift = false
+        O.SetUnlocked(false)
+      end
+    end
+  end)
+  O.commands.shiftdrag = function()
+    OwlHUDDB.shiftDrag = OwlHUDDB.shiftDrag == false
+    O.Print("hold Shift and drag" .. (OwlHUDDB.shiftDrag and ": |cff40ff40on|r" or ": |cffff4040off|r (use /owl unlock and /owl lock)"))
+  end
+end
 O.commands.sell = function() Toggle("sell", "Auto-sell grey junk") end
 O.commands.repair = function() Toggle("repair", "Auto-repair") end
 O.commands.loot = function() Toggle("fastloot", "Fast loot") end

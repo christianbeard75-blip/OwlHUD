@@ -17,6 +17,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 179 (Claude): hold Shift and drag moves every piece without /owl unlock (Core.lua; `/owl shiftdrag` toggles). Plates
+  made smaller after seeing them beside MelloUI's in a screenshot (bars 170 wide), `/owl frames size N` added. Seen in
+  the game by screenshot: the player plate, the compass with coordinates and the +long pill all render.
 - 178 (Claude): her own player and target plates (`/owl frames`, `Owl.frames`), concept B "night-sky plate": display only,
   no protected code; bars are handed hidden values unread. Target has the 20% line and the Hammer star, and the player's
   debuffs on it through `Owl.auras.Read/Badge/Fill`. Christian chose controller bar concept A (twin constellations): next.

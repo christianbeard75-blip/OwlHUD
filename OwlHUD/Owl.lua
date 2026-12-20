@@ -23192,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 178, 150
+local BUILD, MEDIA_BUILD = 179, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28087,7 +28087,7 @@ do (function()
 -- They only show: nothing here is clicked, so they need no protected code. In a fight the game hides health
 -- numbers; the bars are handed them unread, and the text shows a percentage only where the game still gives one.
 -- /owl frames on | off | move | reset | game off (hide the game's own two frames) | game on.
-local WIDE, PORT = 280, 84
+local WIDE, PORT = 170, 70
 local GOLD, VIOLET, RED = { 1, 0.82, 0.32 }, { 0.6, 0.54, 1 }, { 1, 0.42, 0.38 }
 local POWER = { [0] = { 0.38, 0.62, 1 }, [1] = { 0.9, 0.25, 0.25 }, [2] = { 1, 0.6, 0.2 }, [3] = { 1, 0.9, 0.3 } }
 local BAR = "Interface\\TargetingFrame\\UI-StatusBar"
@@ -28119,7 +28119,7 @@ end
 local function Build(unit, name, flip)
   local f = CreateFrame("Frame", name, UIParent)
   f.unit, f.flip = unit, flip
-  f:SetSize(WIDE + 104, 96)
+  f:SetSize(WIDE + 90, 82)
   if f.SetFrameStrata then f:SetFrameStrata("LOW") end
   if f.SetClampedToScreen then f:SetClampedToScreen(true) end
   f:SetMovable(true)
@@ -28137,7 +28137,7 @@ local function Build(unit, name, flip)
   f.back:SetColorTexture(0, 0, 0, 0)
   -- the plate behind the bars, with a line round it
   f.plate = f:CreateTexture(nil, "BACKGROUND", nil, 1)
-  f.plate:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 56, -6)
+  f.plate:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 46, -5)
   f.plate:SetPoint("BOTTOM" .. far, f, "BOTTOM" .. far, 0, 12)
   f.plate:SetColorTexture(0.05, 0.04, 0.13, 0.82)
   f.edges = {}
@@ -28161,19 +28161,19 @@ local function Build(unit, name, flip)
   f.ring:SetPoint("CENTER", f.disc, "CENTER", 0, 0)
   f.ring:SetColorTexture(0, 0, 0, 0)
   f.lvl = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  pcall(f.lvl.SetFont, f.lvl, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
+  pcall(f.lvl.SetFont, f.lvl, "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
   f.lvl:SetPoint("CENTER", f.disc, "BOTTOM", 0, 2)
   f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  pcall(f.name.SetFont, f.name, "Fonts\\FRIZQT__.TTF", 15, "OUTLINE")
-  f.name:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 98, -12)
+  pcall(f.name.SetFont, f.name, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
+  f.name:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 84, -9)
   f.name:SetTextColor(1, 1, 1)
   f.kind = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.kind:SetPoint("TOP" .. far, f, "TOP" .. far, -sign * 8, -14)
+  f.kind:SetPoint("TOP" .. far, f, "TOP" .. far, -sign * 6, -10)
   f.kind:SetTextColor(0.8, 0.8, 0.95)
   local function Status(h, y, layer)
     local sb = CreateFrame("StatusBar", nil, f)
     sb:SetSize(WIDE, h)
-    sb:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 98, y)
+    sb:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 84, y)
     pcall(sb.SetStatusBarTexture, sb, BAR)
     if flip and sb.SetReverseFill then pcall(sb.SetReverseFill, sb, true) end
     sb.bg = sb:CreateTexture(nil, "BACKGROUND")
@@ -28181,22 +28181,22 @@ local function Build(unit, name, flip)
     sb.bg:SetColorTexture(0.03, 0.03, 0.09, 0.9)
     return sb
   end
-  f.hp = Status(22, -30)
+  f.hp = Status(18, -25)
   f.hp.text = f.hp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  pcall(f.hp.text.SetFont, f.hp.text, "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+  pcall(f.hp.text.SetFont, f.hp.text, "Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
   f.hp.text:SetPoint("CENTER", f.hp, "CENTER", 0, 0)
-  f.mp = Status(8, -55)
-  f.cast = Status(5, -66)
+  f.mp = Status(7, -46)
+  f.cast = Status(4, -56)
   f.cast:SetStatusBarColor(0.85, 0.7, 1)
   f.cast:Hide()
   if unit == "target" then
     -- the 20% line (the health bar fills from the right on this plate, so 20% is a fifth in from the right)
     f.notch = f.hp:CreateTexture(nil, "OVERLAY")
-    f.notch:SetSize(2, 30)
+    f.notch:SetSize(2, 24)
     f.notch:SetPoint("CENTER", f.hp, flip and "RIGHT" or "LEFT", (flip and -1 or 1) * WIDE * 0.2, 0)
     f.notch:SetColorTexture(1, 0.82, 0.32, 1)
     f.star = f.hp:CreateTexture(nil, "OVERLAY")
-    f.star:SetSize(16, 16)
+    f.star:SetSize(14, 14)
     f.star:SetPoint("BOTTOM", f.notch, "TOP", 0, -2)
     f.star:SetColorTexture(1, 0.82, 0.32, 1)
     f.badges = {}
@@ -28213,6 +28213,7 @@ local me, it = Build("player", "OwlHUDPlayerPlate", false), Build("target", "Owl
 local function Place()
   for _, set in ipairs({ { me, -340, -200 }, { it, 340, -200 } }) do
     local f, pos = set[1], DB()[set[1].unit .. "Pos"]
+    f:SetScale(tonumber(DB().scale) or 1)
     f:ClearAllPoints()
     if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
       f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
@@ -28329,7 +28330,7 @@ local function Values(f)
     if show then
       local lit = H.ready and true or false
       if f.star.SetVertexColor then f.star:SetVertexColor(1, 0.82, 0.32, lit and 1 or 0.3) end
-      f.star:SetSize(lit and 20 or 14, lit and 20 or 14)
+      f.star:SetSize(lit and 17 or 12, lit and 17 or 12)
     end
   end
 end
@@ -28343,7 +28344,7 @@ local function Marks(f)
     if n >= 7 then break end
     n = n + 1
     local b = f.badges[n]
-    if not b then b = U.Badge(f, 26) f.badges[n] = b b:SetPoint("TOPLEFT", f, "BOTTOMLEFT", (n - 1) * 32 + 2, 10) end
+    if not b then b = U.Badge(f, 22) f.badges[n] = b b:SetPoint("TOPLEFT", f, "BOTTOMLEFT", (n - 1) * 27 + 2, 10) end
     U.Fill(b, a, GOLD, false)
   end
   for i = n + 1, #f.badges do f.badges[i]:Hide() end
@@ -28420,6 +28421,17 @@ O.commands.frames = function(arg)
     DB().playerPos, DB().targetPos = nil, nil
     Place()
     Print("both back where they started.")
+  elseif cmd == "size" or cmd == "scale" then
+    local n = tonumber(rest)
+    if not n or n < 0.4 or n > 2.5 then Print("a size between 0.4 and 2.5, like /owl frames size 0.8") return end
+    local old = tonumber(DB().scale) or 1
+    for _, key in ipairs({ "playerPos", "targetPos" }) do
+      local pos = DB()[key]
+      if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then DB()[key] = { pos[1] * old / n, pos[2] * old / n } end
+    end
+    DB().scale = n
+    Place()
+    Print("size " .. n .. ".")
   elseif cmd == "game" then
     if rest == "off" or rest == "hide" then
       DB().hideGame = true
@@ -28432,7 +28444,7 @@ O.commands.frames = function(arg)
     local s = F.stats
     Print((DB().on == false and "off" or "on") .. ".  The game's own frames: " .. (DB().hideGame and "put away" or "left alone")
       .. ".  Hidden so far: health text " .. s.hiddenText .. ", casts " .. s.hiddenCast .. ", bars refused " .. s.barRefused
-      .. ".  /owl frames on | off | move | reset | game off | game on")
+      .. ".  /owl frames on | off | move | size 0.8 | reset | game off | game on")
   end
 end
 O.commands.framestoggle = function() O.commands.frames(DB().on == false and "on" or "off") end
@@ -28448,6 +28460,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Hold Shift and drag: every piece of hers can be dragged straight away, with no unlock and lock. The plates for you and your target are smaller now, and /owl frames size 0.8 makes them any size.",
   "Her own plates for you and your target: round portrait, level, name, health with the number, power, your cast as a line; on the target a gold line at 20% with a star that lights for Hammer of Wrath, and your debuffs on it as badges. /owl frames move drags them, /owl frames off hides them, and the Settings page can put the two frames of the game itself away.",
   "Tidy buffs and debuffs, a first version: short buffs are round badges with a ring that drains, long ones are counted in a +long pill that opens when you point at it, and your debuffs stand beside your character (teal means your cure takes it off). /owl auras move lets you drag both; /owl auras off switches them off. To see only these, switch off Auras in your other interface addon.",
   "The compass now shows where you stand in map numbers, right under the notch (like 46.1, 74.3), so coordinates from a guide are easy to walk to. When she is leading you, the distance sits beside them.",
