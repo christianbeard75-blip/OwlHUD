@@ -360,6 +360,7 @@ function systemPrompt(owl, cfg, acted, persona, search, memory, look) {
     '  talk key F8                set a keyboard key that makes you listen. "talk key off" removes it.',
     '  lead                       start the arrow to the last place you pinned.   lead stop   ends it.',
     '  pin some name              pin the spot where the player is standing now.',
+    '  pin drop old               clear every older map mark of yours and keep only the newest one.   pin drop all   clears every mark.   pin drop some name   clears the mark with that name. Only when they ask you to clear marks.',
     '  todo some text             add a to-do.',
     '  remind 20 some text        remind them, aloud, in 20 minutes (or "remind 8pm some text").',
     '  when Ironforge: some text  remind them, aloud, when they next arrive in that city, zone or village ("remind me to buy reagents when I get to Stormwind").',

@@ -23192,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 174, 150
+local BUILD, MEDIA_BUILD = 175, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23537,10 +23537,55 @@ P.AddPinAt = function(map, x, y, name, zone)
   return true
 end
 P.DropPin = function(i) local d = Mine() if d.pins[i] then table.remove(d.pins, i) Changed() return true end end
+-- clearing marks in one go: every older one (the newest stays), all of them, or the ones with a name
+P.DropOld = function()
+  local d = Mine()
+  local n = #d.pins
+  if n < 2 then return 0 end
+  local keep, at = n, -1
+  for i, p in ipairs(d.pins) do local t = tonumber(p.at) or 0 if t >= at then keep, at = i, t end end
+  local kept = d.pins[keep]
+  for i = n, 1, -1 do table.remove(d.pins, i) end
+  d.pins[1] = kept
+  Changed()
+  return n - 1
+end
+P.DropAll = function()
+  local d = Mine()
+  local n = #d.pins
+  for i = n, 1, -1 do table.remove(d.pins, i) end
+  if n > 0 then Changed() end
+  return n
+end
+P.DropNamed = function(name)
+  local d, want, n = Mine(), tostring(name or ""):lower(), 0
+  if want == "" then return 0 end
+  for i = #d.pins, 1, -1 do
+    if tostring(d.pins[i].name or ""):lower():find(want, 1, true) then table.remove(d.pins, i) n = n + 1 end
+  end
+  if n > 0 then Changed() end
+  return n
+end
 O.commands.pin = function(arg, raw)
   local text = Trim(raw or arg, 60)
-  local n = tonumber(text:lower():match("^drop%s+(%d+)$"))
+  local low = text:lower()
+  local n = tonumber(low:match("^drop%s+(%d+)$"))
   if n then O.Print(P.DropPin(n) and "pin dropped." or "no pin with that number.") return end
+  local verb, what = low:match("^(%a+)%s*(.-)%s*$")
+  if verb == "drop" or verb == "clear" or verb == "remove" or verb == "delete" then
+    if what == "old" or what == "older" or what == "the old ones" or what == "old ones" or what == "old pins" or what == "old marks" then
+      local c = P.DropOld()
+      O.Print(c > 0 and ("cleared " .. c .. " older mark" .. (c == 1 and "" or "s") .. "; the newest stays.") or "there are no older marks to clear.")
+    elseif what == "all" or what == "" or what == "everything" or what == "all pins" or what == "all marks" then
+      if verb == "drop" and what == "" then O.Print("which one? /owl pin drop 2, /owl pin drop old (keeps the newest), or /owl pin drop all.") return end
+      local c = P.DropAll()
+      O.Print(c > 1 and ("cleared all " .. c .. " marks.") or (c == 1 and "cleared your one mark." or "there are no marks to clear."))
+    else
+      local c = P.DropNamed(what)
+      O.Print(c > 0 and ("cleared " .. c .. " mark" .. (c == 1 and "" or "s") .. " named like \"" .. what .. "\".") or ("no mark named like \"" .. what .. "\". /owl pins lists them."))
+    end
+    return
+  end
   local ok, msg = P.AddPin(text)
   O.Print(msg)
 end
@@ -23551,7 +23596,7 @@ O.commands.pins = function()
   if P.stats.mello then print("  (" .. P.stats.mello .. ")") end
   if #d.pins == 0 then print("  None. Stand somewhere and type: /owl pin the cave with the chest") return end
   for i, p in ipairs(d.pins) do print("  " .. i .. ". |cffffd870" .. tostring(p.name) .. "|r  " .. tostring(p.zone) .. "  " .. math.floor((p.x or 0) * 100) .. ", " .. math.floor((p.y or 0) * 100)) end
-  print("  Drop one: /owl pin drop 2")
+  print("  Drop one: /owl pin drop 2.   All but the newest: /owl pin drop old.   All: /owl pin drop all")
 end
 -- on the world map
 -- Her mark is a north star in a night-sky badge: the newest one large, with a slow glow and its name under it; older
@@ -27651,6 +27696,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Old map marks can be cleared in one go: ask her to \"clear my old marks\" (the newest stays), or type /owl pin drop old. /owl pin drop all clears every one.",
   "Her map mark is a north star now: the newest one is large, glows slowly and has its name under it; older ones are small, with their names on a hover. (It needs one full restart of the game to appear; until then the old pin stays.)",
   "Fixed: when you asked her to lead you somewhere, the arrow switched itself off again in the same breath. It stays on now, and the gold star on the compass shows the same place.",
   "A compass: a strip at the top of the screen that turns as you turn. The letter under the gold notch is the way you are facing, and when she is leading you somewhere a gold star rides the strip where that place lies, with the distance under it. /owl compass move lets you drag it, /owl compass off switches it off.",

@@ -17,6 +17,8 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 175 (Claude): `/owl pin drop old | all | <name>` (and clear/remove/delete), and Nel is told she may order them when
+  asked to clear marks. Before this she claimed she could but had no such order.
 - 174 (Claude): her map mark is a north star (Media/plan_star.tga; marker Media/marks/look3.ogg, `OwlHUDDB.look3Seen`):
   newest large with a glow and its name, older ones small with names on hover; on the game's own map and through
   MelloUI's. Christian plans to move away from MelloUI, so nothing new should depend on it.
