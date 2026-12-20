@@ -23192,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 172, 150
+local BUILD, MEDIA_BUILD = 173, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25094,7 +25094,9 @@ function A.Deliver(p, r)
       Owl.panel.Add("Pinned: " .. table.concat(put, "; ") .. (p.lead and "" or "   (/owl lead points the way)"))
       A.Show(A.last .. "\n\n" .. line)
     end
-    if okPins and put.place and p.lead then O.Try("ai lead", A.Lead) end
+    -- (she often both hears "lead me" and sends her own lead order: the second one must not switch the first off)
+    local led = false
+    if okPins and put.place and p.lead then led = true O.Try("ai lead", A.Lead) end
     -- things he was asked to do: only from this short list, whatever the answer says
     if type(r.cmds) == "table" then
       local MAY = { ranks = true, autoreply = true, openmic = true, tell = true, psay = true, gsay = true, selljunk = true, mount = true, chipin = true, persona = true, name = true, talk = true, lead = true, pin = true, todo = true, remind = true, when = true, aim = true, ai = true, barstyle = true, plans = true, book = true, mounts = true }
@@ -25102,6 +25104,7 @@ function A.Deliver(p, r)
         local cmd = type(r.cmds[i]) == "string" and r.cmds[i]:gsub("[|%c]", " ") or ""
         local word, rest = cmd:match("^(%S+)%s*(.-)%s*$")
         word = word and word:lower()
+        if word == "lead" and rest == "" then if led then word = nil else rest = "on" end end   -- hers always starts it; only you toggle
         local okAi = word ~= "ai" or rest:lower() == "voice on" or rest:lower() == "voice off"
         if word and MAY[word] and okAi and type(O.commands[word]) == "function" and not (word == "talk" and not rest:lower():match("^[ck]")) then
           if Owl.panel.Chat() then print("   |cff63e3cfHe did:|r /owl " .. word .. (rest ~= "" and (" " .. rest) or "")) end
@@ -27594,6 +27597,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Fixed: when you asked her to lead you somewhere, the arrow switched itself off again in the same breath. It stays on now, and the gold star on the compass shows the same place.",
   "A compass: a strip at the top of the screen that turns as you turn. The letter under the gold notch is the way you are facing, and when she is leading you somewhere a gold star rides the strip where that place lies, with the distance under it. /owl compass move lets you drag it, /owl compass off switches it off.",
   "Paladins: a hammer pops up in the middle of the screen the moment Hammer of Wrath can be thrown: your target is at 20% health or less, you have the mana and it is off its cooldown. It greys out and says TOO FAR when the target is out of reach. /owl hammer test shows it, /owl hammer move lets you drag it, /owl hammer off switches it off.",
   "The Flock page in the Roost is a proper leaderboard now: pick a tab, pick a number on the left, and see everyone ranked with bars, your own place at the top right, and pages when there are more than eight. Ties share a place, a tied week gives no crown, and a friend who has not reported this week is shown as waiting, not as zero. /owl party lists only who is in your group now, and tied dungeon awards name everyone.",

@@ -17,6 +17,8 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 173 (Claude): fixed lead-the-way switching itself off: a reply that both matched "lead me" and carried her own
+  `lead` order ran the toggle twice. Her order now always starts it; only the player's own `/owl lead` toggles.
 - 172 (Claude): a compass strip at the top of the screen (`/owl compass`), with a gold star for the place Nel is
   leading to. Bridge: speech to text asks for scribe_v3 first; answers lose Sources lists, links and [1] numbers
   before they are shown or spoken. Not yet seen in the game.
