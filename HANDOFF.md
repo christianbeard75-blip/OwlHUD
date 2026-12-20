@@ -17,6 +17,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 178 (Claude): her own player and target plates (`/owl frames`, `Owl.frames`), concept B "night-sky plate": display only,
+  no protected code; bars are handed hidden values unread. Target has the 20% line and the Hammer star, and the player's
+  debuffs on it through `Owl.auras.Read/Badge/Fill`. Christian chose controller bar concept A (twin constellations): next.
 - 177 (Claude): tidy buffs and debuffs, first version (`/owl auras`, `Owl.auras`): short buffs as badges with a draining
   ring, long ones counted in a pill, debuffs in a column with a teal glow on curable ones (the game's HARMFUL|RAID list).
   In a fight the aura numbers are hidden: nothing reads them; they go to the game's Cooldown widget. Not yet seen in the

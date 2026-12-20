@@ -23192,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 177, 150
+local BUILD, MEDIA_BUILD = 178, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27764,16 +27764,17 @@ local function CanCure(kind)
 end
 
 -- every buff (filter "HELPFUL") or debuff ("HARMFUL") on you, each with what may be looked at
-local function Read(filter)
+local function Read(filter, unit)
   local out = {}
+  unit = unit or "player"
   if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return out end
   for i = 1, 40 do
-    local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, filter)
+    local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
     if not ok or type(a) ~= "table" then break end
     local id = a.auraInstanceID
     if id == nil or Secret(id) then id = filter .. i end
     local dur, exp = a.duration, a.expirationTime
-    out[#out + 1] = { id = id, icon = a.icon, dur = dur, exp = exp, count = a.applications, dispel = a.dispelName, name = a.name,
+    out[#out + 1] = { id = id, unit = unit, icon = a.icon, dur = dur, exp = exp, count = a.applications, dispel = a.dispelName, name = a.name,
       plain = not Secret(dur) and not Secret(exp) and type(dur) == "number" and type(exp) == "number" }
   end
   return out
@@ -27867,7 +27868,7 @@ local function SetTime(b, a)
   end
   -- hidden numbers: the game's own clock takes them without anything here reading them
   if C_UnitAuras and C_UnitAuras.GetAuraDuration and cd.SetCooldownFromDurationObject and type(a.id) == "number" then
-    local ok, obj = pcall(C_UnitAuras.GetAuraDuration, "player", a.id)
+    local ok, obj = pcall(C_UnitAuras.GetAuraDuration, a.unit or "player", a.id)
     if ok and obj ~= nil and pcall(cd.SetCooldownFromDurationObject, cd, obj, true) then U.stats.object = U.stats.object + 1 return end
   end
   if cd.SetCooldownFromExpirationTime and pcall(cd.SetCooldownFromExpirationTime, cd, a.exp, a.dur) then U.stats.expiry = U.stats.expiry + 1 return end
@@ -27883,6 +27884,8 @@ local function Fill(b, a, col, lit, note)
   Colour(b, col, lit)
   b:Show()
 end
+
+U.Read, U.Badge, U.Fill = Read, Badge, Fill          -- the target plate borrows these for your debuffs on it
 
 -- ---------- the two places ----------
 local function Holder(name, w, h)
@@ -28075,9 +28078,377 @@ O.commands.aurastoggle = function() O.commands.auras(DB().on == false and "on" o
 if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buffs and debuffs", { { "Her tidy buffs and debuffs (badges with draining rings)", "aurastoggle", function() return DB().on ~= false end } } } end
 end)() end
 
+-- ---- your frame and your target's ----
+do (function()
+-- Two plates in her night-sky look: yours (round portrait, level, name, a health bar with the number and the
+-- percentage, a thin power bar, your cast as a line) and your target's, the same shape turned round, its health
+-- coloured by whether it is hostile, a gold line at 20% with a star that lights when Hammer of Wrath can be thrown,
+-- its cast, and your own debuffs on it as badges.
+-- They only show: nothing here is clicked, so they need no protected code. In a fight the game hides health
+-- numbers; the bars are handed them unread, and the text shows a percentage only where the game still gives one.
+-- /owl frames on | off | move | reset | game off (hide the game's own two frames) | game on.
+local WIDE, PORT = 280, 84
+local GOLD, VIOLET, RED = { 1, 0.82, 0.32 }, { 0.6, 0.54, 1 }, { 1, 0.42, 0.38 }
+local POWER = { [0] = { 0.38, 0.62, 1 }, [1] = { 0.9, 0.25, 0.25 }, [2] = { 1, 0.6, 0.2 }, [3] = { 1, 0.9, 0.3 } }
+local BAR = "Interface\\TargetingFrame\\UI-StatusBar"
+local function Secret(v) return type(issecretvalue) == "function" and issecretvalue(v) and true or false end
+local function Now() return GetTime() end
+local function Print(msg) O.Print("frames: " .. msg) end
+local function DB() if type(OwlHUDDB.frames) ~= "table" then OwlHUDDB.frames = {} end return OwlHUDDB.frames end
+local F = { stats = { hiddenText = 0, hiddenCast = 0, barRefused = 0 } }
+Owl.frames = F
+local function Ask(name, ...)
+  local fn = rawget(_G, name)
+  if type(fn) ~= "function" then return nil end
+  local ok, v = pcall(fn, ...)
+  if not ok or Secret(v) then return nil end
+  return v
+end
+local function Raw(name, ...)          -- the answer as it comes, hidden or not, for handing straight to a widget
+  local fn = rawget(_G, name)
+  if type(fn) ~= "function" then return nil end
+  local ok, v = pcall(fn, ...)
+  if ok then return v end
+end
+local function Comma(n)
+  local s = tostring(math.floor(n + 0.5))
+  local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+  return (out:gsub("^,", ""))
+end
+
+local function Build(unit, name, flip)
+  local f = CreateFrame("Frame", name, UIParent)
+  f.unit, f.flip = unit, flip
+  f:SetSize(WIDE + 104, 96)
+  if f.SetFrameStrata then f:SetFrameStrata("LOW") end
+  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+  f:SetMovable(true)
+  f:EnableMouse(false)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(self) if F.unlocked or O.unlocked then self:StartMoving() end end)
+  f:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local x, y = self:GetCenter()
+    if x and y then DB()[unit .. "Pos"] = { x, y } end
+  end)
+  local near, far, sign = flip and "RIGHT" or "LEFT", flip and "LEFT" or "RIGHT", flip and -1 or 1
+  f.back = f:CreateTexture(nil, "BACKGROUND")
+  f.back:SetAllPoints()
+  f.back:SetColorTexture(0, 0, 0, 0)
+  -- the plate behind the bars, with a line round it
+  f.plate = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+  f.plate:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 56, -6)
+  f.plate:SetPoint("BOTTOM" .. far, f, "BOTTOM" .. far, 0, 12)
+  f.plate:SetColorTexture(0.05, 0.04, 0.13, 0.82)
+  f.edges = {}
+  for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+    local t = f:CreateTexture(nil, "BORDER")
+    t:SetPoint(spec[1], f.plate, spec[1], 0, 0)
+    t:SetPoint(spec[2], f.plate, spec[2], 0, 0)
+    if spec[3] then t:SetHeight(1) else t:SetWidth(1) end
+    f.edges[i] = t
+  end
+  -- portrait, cut round once her pictures are there
+  f.disc = f:CreateTexture(nil, "ARTWORK", nil, 1)
+  f.disc:SetSize(PORT, PORT)
+  f.disc:SetPoint(near, f, near, sign * 2, 4)
+  f.disc:SetColorTexture(0.08, 0.07, 0.2, 1)
+  f.port = f:CreateTexture(nil, "ARTWORK", nil, 2)
+  f.port:SetSize(PORT - 8, PORT - 8)
+  f.port:SetPoint("CENTER", f.disc, "CENTER", 0, 0)
+  f.ring = f:CreateTexture(nil, "OVERLAY")
+  f.ring:SetSize(PORT + 6, PORT + 6)
+  f.ring:SetPoint("CENTER", f.disc, "CENTER", 0, 0)
+  f.ring:SetColorTexture(0, 0, 0, 0)
+  f.lvl = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  pcall(f.lvl.SetFont, f.lvl, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
+  f.lvl:SetPoint("CENTER", f.disc, "BOTTOM", 0, 2)
+  f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  pcall(f.name.SetFont, f.name, "Fonts\\FRIZQT__.TTF", 15, "OUTLINE")
+  f.name:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 98, -12)
+  f.name:SetTextColor(1, 1, 1)
+  f.kind = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.kind:SetPoint("TOP" .. far, f, "TOP" .. far, -sign * 8, -14)
+  f.kind:SetTextColor(0.8, 0.8, 0.95)
+  local function Status(h, y, layer)
+    local sb = CreateFrame("StatusBar", nil, f)
+    sb:SetSize(WIDE, h)
+    sb:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 98, y)
+    pcall(sb.SetStatusBarTexture, sb, BAR)
+    if flip and sb.SetReverseFill then pcall(sb.SetReverseFill, sb, true) end
+    sb.bg = sb:CreateTexture(nil, "BACKGROUND")
+    sb.bg:SetAllPoints()
+    sb.bg:SetColorTexture(0.03, 0.03, 0.09, 0.9)
+    return sb
+  end
+  f.hp = Status(22, -30)
+  f.hp.text = f.hp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  pcall(f.hp.text.SetFont, f.hp.text, "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+  f.hp.text:SetPoint("CENTER", f.hp, "CENTER", 0, 0)
+  f.mp = Status(8, -55)
+  f.cast = Status(5, -66)
+  f.cast:SetStatusBarColor(0.85, 0.7, 1)
+  f.cast:Hide()
+  if unit == "target" then
+    -- the 20% line (the health bar fills from the right on this plate, so 20% is a fifth in from the right)
+    f.notch = f.hp:CreateTexture(nil, "OVERLAY")
+    f.notch:SetSize(2, 30)
+    f.notch:SetPoint("CENTER", f.hp, flip and "RIGHT" or "LEFT", (flip and -1 or 1) * WIDE * 0.2, 0)
+    f.notch:SetColorTexture(1, 0.82, 0.32, 1)
+    f.star = f.hp:CreateTexture(nil, "OVERLAY")
+    f.star:SetSize(16, 16)
+    f.star:SetPoint("BOTTOM", f.notch, "TOP", 0, -2)
+    f.star:SetColorTexture(1, 0.82, 0.32, 1)
+    f.badges = {}
+  end
+  f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  f.label:SetPoint("BOTTOM", f, "BOTTOM", 0, 0)
+  f.label:SetText(unit == "player" and "your frame" or "your target's frame")
+  f.label:Hide()
+  f:Hide()
+  return f
+end
+local me, it = Build("player", "OwlHUDPlayerPlate", false), Build("target", "OwlHUDTargetPlate", true)
+
+local function Place()
+  for _, set in ipairs({ { me, -340, -200 }, { it, 340, -200 } }) do
+    local f, pos = set[1], DB()[set[1].unit .. "Pos"]
+    f:ClearAllPoints()
+    if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
+      f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+    else
+      f:SetPoint("CENTER", UIParent, "CENTER", set[2], set[3])
+    end
+  end
+end
+local function Dress(f)
+  if f.dressed ~= nil then return end
+  local K = Owl.look
+  f.dressed = K and K.Ready() or false
+  if not f.dressed then return end
+  f.disc:SetTexture(K.LK .. "badge.tga")
+  if f.disc.SetVertexColor then f.disc:SetVertexColor(1, 1, 1, 1) end
+  pcall(function()
+    local mask = f:CreateMaskTexture()
+    mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetPoint("CENTER", f.port, "CENTER", 0, 0) mask:SetSize(PORT - 4, PORT - 4)
+    f.port:AddMaskTexture(mask)
+  end)
+  f.ring:SetTexture(K.LK .. "ring.tga")
+  if f.star then f.star:SetTexture(K.STAR) end
+end
+local function Tone(f, col)
+  for _, t in ipairs(f.edges) do t:SetColorTexture(col[1], col[2], col[3], 0.85) end
+  if f.dressed and f.ring.SetVertexColor then f.ring:SetVertexColor(col[1], col[2], col[3], 1) end
+end
+
+-- who it is: asked when it changes, and now and then
+local function Who(f)
+  local unit = f.unit
+  Dress(f)
+  if type(rawget(_G, "SetPortraitTexture")) == "function" then pcall(SetPortraitTexture, f.port, unit) end
+  local nm = Raw("UnitName", unit)
+  if nm ~= nil then pcall(f.name.SetText, f.name, nm) end
+  local lvl = Ask("UnitLevel", unit)
+  f.lvl:SetText((type(lvl) == "number" and lvl > 0) and tostring(lvl) or "??")
+  if unit == "player" then
+    local cls = Ask("UnitClass", "player")
+    f.kind:SetText(type(cls) == "string" and cls or "")
+    Tone(f, GOLD)
+    f.hp:SetStatusBarColor(0.35, 0.85, 0.5)
+  else
+    local hostile = Ask("UnitCanAttack", "player", "target")
+    local react = Ask("UnitReaction", "target", "player")
+    local col = { 0.35, 0.85, 0.5 }
+    if hostile then col = (type(react) == "number" and react == 4) and { 1, 0.85, 0.3 } or { 0.95, 0.3, 0.28 } end
+    f.hp:SetStatusBarColor(col[1], col[2], col[3])
+    Tone(f, hostile and RED or VIOLET)
+    f.lvl:SetTextColor(hostile and 1 or 1, hostile and 0.5 or 0.82, hostile and 0.45 or 0.32)
+    local kind = Ask("UnitClassification", "target")
+    f.kind:SetText((kind == "elite" or kind == "rareelite") and "Elite" or ((kind == "rare") and "Rare" or ((kind == "worldboss") and "Boss" or "")))
+  end
+end
+local function Fill(sb, cur, max)
+  if cur == nil or max == nil then return false end
+  if pcall(sb.SetMinMaxValues, sb, 0, max) and pcall(sb.SetValue, sb, cur) then return true end
+  F.stats.barRefused = F.stats.barRefused + 1
+  return false
+end
+local function Cast(f)
+  local unit, sb = f.unit, f.cast
+  local fn = rawget(_G, "UnitCastingInfo")
+  local name, startMS, endMS, channel
+  if type(fn) == "function" then
+    local ok, n, _, _, s, e = pcall(fn, unit)
+    if ok and n then name, startMS, endMS = n, s, e end
+  end
+  if not name and type(rawget(_G, "UnitChannelInfo")) == "function" then
+    local ok, n, _, _, s, e = pcall(UnitChannelInfo, unit)
+    if ok and n then name, startMS, endMS, channel = n, s, e, true end
+  end
+  if not name then sb:Hide() return end
+  if Secret(startMS) or Secret(endMS) or type(startMS) ~= "number" or type(endMS) ~= "number" or endMS <= startMS then
+    F.stats.hiddenCast = F.stats.hiddenCast + 1
+    sb:Hide()
+    return
+  end
+  local now = Now() * 1000
+  sb:SetMinMaxValues(0, endMS - startMS)
+  sb:SetValue(channel and math.max(0, endMS - now) or math.min(endMS - startMS, now - startMS))
+  sb:Show()
+end
+-- the numbers: many times a second
+local function Values(f)
+  local unit = f.unit
+  local cur, max = Raw("UnitHealth", unit), Raw("UnitHealthMax", unit)
+  Fill(f.hp, cur, max)
+  local plain = not Secret(cur) and not Secret(max) and type(cur) == "number" and type(max) == "number" and max > 0
+  if plain then
+    local pct = math.floor(cur / max * 100 + 0.5)
+    f.hp.text:SetText(unit == "player" and (Comma(cur) .. "   " .. pct .. "%") or (pct .. "%"))
+  else
+    local shown = false
+    local hp, cc = rawget(_G, "UnitHealthPercent"), rawget(_G, "CurveConstants")
+    if type(hp) == "function" and type(cc) == "table" and cc.ScaleTo100 then
+      local ok, pct = pcall(hp, unit, true, cc.ScaleTo100)
+      if ok and pct ~= nil and pcall(f.hp.text.SetFormattedText, f.hp.text, "%d%%", pct) then shown = true end
+    end
+    if not shown then f.hp.text:SetText("") F.stats.hiddenText = F.stats.hiddenText + 1 end
+  end
+  local kind = Ask("UnitPowerType", unit)
+  local pc = POWER[type(kind) == "number" and kind or 0] or POWER[0]
+  f.mp:SetStatusBarColor(pc[1], pc[2], pc[3])
+  local pmax = Raw("UnitPowerMax", unit)
+  if Fill(f.mp, Raw("UnitPower", unit), pmax) and not (not Secret(pmax) and pmax == 0) then f.mp:Show() else f.mp:Hide() end
+  Cast(f)
+  if unit == "target" then
+    local H = Owl.hammer
+    local show = H and H.on and Ask("UnitCanAttack", "player", "target") and true or false
+    f.notch:SetShown(show)
+    f.star:SetShown(show)
+    if show then
+      local lit = H.ready and true or false
+      if f.star.SetVertexColor then f.star:SetVertexColor(1, 0.82, 0.32, lit and 1 or 0.3) end
+      f.star:SetSize(lit and 20 or 14, lit and 20 or 14)
+    end
+  end
+end
+-- your own debuffs on the target, as badges under its plate (through the buffs code, which never reads hidden data)
+local function Marks(f)
+  local U = Owl.auras
+  if not (U and U.Read and U.Badge and U.Fill) then return end
+  local list = U.Read("HARMFUL|PLAYER", "target")
+  local n = 0
+  for _, a in ipairs(list) do
+    if n >= 7 then break end
+    n = n + 1
+    local b = f.badges[n]
+    if not b then b = U.Badge(f, 26) f.badges[n] = b b:SetPoint("TOPLEFT", f, "BOTTOMLEFT", (n - 1) * 32 + 2, 10) end
+    U.Fill(b, a, GOLD, false)
+  end
+  for i = n + 1, #f.badges do f.badges[i]:Hide() end
+end
+
+-- the game's own two frames, put away when asked (they come back with /owl frames game on and a /reload)
+local function HideGame()
+  if type(InCombatLockdown) == "function" and InCombatLockdown() then F.hideLater = true return false end
+  F.hideLater = nil
+  F.attic = F.attic or CreateFrame("Frame")
+  F.attic:Hide()
+  for _, n in ipairs({ "PlayerFrame", "TargetFrame" }) do
+    local g = rawget(_G, n)
+    if type(g) == "table" and g.SetParent then pcall(g.UnregisterAllEvents, g) pcall(g.Hide, g) pcall(g.SetParent, g, F.attic) end
+  end
+  return true
+end
+
+local quick, slow, marks = 0, 0, 0
+local driver = CreateFrame("Frame")
+driver:SetScript("OnUpdate", function(_, e)
+  if not F.ready then return end
+  quick, slow, marks = quick + e, slow + e, marks + e
+  if quick < 0.05 then return end
+  quick = 0
+  local on = DB().on ~= false
+  local free = (F.unlocked or O.unlocked) and true or false
+  if free ~= F.mouse then
+    F.mouse = free
+    for _, f in ipairs({ me, it }) do f:EnableMouse(free) f.back:SetColorTexture(0, 0, 0, free and 0.5 or 0) f.label:SetShown(free) end
+  end
+  if not on and not free then me:Hide() it:Hide() return end
+  local who = F.dirty or slow >= 2
+  if who then slow, F.dirty = 0, false end
+  local have = on and Ask("UnitExists", "target") and true or false
+  for _, f in ipairs({ me, it }) do
+    local show = (f == me and on) or (f == it and have) or free
+    if show then
+      if not f:IsShown() then f:Show() who = true end
+      if who and (f == me or have) then O.Try("frames", Who, f) end
+      if on and (f == me or have) then O.Try("frames", Values, f) end
+    elseif f:IsShown() then
+      f:Hide()
+    end
+  end
+  if marks >= 0.3 then
+    marks = 0
+    if have then O.Try("frames", Marks, it) end
+  end
+end)
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_LOGIN" then
+    F.ready = true
+    Place()
+    for _, name in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP", "UNIT_PORTRAIT_UPDATE", "UNIT_NAME_UPDATE", "UNIT_FACTION", "PLAYER_REGEN_ENABLED" }) do pcall(ev.RegisterEvent, ev, name) end
+    if DB().hideGame then O.Try("frames", HideGame) end
+  elseif event == "PLAYER_REGEN_ENABLED" and F.hideLater then
+    O.Try("frames", HideGame)
+  end
+  F.dirty = true
+end)
+
+O.commands.frames = function(arg)
+  local cmd, rest = tostring(arg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+  if cmd == "on" or cmd == "off" then
+    DB().on = cmd == "on"
+    Print(cmd == "on" and "on: your plate and your target's." or "off.")
+  elseif cmd == "move" or cmd == "unlock" or cmd == "lock" then
+    F.unlocked = cmd ~= "lock" and not F.unlocked
+    Print(F.unlocked and "drag the two plates where you want them, then type /owl frames move again." or "locked in place.")
+  elseif cmd == "reset" then
+    DB().playerPos, DB().targetPos = nil, nil
+    Place()
+    Print("both back where they started.")
+  elseif cmd == "game" then
+    if rest == "off" or rest == "hide" then
+      DB().hideGame = true
+      Print(HideGame() and "the game's own player and target frames are put away." or "I will put the game's own two frames away when the fight is over.")
+    else
+      DB().hideGame = nil
+      Print("the game's own player and target frames come back after a /reload.")
+    end
+  else
+    local s = F.stats
+    Print((DB().on == false and "off" or "on") .. ".  The game's own frames: " .. (DB().hideGame and "put away" or "left alone")
+      .. ".  Hidden so far: health text " .. s.hiddenText .. ", casts " .. s.hiddenCast .. ", bars refused " .. s.barRefused
+      .. ".  /owl frames on | off | move | reset | game off | game on")
+  end
+end
+O.commands.framestoggle = function() O.commands.frames(DB().on == false and "on" or "off") end
+O.commands.framesgame = function() O.commands.frames(DB().hideGame and "game on" or "game off") end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Your frame and your target's", {
+    { "Her plates for you and your target", "framestoggle", function() return DB().on ~= false end },
+    { "Put the game's own player and target frames away", "framesgame", function() return DB().hideGame == true end },
+  } }
+end
+end)() end
+
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Her own plates for you and your target: round portrait, level, name, health with the number, power, your cast as a line; on the target a gold line at 20% with a star that lights for Hammer of Wrath, and your debuffs on it as badges. /owl frames move drags them, /owl frames off hides them, and the Settings page can put the two frames of the game itself away.",
   "Tidy buffs and debuffs, a first version: short buffs are round badges with a ring that drains, long ones are counted in a +long pill that opens when you point at it, and your debuffs stand beside your character (teal means your cure takes it off). /owl auras move lets you drag both; /owl auras off switches them off. To see only these, switch off Auras in your other interface addon.",
   "The compass now shows where you stand in map numbers, right under the notch (like 46.1, 74.3), so coordinates from a guide are easy to walk to. When she is leading you, the distance sits beside them.",
   "Old map marks can be cleared in one go: ask her to \"clear my old marks\" (the newest stays), or type /owl pin drop old. /owl pin drop all clears every one.",
