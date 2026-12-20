@@ -17,6 +17,11 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 177 (Claude): tidy buffs and debuffs, first version (`/owl auras`, `Owl.auras`): short buffs as badges with a draining
+  ring, long ones counted in a pill, debuffs in a column with a teal glow on curable ones (the game's HARMFUL|RAID list).
+  In a fight the aura numbers are hidden: nothing reads them; they go to the game's Cooldown widget. Not yet seen in the
+  game: `/owl auras` prints what the client allowed. Plan agreed with Christian: replace MelloUI piece by piece
+  (controller bar concept D "clock with every set in view" is the one he asked to see).
 - 176 (Claude): the compass shows the player's map coordinates under the notch (`/owl compass coords` toggles), with
   the distance beside them while Nel is leading.
 - 175 (Claude): `/owl pin drop old | all | <name>` (and clear/remove/delete), and Nel is told she may order them when

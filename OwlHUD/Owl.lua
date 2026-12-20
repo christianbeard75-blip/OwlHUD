@@ -23192,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 176, 150
+local BUILD, MEDIA_BUILD = 177, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27709,9 +27709,376 @@ O.commands.compasstoggle = function() O.commands.compass(DB().on == false and "o
 if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Compass", { { "A compass strip at the top of the screen", "compasstoggle", function() return DB().on ~= false end } } } end
 end)() end
 
+-- ---- tidy buffs and debuffs ----
+do (function()
+-- Your buffs, sorted by whether they are about to matter: a buff of two minutes or less (or any buff with under a
+-- minute left) is a round badge whose ring drains as it runs out; the long ones are only counted, in a "+9 long"
+-- pill that opens a small list when you point at it. Your debuffs stand in a column beside your character with a
+-- red ring; one your own cure takes off glows teal and says so.
+-- In a fight the game hides a buff's numbers and name. Nothing here reads them then: the picture and the times are
+-- handed straight to the game's own widgets, a buff seen before the fight keeps the place it had, and one that
+-- arrives in the fight is shown large (it is new, so it matters). /owl auras says what the game is allowing.
+local BIG, SMALL, BAD, MAXBIG, MAXBAD, MAXLONG = 36, 22, 38, 8, 6, 32
+local SHORT, SOON = 120, 60
+local GOLD, RED, TEAL = { 1, 0.82, 0.32 }, { 1, 0.36, 0.32 }, { 0.45, 0.9, 0.8 }
+local CURES = { PALADIN = { Magic = { "Cleanse" }, Poison = { "Cleanse", "Purify" }, Disease = { "Cleanse", "Purify" } },
+  PRIEST = { Magic = { "Dispel Magic" }, Disease = { "Abolish Disease", "Cure Disease" } },
+  DRUID = { Poison = { "Abolish Poison", "Cure Poison" }, Curse = { "Remove Curse" } },
+  SHAMAN = { Poison = { "Cure Poison" }, Disease = { "Cure Disease" } }, MAGE = { Curse = { "Remove Lesser Curse" } } }
+local function Secret(v) return type(issecretvalue) == "function" and issecretvalue(v) and true or false end
+local function Now() return GetTime() end
+local function Print(msg) O.Print("auras: " .. msg) end
+local function DB() if type(OwlHUDDB.auras) ~= "table" then OwlHUDDB.auras = {} end return OwlHUDDB.auras end
+local U = { kind = {}, stats = { object = 0, expiry = 0, hiddenCure = 0, noPicture = 0 }, cure = {} }
+Owl.auras = U
+
+local function Hidden()
+  if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+    local ok, secret = pcall(C_Secrets.ShouldAurasBeSecret)
+    if ok and not Secret(secret) then return secret and true or false end
+    return true
+  end
+  return false
+end
+local function KnowsSpell(name)
+  if C_Spell and C_Spell.GetSpellInfo then
+    local ok, info = pcall(C_Spell.GetSpellInfo, name)
+    if ok and info ~= nil then return true end
+  end
+  if type(rawget(_G, "GetSpellInfo")) == "function" then
+    local ok, got = pcall(GetSpellInfo, name)
+    if ok and got then return true end
+  end
+  return false
+end
+-- can something of yours take this kind of debuff off? (asked once a minute at most for each kind)
+local function CanCure(kind)
+  if type(kind) ~= "string" or kind == "" then return false end
+  local c = U.cure[kind]
+  if c and Now() - c.at < 60 then return c.yes end
+  local ok, _, class = pcall(UnitClass, "player")
+  local yes = false
+  for _, spell in ipairs(((ok and CURES[class]) or {})[kind] or {}) do if KnowsSpell(spell) then yes = true break end end
+  U.cure[kind] = { at = Now(), yes = yes }
+  return yes
+end
+
+-- every buff (filter "HELPFUL") or debuff ("HARMFUL") on you, each with what may be looked at
+local function Read(filter)
+  local out = {}
+  if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return out end
+  for i = 1, 40 do
+    local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, filter)
+    if not ok or type(a) ~= "table" then break end
+    local id = a.auraInstanceID
+    if id == nil or Secret(id) then id = filter .. i end
+    local dur, exp = a.duration, a.expirationTime
+    out[#out + 1] = { id = id, icon = a.icon, dur = dur, exp = exp, count = a.applications, dispel = a.dispelName, name = a.name,
+      plain = not Secret(dur) and not Secret(exp) and type(dur) == "number" and type(exp) == "number" }
+  end
+  return out
+end
+local function Kind(a, kept)
+  local k
+  if a.plain then
+    local left = a.exp > 0 and (a.exp - Now()) or nil
+    k = ((a.dur > 0 and a.dur <= SHORT) or (left and left <= SOON)) and "short" or "long"
+  else
+    k = U.kind[a.id] or "short"
+  end
+  kept[a.id] = k
+  return k
+end
+
+-- ---------- one badge ----------
+local function Badge(parent, size)
+  local b = CreateFrame("Frame", nil, parent)
+  b:SetSize(size, size)
+  b.size = size
+  b.back = b:CreateTexture(nil, "BACKGROUND")
+  b.back:SetAllPoints()
+  b.back:SetColorTexture(0.05, 0.04, 0.12, 0.9)
+  b.glow = b:CreateTexture(nil, "BACKGROUND")
+  b.glow:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.glow:SetSize(size * 2.1, size * 2.1)
+  b.glow:Hide()
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.icon:SetSize(size * 0.8, size * 0.8)
+  if b.icon.SetTexCoord then b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+  local okC, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
+  if okC and cd then
+    b.cd = cd
+    cd:SetAllPoints(b.icon)
+    if cd.SetDrawEdge then pcall(cd.SetDrawEdge, cd, false) end
+    if cd.SetDrawBling then pcall(cd.SetDrawBling, cd, false) end
+    if cd.SetHideCountdownNumbers then pcall(cd.SetHideCountdownNumbers, cd, size < BIG) end
+  end
+  b.rim = b:CreateTexture(nil, "OVERLAY")
+  b.rim:SetAllPoints()
+  b.rim:SetColorTexture(0, 0, 0, 0)
+  b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
+  b.note = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  b.note:SetPoint("TOP", b, "BOTTOM", 0, -2)
+  b:Hide()
+  return b
+end
+-- her night-sky look, once its pictures are there: a round badge, the picture cut round, a ring that drains
+local function Dress(b)
+  if b.dressed ~= nil then return end
+  local K = Owl.look
+  b.dressed = K and K.Ready() or false
+  if not b.dressed then return end
+  b.back:SetTexture(K.LK .. "badge.tga")
+  if b.back.SetVertexColor then b.back:SetVertexColor(1, 1, 1, 1) end
+  b.glow:SetTexture(K.LK .. "glow.tga")
+  if b.glow.SetBlendMode then b.glow:SetBlendMode("ADD") end
+  pcall(function()
+    local mask = b:CreateMaskTexture()
+    mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetPoint("CENTER", b.icon, "CENTER", 0, 0) mask:SetSize(b.size * 0.92, b.size * 0.92)
+    b.icon:AddMaskTexture(mask)
+  end)
+  b.rim:SetTexture(K.LK .. "ring.tga")
+  if b.cd then
+    b.cd:ClearAllPoints()
+    b.cd:SetAllPoints(b)
+    if b.cd.SetSwipeTexture then pcall(b.cd.SetSwipeTexture, b.cd, K.LK .. "ring.tga") end
+    if b.cd.SetUseCircularEdge then pcall(b.cd.SetUseCircularEdge, b.cd, true) end
+  end
+end
+local function Colour(b, col, lit)
+  if b.dressed then
+    if b.rim.SetVertexColor then b.rim:SetVertexColor(col[1] * 0.45, col[2] * 0.45, col[3] * 0.45, 0.95) end
+    if b.cd and b.cd.SetSwipeColor then pcall(b.cd.SetSwipeColor, b.cd, col[1], col[2], col[3], 1) end
+    if b.glow.SetVertexColor then b.glow:SetVertexColor(col[1], col[2], col[3], 0.7) end
+  else
+    b.back:SetColorTexture(col[1] * 0.5, col[2] * 0.5, col[3] * 0.5, 0.95)
+  end
+  b.glow:SetShown(lit and b.dressed and true or false)
+end
+local function SetTime(b, a)
+  local cd = b.cd
+  if not cd then return end
+  if a.plain then
+    if a.dur > 0 and a.exp > 0 then pcall(cd.SetCooldown, cd, a.exp - a.dur, a.dur) elseif cd.Clear then pcall(cd.Clear, cd) end
+    return
+  end
+  -- hidden numbers: the game's own clock takes them without anything here reading them
+  if C_UnitAuras and C_UnitAuras.GetAuraDuration and cd.SetCooldownFromDurationObject and type(a.id) == "number" then
+    local ok, obj = pcall(C_UnitAuras.GetAuraDuration, "player", a.id)
+    if ok and obj ~= nil and pcall(cd.SetCooldownFromDurationObject, cd, obj, true) then U.stats.object = U.stats.object + 1 return end
+  end
+  if cd.SetCooldownFromExpirationTime and pcall(cd.SetCooldownFromExpirationTime, cd, a.exp, a.dur) then U.stats.expiry = U.stats.expiry + 1 return end
+  if cd.Clear then pcall(cd.Clear, cd) end
+end
+local function Fill(b, a, col, lit, note)
+  Dress(b)
+  if not pcall(b.icon.SetTexture, b.icon, a.icon) then U.stats.noPicture = U.stats.noPicture + 1 end
+  SetTime(b, a)
+  local n = a.count
+  b.count:SetText((not Secret(n) and type(n) == "number" and n > 1) and tostring(n) or "")
+  b.note:SetText(note or "")
+  Colour(b, col, lit)
+  b:Show()
+end
+
+-- ---------- the two places ----------
+local function Holder(name, w, h)
+  local f = CreateFrame("Frame", name, UIParent)
+  f:SetSize(w, h)
+  if f.SetFrameStrata then f:SetFrameStrata("MEDIUM") end
+  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+  f:SetMovable(true)
+  f:EnableMouse(false)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(self) if U.unlocked or O.unlocked then self:StartMoving() end end)
+  f.back = f:CreateTexture(nil, "BACKGROUND")
+  f.back:SetAllPoints()
+  f.back:SetColorTexture(0, 0, 0, 0)
+  f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  f.label:SetPoint("CENTER", f, "CENTER", 0, 0)
+  f.label:Hide()
+  f:Hide()
+  return f
+end
+local good = Holder("OwlHUDBuffs", MAXBIG * (BIG + 8) + 90, BIG + 4)
+local bad = Holder("OwlHUDDebuffs", BAD + 30, MAXBAD * (BAD + 20))
+good.label:SetText("your buffs") bad.label:SetText("your\ndebuffs")
+good:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() local x, y = self:GetCenter() if x and y then DB().goodPos = { x, y } end end)
+bad:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() local x, y = self:GetCenter() if x and y then DB().badPos = { x, y } end end)
+local function Place()
+  for _, set in ipairs({ { good, "goodPos", "TOPRIGHT", -330, -46 }, { bad, "badPos", "CENTER", -230, 10 } }) do
+    local f, pos = set[1], DB()[set[2]]
+    f:ClearAllPoints()
+    if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
+      f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+    else
+      f:SetPoint(set[3], UIParent, set[3], set[4], set[5])
+    end
+  end
+end
+good.big, good.small, bad.items = {}, {}, {}
+-- the pill that counts the long ones, and the list it opens
+local pill = CreateFrame("Frame", nil, good)
+pill:SetSize(78, 24)
+pill.back = pill:CreateTexture(nil, "BACKGROUND")
+pill.back:SetAllPoints()
+pill.back:SetColorTexture(0.05, 0.04, 0.13, 0.9)
+pill.text = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+pill.text:SetPoint("CENTER", pill, "CENTER", 0, 0)
+pill.text:SetTextColor(0.84, 0.78, 1)
+pill:EnableMouse(true)
+pill:Hide()
+local list = CreateFrame("Frame", nil, good)
+list:SetSize(8 * (SMALL + 6) + 10, 40)
+list:SetPoint("TOPRIGHT", pill, "BOTTOMRIGHT", 0, -4)
+if list.SetFrameStrata then list:SetFrameStrata("HIGH") end
+list.back = list:CreateTexture(nil, "BACKGROUND")
+list.back:SetAllPoints()
+list.back:SetColorTexture(0.05, 0.04, 0.13, 0.92)
+list:Hide()
+-- it opens only for a pointer that has really moved onto it, never for one parked there out of sight
+pill:SetScript("OnEnter", function() if Now() - (U.movedAt or -100) < 2 then U.open = true U.dirty = true end end)
+pill:SetScript("OnLeave", function() U.closeAt = Now() + 0.6 end)
+
+function U.Refresh()
+  local on = DB().on ~= false
+  local free = (U.unlocked or O.unlocked) and true or false
+  if free ~= U.mouse then
+    U.mouse = free
+    for _, f in ipairs({ good, bad }) do f:EnableMouse(free) f.back:SetColorTexture(0, 0, 0, free and 0.5 or 0) f.label:SetShown(free) end
+  end
+  if not on and not free then good:Hide() bad:Hide() return end
+  local kept, bigs, longs = {}, {}, {}
+  local buffs = on and Read("HELPFUL") or {}
+  for _, a in ipairs(buffs) do
+    if Kind(a, kept) == "short" and #bigs < MAXBIG then bigs[#bigs + 1] = a elseif #longs < MAXLONG then longs[#longs + 1] = a end
+  end
+  U.kind = kept
+  -- soonest to run out first, where the numbers may be read
+  table.sort(bigs, function(x, y)
+    if x.plain and y.plain then
+      local lx, ly = x.exp > 0 and x.exp or math.huge, y.exp > 0 and y.exp or math.huge
+      if lx ~= ly then return lx < ly end
+    elseif x.plain ~= y.plain then return y.plain end
+    return tostring(x.id) < tostring(y.id)
+  end)
+  for i, a in ipairs(bigs) do
+    local b = good.big[i]
+    if not b then b = Badge(good, BIG) good.big[i] = b b:SetPoint("RIGHT", good, "RIGHT", -(i - 1) * (BIG + 8) - 2, 0) end
+    Fill(b, a, GOLD, false)
+  end
+  for i = #bigs + 1, #good.big do good.big[i]:Hide() end
+  if #longs > 0 then
+    pill:ClearAllPoints()
+    pill:SetPoint("RIGHT", good, "RIGHT", -#bigs * (BIG + 8) - 4, 0)
+    pill.text:SetText("+" .. #longs .. " long")
+    pill:Show()
+  else
+    pill:Hide() U.open = false
+  end
+  if U.open and #longs > 0 then
+    local rows = math.ceil(#longs / 8)
+    list:SetHeight(rows * (SMALL + 6) + 8)
+    for i, a in ipairs(longs) do
+      local b = good.small[i]
+      if not b then
+        b = Badge(list, SMALL) good.small[i] = b
+        b:SetPoint("TOPRIGHT", list, "TOPRIGHT", -((i - 1) % 8) * (SMALL + 6) - 6, -math.floor((i - 1) / 8) * (SMALL + 6) - 6)
+      end
+      Fill(b, a, { 0.6, 0.54, 1 }, false)
+    end
+    for i = #longs + 1, #good.small do good.small[i]:Hide() end
+    list:Show()
+  else
+    list:Hide()
+  end
+  good:SetShown(#bigs > 0 or #longs > 0 or free)
+  -- debuffs, in a column
+  local harms = on and Read("HARMFUL") or {}
+  -- which of them your own cure takes off: the game's own list of those answers even when a debuff's kind is hidden
+  local mine = {}
+  if on then for _, a in ipairs(Read("HARMFUL|RAID")) do if type(a.id) == "number" then mine[a.id] = true end end end
+  local n = 0
+  for _, a in ipairs(harms) do
+    if n >= MAXBAD then break end
+    n = n + 1
+    local b = bad.items[n]
+    if not b then b = Badge(bad, BAD) bad.items[n] = b b:SetPoint("TOP", bad, "TOP", 0, -(n - 1) * (BAD + 20)) end
+    local cure = mine[a.id] or false
+    if not cure then
+      if Secret(a.dispel) then U.stats.hiddenCure = U.stats.hiddenCure + 1 else cure = CanCure(a.dispel) end
+    end
+    Fill(b, a, cure and TEAL or RED, cure, cure and "|cff73e6ccCleanse|r" or "")
+  end
+  for i = n + 1, #bad.items do bad.items[i]:Hide() end
+  bad:SetShown(n > 0 or free)
+  U.stats.buffs, U.stats.big, U.stats.long, U.stats.bad = #buffs, #bigs, #longs, n
+end
+
+local slow, quick, lastX, lastY = 0, 0, nil, nil
+local driver = CreateFrame("Frame")
+driver:SetScript("OnUpdate", function(_, e)
+  if not U.ready then return end
+  quick, slow = quick + e, slow + e
+  if quick < 0.1 then return end
+  quick = 0
+  if type(GetCursorPosition) == "function" then
+    local ok, x, y = pcall(GetCursorPosition)
+    if ok and (x ~= lastX or y ~= lastY) then lastX, lastY = x, y U.movedAt = Now() end
+  end
+  if U.closeAt and Now() > U.closeAt then U.closeAt = nil if U.open then U.open = false U.dirty = true end end
+  if U.dirty or slow >= 0.5 then
+    slow, U.dirty = 0, false
+    O.Try("auras", U.Refresh)
+  end
+end)
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_LOGIN" then
+    U.ready = true
+    Place()
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
+    for _, name in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do pcall(ev.RegisterEvent, ev, name) end
+  end
+  U.dirty = true
+end)
+
+O.commands.auras = function(arg)
+  local cmd = tostring(arg or ""):lower():match("^%s*(%S*)")
+  if cmd == "on" or cmd == "off" then
+    DB().on = cmd == "on"
+    U.dirty = true
+    Print(cmd == "on" and "on. Short buffs are badges, long ones are counted; debuffs stand beside you." or "off.")
+  elseif cmd == "move" or cmd == "unlock" or cmd == "lock" then
+    U.unlocked = cmd ~= "lock" and not U.unlocked
+    U.dirty = true
+    Print(U.unlocked and "drag the two dark boxes (your buffs, your debuffs) where you want them, then type /owl auras move again." or "locked in place.")
+  elseif cmd == "reset" then
+    DB().goodPos, DB().badPos = nil, nil
+    Place()
+    Print("both back where they started.")
+  else
+    local s = U.stats
+    local function has(t, k) return (type(t) == "table" and t[k] ~= nil) and "yes" or "no" end
+    Print((DB().on == false and "off" or "on") .. ".  Buffs " .. tostring(s.buffs or 0) .. " (" .. tostring(s.big or 0) .. " shown large, " .. tostring(s.long or 0) .. " long), debuffs " .. tostring(s.bad or 0)
+      .. ".  The game is hiding the numbers right now: " .. (Hidden() and "yes" or "no")
+      .. ".  Hidden times shown through: the game's clock " .. s.object .. ", expiry " .. s.expiry .. ".  Debuffs whose kind was hidden: " .. s.hiddenCure .. ", pictures refused: " .. s.noPicture
+      .. ".  [duration " .. has(C_UnitAuras, "GetAuraDuration") .. ", colour " .. has(C_UnitAuras, "GetAuraDispelTypeColor") .. ", curve " .. has(rawget(_G, "C_CurveUtil"), "CreateColorCurve") .. "]"
+      .. "  /owl auras on | off | move | reset")
+  end
+end
+O.commands.aurastoggle = function() O.commands.auras(DB().on == false and "on" or "off") end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buffs and debuffs", { { "Her tidy buffs and debuffs (badges with draining rings)", "aurastoggle", function() return DB().on ~= false end } } } end
+end)() end
+
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Tidy buffs and debuffs, a first version: short buffs are round badges with a ring that drains, long ones are counted in a +long pill that opens when you point at it, and your debuffs stand beside your character (teal means your cure takes it off). /owl auras move lets you drag both; /owl auras off switches them off. To see only these, switch off Auras in your other interface addon.",
   "The compass now shows where you stand in map numbers, right under the notch (like 46.1, 74.3), so coordinates from a guide are easy to walk to. When she is leading you, the distance sits beside them.",
   "Old map marks can be cleared in one go: ask her to \"clear my old marks\" (the newest stays), or type /owl pin drop old. /owl pin drop all clears every one.",
   "Her map mark is a north star now: the newest one is large, glows slowly and has its name under it; older ones are small, with their names on a hover. (It needs one full restart of the game to appear; until then the old pin stays.)",
