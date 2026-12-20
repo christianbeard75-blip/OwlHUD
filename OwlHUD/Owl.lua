@@ -23192,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 173, 150
+local BUILD, MEDIA_BUILD = 174, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -23554,6 +23554,27 @@ O.commands.pins = function()
   print("  Drop one: /owl pin drop 2")
 end
 -- on the world map
+-- Her mark is a north star in a night-sky badge: the newest one large, with a slow glow and its name under it; older
+-- ones small, their names on hover. Until the game has been restarted since the picture arrived (it only finds new
+-- files when it starts), the old small pin stands in.
+local function StarReady()
+  if P.star ~= nil then return P.star end
+  P.star = OwlHUDDB.look3Seen == true
+  if not P.star and type(PlaySoundFile) == "function" then
+    local ok, played, h = pcall(PlaySoundFile, MEDIA .. "marks\\look3.ogg", "SFX")
+    if ok and played then
+      P.star, OwlHUDDB.look3Seen = true, true
+      if h and type(StopSound) == "function" then pcall(StopSound, h, 0) end
+    end
+  end
+  return P.star
+end
+local function Newest(list)
+  local best, at = #list, -1
+  for i, p in ipairs(list) do local t = tonumber(p.at) or 0 if t >= at then best, at = i, t end end
+  return best
+end
+P.StarReady, P.Newest = StarReady, Newest
 local marks = {}
 local function Mark(i, canvas)
   local m = marks[i]
@@ -23561,11 +23582,29 @@ local function Mark(i, canvas)
   m = CreateFrame("Frame", nil, canvas)
   m:SetSize(22, 22)
   if m.SetFrameStrata then m:SetFrameStrata("HIGH") end
+  m.glow = m:CreateTexture(nil, "BACKGROUND")
+  m.glow:SetPoint("CENTER", m, "CENTER", 0, 0)
+  m.glow:SetTexture(MEDIA .. "lk_glow.tga")
+  if m.glow.SetBlendMode then m.glow:SetBlendMode("ADD") end
+  if m.glow.SetVertexColor then m.glow:SetVertexColor(0.7, 0.6, 1, 0.6) end
+  m.glow:Hide()
   m.tex = m:CreateTexture(nil, "ARTWORK")
   m.tex:SetAllPoints()
   m.tex:SetTexture(MEDIA .. "plan_pin.tga")
   m.name = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   m.name:SetPoint("TOP", m, "BOTTOM", 0, 1)
+  m:SetScript("OnUpdate", function(self)
+    if self.big and self.glow:IsShown() then self.glow:SetAlpha(0.45 + 0.4 * math.abs(math.sin(GetTime() * 2.2))) end
+  end)
+  m:SetScript("OnEnter", function(self)
+    local tip = _G.GameTooltip
+    if self.big or type(tip) ~= "table" or not tip.SetOwner then return end
+    tip:SetOwner(self, "ANCHOR_RIGHT")
+    tip:AddLine(tostring(self.label), 1, 0.84, 0.44)
+    tip:AddLine(Name() .. "'s mark" .. (self.zone and (", " .. tostring(self.zone)) or ""), 0.8, 0.8, 0.9)
+    tip:Show()
+  end)
+  m:SetScript("OnLeave", function() local tip = _G.GameTooltip if type(tip) == "table" and tip.Hide then tip:Hide() end end)
   marks[i] = m
   return m
 end
@@ -23579,15 +23618,29 @@ local function DrawPins()
   local scale = Num(canvas.GetScale and canvas:GetScale()) or 1
   local n = 0
   if shown and w > 0 and h > 0 and OwlHUDDB.planPins ~= false then
-    for _, p in ipairs(Mine().pins) do
+    local list = Mine().pins
+    local star, newest = StarReady(), Newest(list)
+    for i, p in ipairs(list) do
       local x, y = api.OnShown(p, shown)
       if x then
         n = n + 1
         local m = Mark(n, canvas)
+        local big = star and i == newest
+        local size = star and (big and 46 or 24) or 22
         if m.SetScale and scale > 0 then m:SetScale(1 / scale) end
+        m:SetSize(size, size)
+        m.tex:SetTexture(MEDIA .. (star and "plan_star.tga" or "plan_pin.tga"))
+        m.glow:SetSize(size * 2.4, size * 2.4)
+        m.glow:SetShown(big)
+        m.big, m.label, m.zone = big, p.name, p.zone
         m:ClearAllPoints()
-        m:SetPoint("BOTTOM", canvas, "TOPLEFT", x * w * scale, -y * h * scale)
+        -- the old pin stands on its point; the star sits right on the spot
+        m:SetPoint(star and "CENTER" or "BOTTOM", canvas, "TOPLEFT", x * w * scale, -y * h * scale)
         m.name:SetText(tostring(p.name))
+        if big then m.name:SetTextColor(0.55, 1, 0.9) else m.name:SetTextColor(1, 0.82, 0) end
+        m.name:SetShown(big or not star)                 -- with the star, older marks keep their names for a hover
+        if m.EnableMouse then m:EnableMouse(star and not big) end
+        m:SetAlpha((star and not big) and 0.85 or 1)
         m:Show()
       end
     end
@@ -23604,14 +23657,15 @@ function P.MelloPins(force)
   local list = OwlHUDDB.planPins ~= false and Mine().pins or {}
   local parts = {}
   for i, p in ipairs(list) do parts[i] = tostring(p.map) .. ":" .. tostring(p.x) .. ":" .. tostring(p.y) .. ":" .. tostring(p.name) end
-  local sig = table.concat(parts, "|")
+  local star, newest = P.StarReady(), P.Newest(list)
+  local sig = table.concat(parts, "|") .. (star and "|star" or "")
   if not force and sig == P.melloSig then return end
   P.melloSig = sig
   pcall(M.ClearPins, M, "OwlHUD")
   local put, refused = 0, 0
   for i, p in ipairs(list) do
     local ok, done = pcall(M.AddPin, M, "OwlHUD", "pin" .. i, p.map, p.x, p.y,
-      { icon = MEDIA .. "plan_pin.tga", size = 26, tip = "|cffffd870" .. tostring(p.name) .. "|r\n" .. Name() .. "'s pin, " .. tostring(p.zone or ""), show = "world" })
+      { icon = MEDIA .. (star and "plan_star.tga" or "plan_pin.tga"), size = star and (i == newest and 46 or 24) or 26, tip = "|cffffd870" .. tostring(p.name) .. "|r\n" .. Name() .. "'s pin, " .. tostring(p.zone or ""), show = "world" })
     if ok and done then put = put + 1 else refused = refused + 1 end
   end
   P.stats.mello = put .. " on MelloUI's map" .. (refused > 0 and (", " .. refused .. " it would not take") or "")
@@ -27597,6 +27651,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Her map mark is a north star now: the newest one is large, glows slowly and has its name under it; older ones are small, with their names on a hover. (It needs one full restart of the game to appear; until then the old pin stays.)",
   "Fixed: when you asked her to lead you somewhere, the arrow switched itself off again in the same breath. It stays on now, and the gold star on the compass shows the same place.",
   "A compass: a strip at the top of the screen that turns as you turn. The letter under the gold notch is the way you are facing, and when she is leading you somewhere a gold star rides the strip where that place lies, with the distance under it. /owl compass move lets you drag it, /owl compass off switches it off.",
   "Paladins: a hammer pops up in the middle of the screen the moment Hammer of Wrath can be thrown: your target is at 20% health or less, you have the mana and it is off its cooldown. It greys out and says TOO FAR when the target is out of reach. /owl hammer test shows it, /owl hammer move lets you drag it, /owl hammer off switches it off.",

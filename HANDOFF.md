@@ -17,6 +17,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 174 (Claude): her map mark is a north star (Media/plan_star.tga; marker Media/marks/look3.ogg, `OwlHUDDB.look3Seen`):
+  newest large with a glow and its name, older ones small with names on hover; on the game's own map and through
+  MelloUI's. Christian plans to move away from MelloUI, so nothing new should depend on it.
 - 173 (Claude): fixed lead-the-way switching itself off: a reply that both matched "lead me" and carried her own
   `lead` order ran the toggle twice. Her order now always starts it; only the player's own `/owl lead` toggles.
 - 172 (Claude): a compass strip at the top of the screen (`/owl compass`), with a gold star for the place Nel is
