@@ -23192,7 +23192,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 175, 150
+local BUILD, MEDIA_BUILD = 176, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27568,6 +27568,12 @@ f.far = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 pcall(f.far.SetFont, f.far, "Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
 f.far:SetTextColor(1, 0.82, 0.32)
 f.far:Hide()
+-- under the notch: where you stand, in the numbers guides use ("46.1, 74.3"), and the distance when she is leading
+f.spot = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+pcall(f.spot.SetFont, f.spot, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
+f.spot:SetTextColor(1, 0.82, 0.32)
+f.spot:SetPoint("TOP", f, "BOTTOM", 0, -4)
+f.spot:Hide()
 f:Hide()
 
 local function Place()
@@ -27625,17 +27631,23 @@ local function Draw(heading)
     f.star:SetPoint("CENTER", f, "CENTER", x, 0)
     f.star:SetAlpha(behind and (0.45 + 0.3 * math.abs(math.sin(Now() * 4))) or 1)
     f.star:Show()
-    if C.yards then
-      f.far:SetText(C.yards >= 1000 and ("%.1fk yd"):format(C.yards / 1000) or ("%d yd"):format(C.yards))
-      f.far:ClearAllPoints()
-      f.far:SetPoint("TOP", f.star, "BOTTOM", 0, -6)
-      f.far:Show()
-    else
-      f.far:Hide()
-    end
   else
     f.star:Hide()
-    f.far:Hide()
+  end
+  -- where you stand, and how far the star is: one line under the notch, read a few times a second
+  if Now() - (C.spotAt or -100) > 0.3 then
+    C.spotAt = Now()
+    local api, line = Owl.mapApi, nil
+    if DB().coords ~= false and api and api.MySpot then
+      local ok, _, x, y = pcall(api.MySpot)
+      if ok and type(x) == "number" and type(y) == "number" then line = ("%.1f, %.1f"):format(x * 100, y * 100) end
+    end
+    if C.goal and C.yards then
+      local far = C.yards >= 1000 and ("%.1fk yd"):format(C.yards / 1000) or ("%d yd"):format(C.yards)
+      line = (line and (line .. "    ") or "") .. "|cffffffff" .. far .. "|r"
+    end
+    C.spot = line
+    if line then f.spot:SetText(line) f.spot:Show() else f.spot:Hide() end
   end
 end
 
@@ -27670,6 +27682,10 @@ O.commands.compass = function(arg)
   elseif cmd == "move" or cmd == "unlock" or cmd == "lock" then
     C.unlocked = cmd ~= "lock" and not C.unlocked
     Print(C.unlocked and "drag the strip where you want it, then type /owl compass move again to lock it." or "locked in place.")
+  elseif cmd == "coords" or cmd == "numbers" then
+    DB().coords = DB().coords == false
+    C.spotAt = nil
+    Print(DB().coords and "your map numbers show under the strip." or "the map numbers are hidden.")
   elseif cmd == "reset" then
     DB().pos, DB().scale = nil, nil
     Place()
@@ -27686,7 +27702,7 @@ O.commands.compass = function(arg)
     local h = C.heading
     local name = "?"
     if h then name = NAMES[(math.floor((h + 22.5) / 45) % 8) + 1][2] end
-    Print((DB().on == false and "off" or "on") .. ".  " .. (h and ("You are facing " .. name .. " (" .. math.floor(h + 0.5) .. " degrees).") or "The game is not saying which way you face here.") .. "  /owl compass on | off | move | size 1.2 | reset")
+    Print((DB().on == false and "off" or "on") .. ".  " .. (h and ("You are facing " .. name .. " (" .. math.floor(h + 0.5) .. " degrees).") or "The game is not saying which way you face here.") .. "  /owl compass on | off | coords | move | size 1.2 | reset")
   end
 end
 O.commands.compasstoggle = function() O.commands.compass(DB().on == false and "on" or "off") end
@@ -27696,6 +27712,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The compass now shows where you stand in map numbers, right under the notch (like 46.1, 74.3), so coordinates from a guide are easy to walk to. When she is leading you, the distance sits beside them.",
   "Old map marks can be cleared in one go: ask her to \"clear my old marks\" (the newest stays), or type /owl pin drop old. /owl pin drop all clears every one.",
   "Her map mark is a north star now: the newest one is large, glows slowly and has its name under it; older ones are small, with their names on a hover. (It needs one full restart of the game to appear; until then the old pin stays.)",
   "Fixed: when you asked her to lead you somewhere, the arrow switched itself off again in the same breath. It stays on now, and the gold star on the compass shows the same place.",
