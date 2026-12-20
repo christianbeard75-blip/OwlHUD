@@ -46,7 +46,7 @@ const DEFAULTS = {
   voiceVolume: 100,       // 0 to 100
   elevenVoice: '',        // with an ElevenLabs key (elevenlabs-key.txt): the name of the ElevenLabs voice he speaks in. Empty: the first in your list. "node owl-bridge.js voices" lists them.
   elevenModel: 'eleven_v4',   // the ElevenLabs speech model. eleven_v4 is the most expressive and acts out [tags]; eleven_flash_v2_5 is quicker and cheaper
-  sttModel: 'scribe_v2',  // the ElevenLabs model that turns your speech into words
+  sttModel: 'scribe_v3',  // the ElevenLabs model that turns your speech into words (if it is refused: scribe_v2, then scribe_v1)
   eyes: true,             // lets him take one picture of the game window when you ask him to look at something
   effort: 'low',          // how hard the AI thinks before it answers: low is quickest and plenty for talk; medium or high for more careful answers
   openGate: 500,          // open mic: how loud a sound must be to count as speech. Raise it (800, 1200) if noises set him off, lower it if he misses you
@@ -342,7 +342,7 @@ function systemPrompt(owl, cfg, acted, persona, search, memory, look) {
     'Plain text only. No markdown, no asterisks, no bullet symbols, no headings, no emoji. Short paragraphs are fine.',
     'You are given what you can see of the character right now, as facts: level, experience, where they stand, what state they are in, money, target, party, what is in sight, buffs, talents, skills, every piece of gear they wear, their bags, their to-dos and goals, what they last looted, recent chat near them, and their quest log with progress (objectives as done/needed; one marked DONE only needs handing in). This is your own sight and hearing: speak from it naturally ("that helm", "Lyle just said"), use what matters, notice things worth noticing, and never recite the lists or say you were given facts.',
     search
-      ? 'For this answer you have web search, because the player asked you to look it up. Search for: ' + String(search).slice(0, 200) + '. Use at most two searches (classic-era World of Warcraft databases and wikis are the right sources), then answer precisely. Do not describe the searching; just answer, in your own voice.'
+      ? 'For this answer you have web search, because the player asked you to look it up. Search for: ' + String(search).slice(0, 200) + '. Use at most two searches (classic-era World of Warcraft databases and wikis are the right sources), then answer precisely. Do not describe the searching; just answer, in your own voice. Never add a list of sources, links, web addresses or reference numbers: what you write is read aloud.'
       : (cfg.webSearch
         ? 'You cannot look anything up in this reply: answer from what you know, the way a well-travelled companion would. Coordinates, drop rates and quest steps are easy to get wrong from memory, so when the exact detail matters and you are not sure, give your best short answer, say you are not certain, and offer once to look it up ("Want me to check?"). Never offer for small talk. If the player asks you to look something up, search, check or find out for sure, or says yes after you offered, then do not answer at all: reply with exactly one line,   LOOKUP: what to search for   and nothing else.'
         : 'If you are not sure of a detail, say so in a few words instead of guessing. Coordinates, drop rates and quest steps are easy to get wrong.'),
@@ -632,6 +632,7 @@ async function hear(cfg) {
   if (/spoke=False/.test(rec.out)) { try { fs.unlinkSync(wav); } catch (e) { /* none */ } return { ok: false, text: 'I did not hear anything. Press talk, wait for the beep, then speak.' }; }
   return words(wav, cfg);
 }
+const ears = { from: null, said: null };
 // turn a recording into words (and delete it)
 async function words(wav, cfg) {
   const key = elevenKey();
@@ -645,8 +646,20 @@ async function words(wav, cfg) {
       form.append('file', new Blob([fs.readFileSync(wav)], { type: 'audio/wav' }), 'heard.wav');
       return fetch(ELEVEN + '/speech-to-text', { method: 'POST', headers: { 'xi-api-key': key }, body: form });
     };
-    let r = await send(cfg.sttModel || 'scribe_v2');
-    if (!r.ok && r.status >= 400 && r.status < 500 && r.status !== 401 && (cfg.sttModel || 'scribe_v2') !== 'scribe_v1') r = await send('scribe_v1');
+    // the newest ears first; a model the account or the API refuses hands over to the one before it, and once an
+    // older one has answered where a newer one was refused, the refused one is not asked again until the bridge restarts
+    const chain = [cfg.sttModel || 'scribe_v3', 'scribe_v2', 'scribe_v1'].filter((m, i, a) => a.indexOf(m) === i);
+    let r, used, at = Math.max(0, chain.indexOf(ears.from));
+    for (; at < chain.length; at++) {
+      used = chain[at];
+      r = await send(used);
+      if (r.ok || r.status < 400 || r.status >= 500 || r.status === 401 || r.status === 429 || at + 1 >= chain.length) break;
+      log('ElevenLabs said ' + r.status + ' to the ' + used + ' ears; trying ' + chain[at + 1]);
+    }
+    if (r.ok) {
+      if (at > 0) ears.from = used;
+      if (ears.said !== used) { ears.said = used; log('ears: ' + used); }
+    }
     if (r.status === 401) return { ok: false, text: 'ElevenLabs did not accept the key in elevenlabs-key.txt. Check it and try again.' };
     if (!r.ok) { log('ElevenLabs said ' + r.status + ' to listening: ' + (await r.text()).slice(0, 200)); return { ok: false, text: 'ElevenLabs could not turn that into words just now. The Owl Bridge window says why.' }; }
     const text = String((await r.json()).text || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
@@ -753,9 +766,22 @@ function takeDo(text) {
   return { text: kept.join('\n'), cmds };
 }
 // the game shows plain text: take out what an AI adds from habit
+// what she says is read aloud, so no sources: a "Sources:" list at the end goes, a link keeps only its words,
+// bare web addresses and [1]-style reference numbers go
+function unsourced(t) {
+  t = String(t || '');
+  const cut = t.replace(/(^|\n)[ \t]*(?:sources?|references?|citations?)[ \t]*(?::|\n|$)[\s\S]*$/i, '$1');
+  if (cut.trim()) t = cut;                      // never cut an answer down to nothing
+  t = t.replace(/\[([^\]\n]+)\]\((?:https?:\/\/|www\.)[^)\s]*\)/g, '$1');
+  t = t.replace(/\(\s*(?:sources?|via|from|see)?\s*:?\s*(?:https?:\/\/|www\.)[^)]*\)/gi, '');
+  t = t.replace(/(?:https?:\/\/|www\.)[^\s)\]]+/g, '');
+  t = t.replace(/\[\d+(?:\s*,\s*\d+)*\]/g, '');
+  return t.replace(/\(\s*\)/g, '').replace(/[ \t]+([.,;:!?])/g, '$1').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n').trim();
+}
 function tidy(text, cfg, long) {
   let t = String(text || '').replace(/\r/g, '');
   t = t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/^#{1,6}\s*/gm, '').replace(/^\s*[-*•]\s+/gm, '- ').replace(/`/g, '');
+  t = unsourced(t);
   t = t.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...');
   t = t.replace(/[^\x09\x0A\x20-\x7E -ɏ]/g, '');          // the game's font has no emoji
   t = t.replace(/\n{3,}/g, '\n\n').trim();
@@ -1169,5 +1195,5 @@ function selftest() {
   process.exitCode = bad ? 1 : 0;
 }
 
-module.exports = { replyPrompt, chipPrompt, takeMemory, memoryLines, PERSONAS, takeDo, isLocal, elevenKey, speak, hush, takePins, decodeCells, encodeCells, parsePayload, luaString, inboxText, setup, publish, words, createBridge, tidy, mailName, paths, DEFAULTS, SLOTS, IDS };
+module.exports = { unsourced, replyPrompt, chipPrompt, takeMemory, memoryLines, PERSONAS, takeDo, isLocal, elevenKey, speak, hush, takePins, decodeCells, encodeCells, parsePayload, luaString, inboxText, setup, publish, words, createBridge, tidy, mailName, paths, DEFAULTS, SLOTS, IDS };
 if (require.main === module) main().catch((e) => { log('stopped:', e && e.stack || e); process.exitCode = 1; });
