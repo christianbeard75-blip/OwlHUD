@@ -10,7 +10,7 @@ local SMALL = { "Holy Strike", "Consecration", "Hammer of Justice", "Divine Prot
 -- can be just a tad bit bigger": the bubble and the heal are off this row unless asked back (OwlHUDDB.cuesExtra,
 -- Settings), and with fewer on it the small circles are 38 wide (they were 30), so the eyes go to one place.
 local EXTRA = { ["Divine Protection"] = true, ["Lay on Hands"] = true }
-local SS, STEP = 38, 46
+local SS, STEP = 38, 54   -- (228) 46 let the rings touch: a ring is a third wider than its picture
 local SEAL_TIME = 30
 O.defaults.cues = false
 
@@ -181,7 +181,7 @@ for i = 1, #SMALL do
 end
 
 local function LayoutSmall()
-  local x = 14
+  local x = 18
   for i = 1, #small do
     local f = small[i]
     local tex = SpellTexture(f.spell)

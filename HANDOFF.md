@@ -17,6 +17,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 228 (Claude): 227 SEEN: the cooldown row where he put it, Judgement and three larger circles; their rings just
+  touched, so the step is 54 (was 46). The nameplate fix of 226 could NOT be judged: the only enemies in view were far
+  off and showed a name only, no bar. Needs a look with an enemy close.
 - 227 (Claude): he dragged the cooldown row to where he wants it ("i like it around all my stuff"; left of his
   character in the last shot) and asked for his rotation only, a little larger. HUD.lua: Divine Protection and Lay on
   Hands are off the row unless `OwlHUDDB.cuesExtra` (`/owl cuesextra`, Settings); the small circles are 38 (were 30),
