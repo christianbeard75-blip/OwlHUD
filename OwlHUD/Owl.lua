@@ -14259,7 +14259,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23230,7 +23230,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 183, 150
+local BUILD, MEDIA_BUILD = 184, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28673,6 +28673,443 @@ if Owl.moreSets then
 end
 end)() end
 
+-- ---- her controller bar: twin constellations ----
+do (function()
+-- The controller's buttons, drawn as two constellations: the left one is what the buttons do while LT is held, the
+-- right one while RT is held. Between them, small: the D-pad with no trigger (top) and the both-triggers set (bottom).
+-- Nothing moves when a trigger is held: that set's stars and lines turn gold and the rest dim, and with both held the
+-- small set in the middle swells so it can be read.
+-- These are pictures only. The game's own controller bar (GamepadMainActionBarFrame, unseen) holds the keys and does
+-- the pressing, exactly as it does under the other interface's bars; nothing here binds, clicks or changes a button.
+-- /owl padbar on | off | move | size 1.1 | reset. On: hers shows and the other interface's pictures are made
+-- see-through; off: the other way round.
+local S, D, GAP = 38, 30, 52                       -- a star's size, a diamond's step, a diamond's middle from its pair's
+local GOLD, LILAC = { 1, 0.82, 0.32 }, { 0.72, 0.66, 1 }
+local GAME_BARS = { "topBar", "leftBar", "rightBar", "bottomBar" }      -- none, LT, RT, both
+-- our eight places: the D-pad's up, right, down, left; then the face buttons' Y, B, A, X (top, right, bottom, left)
+local KEYS = { "PADDUP", "PADDRIGHT", "PADDDOWN", "PADDLEFT", "PAD4", "PAD2", "PAD1", "PAD3" }
+local GAME_INDEX = { 2, 3, 4, 1, 6, 7, 8, 5 }      -- the game's own numbering of those places, when its bindings cannot say
+local LETTER = { [5] = { "Y", 1, 0.82, 0.25 }, [6] = { "B", 0.95, 0.4, 0.35 }, [7] = { "A", 0.4, 0.9, 0.45 }, [8] = { "X", 0.4, 0.65, 1 } }
+local PLACE = { { 0, D }, { D, 0 }, { 0, -D }, { -D, 0 } }
+-- where each set sits in the strip, its size at rest and held, its label
+local SETS = {
+  [1] = { x = 0, y = 34, rest = 0.72, held = 0.72, count = 4 },
+  [2] = { x = -190, y = 8, rest = 1, held = 1, count = 8, label = "LT" },
+  [3] = { x = 190, y = 8, rest = 1, held = 1, count = 8, label = "RT" },
+  [4] = { x = 0, y = -30, rest = 0.6, held = 0.85, count = 8, label = "LT + RT" },
+}
+local function Now() return GetTime() end
+local function Print(msg) O.Print("controller bar: " .. msg) end
+local function DB() if type(OwlHUDDB.padbar) ~= "table" then OwlHUDDB.padbar = {} end return OwlHUDDB.padbar end
+local B = { active = 1, turn = false, sets = {}, stats = {} }
+Owl.padbar = B
+
+local function Field(t, k)
+  if type(t) ~= "table" then return nil end
+  local ok, v = pcall(function() return t[k] end)
+  if ok then return v end
+  return nil
+end
+local function Crossbar() local cb = rawget(_G, "GamepadMainActionBarFrame") return type(cb) == "table" and cb or nil end
+local function PageUnit() local pu = Field(Crossbar(), "PageUnit") return type(pu) == "table" and pu or nil end
+local function GameBar(n) local bar = Field(Field(PageUnit(), "actionBars"), GAME_BARS[n]) return type(bar) == "table" and bar or nil end
+-- our place -> the game's number for it, read from the game's own bindings
+local function IndexMap()
+  local map = {}
+  if type(GetBindingKey) == "function" then
+    for k = 1, 8 do
+      local ok, key = pcall(GetBindingKey, "GAMEPADACTIONBUTTON" .. k)
+      key = ok and Plain(key) or nil
+      for i = 1, 8 do if KEYS[i] == key and not map[i] then map[i] = k end end
+    end
+  end
+  for i = 1, 8 do if not map[i] then return GAME_INDEX end end
+  return map
+end
+-- which set the game says is held (1 to 4), and whether it is showing some other bar of its own (its turn, not ours)
+local function ActiveBar()
+  local active = Field(PageUnit(), "activeBar")
+  if type(active) ~= "table" then return 1, false end
+  for n = 1, 4 do if active == GameBar(n) then return n, false end end
+  return 1, true
+end
+local function Api(name)
+  local c = rawget(_G, "C_ActionBar")
+  local fn = type(c) == "table" and c[name] or nil
+  if type(fn) ~= "function" then fn = rawget(_G, name) end
+  return type(fn) == "function" and fn or nil
+end
+local function Ask(name, ...)
+  local fn = Api(name)
+  if not fn then return nil end
+  local ok, a, b = pcall(fn, ...)
+  if not ok then return nil end
+  return a, b
+end
+
+local f = CreateFrame("Frame", "OwlHUDPadBar", UIParent)
+f:SetSize(600, 150)
+f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 28)
+if f.SetFrameStrata then f:SetFrameStrata("LOW") end
+if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+f:SetMovable(true)
+f:EnableMouse(false)
+f:RegisterForDrag("LeftButton")
+f:SetScript("OnDragStart", function(self) if B.unlocked or O.unlocked then self:StartMoving() end end)
+f:SetScript("OnDragStop", function(self)
+  self:StopMovingOrSizing()
+  local x, y = self:GetCenter()
+  if x and y then DB().pos = { x, y } end
+end)
+f.bg = f:CreateTexture(nil, "BACKGROUND")
+f.bg:SetAllPoints()
+f.bg:SetColorTexture(0.03, 0.03, 0.10, 0)
+f:Hide()
+
+local function Place()
+  local pos = DB().pos
+  f:SetScale(tonumber(DB().scale) or 1)
+  f:ClearAllPoints()
+  if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
+    f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+  else
+    f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 28)
+  end
+end
+
+-- one star: a round picture of what the button does, its cooldown swept over it, a ring that turns gold while its set is held
+local function Star(parent)
+  local b = CreateFrame("Frame", nil, parent)
+  b:SetSize(S, S)
+  b.back = b:CreateTexture(nil, "BACKGROUND")
+  b.back:SetAllPoints()
+  b.back:SetColorTexture(0.05, 0.04, 0.12, 0.85)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.icon:SetSize(S * 0.8, S * 0.8)
+  if b.icon.SetTexCoord then b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+  local okC, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
+  if okC and cd then
+    b.cd = cd
+    cd:SetAllPoints(b.icon)
+    if cd.SetDrawEdge then pcall(cd.SetDrawEdge, cd, false) end
+    if cd.SetDrawBling then pcall(cd.SetDrawBling, cd, false) end
+    if cd.SetSwipeColor then pcall(cd.SetSwipeColor, cd, 0.02, 0.02, 0.08, 0.78) end
+  end
+  b.rim = b:CreateTexture(nil, "OVERLAY")
+  b.rim:SetAllPoints()
+  b.rim:SetColorTexture(0, 0, 0, 0)
+  b.push = b:CreateTexture(nil, "OVERLAY")
+  b.push:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.push:SetSize(S * 1.7, S * 1.7)
+  b.push:SetColorTexture(1, 0.9, 0.5, 0)
+  b.push:Hide()
+  b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 2, -2)
+  b.key = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  b.key:SetPoint("TOPLEFT", b, "TOPLEFT", -3, 3)
+  b.key:Hide()
+  return b
+end
+local function Dress(b)
+  if b.dressed ~= nil then return end
+  local K = Owl.look
+  b.dressed = K and K.Ready and K.Ready() or false
+  if not b.dressed then return end
+  b.back:SetTexture(K.LK .. "badge.tga")
+  if b.back.SetVertexColor then b.back:SetVertexColor(1, 1, 1, 1) end
+  b.rim:SetTexture(K.LK .. "ring.tga")
+  b.push:SetTexture(K.LK .. "glow.tga")
+  if b.push.SetBlendMode then b.push:SetBlendMode("ADD") end
+  if b.push.SetVertexColor then b.push:SetVertexColor(1, 0.86, 0.45, 0.9) end
+  pcall(function()
+    local mask = b:CreateMaskTexture()
+    mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetPoint("CENTER", b.icon, "CENTER", 0, 0) mask:SetSize(S * 0.92, S * 0.92)
+    b.icon:AddMaskTexture(mask)
+  end)
+  if b.cd then
+    if b.cd.SetSwipeTexture then pcall(b.cd.SetSwipeTexture, b.cd, K.LK .. "dot.tga") end
+    if b.cd.SetUseCircularEdge then pcall(b.cd.SetUseCircularEdge, b.cd, true) end
+  end
+end
+
+-- the four sets: a holder each (for its size and brightness), its stars, the lines that join them, its label
+local function Join(g, a, b)
+  if type(g.CreateLine) ~= "function" then return end
+  local ok, line = pcall(g.CreateLine, g, nil, "BACKGROUND")
+  if not ok or not line then return end
+  pcall(function()
+    line:SetThickness(1.5)
+    line:SetStartPoint("CENTER", g, a[1], a[2])
+    line:SetEndPoint("CENTER", g, b[1], b[2])
+    line:SetColorTexture(LILAC[1], LILAC[2], LILAC[3], 0.3)
+  end)
+  g.lines[#g.lines + 1] = line
+end
+for n = 1, 4 do
+  local set = SETS[n]
+  local g = CreateFrame("Frame", nil, f)
+  g:SetSize(4 * D + S + 2 * GAP, 2 * D + S)
+  g.lines, g.stars, g.n, g.label, g.scaleNow = {}, {}, n, false, 0
+  local mids = set.count == 4 and { { 0, 0 } } or { { -GAP, 0 }, { GAP, 0 } }
+  local spots = {}
+  for half, mid in ipairs(mids) do
+    for k = 1, 4 do spots[(half - 1) * 4 + k] = { mid[1] + PLACE[k][1], mid[2] + PLACE[k][2] } end
+    for k = 1, 4 do Join(g, spots[(half - 1) * 4 + k], spots[(half - 1) * 4 + (k % 4) + 1]) end
+  end
+  if #mids == 2 then Join(g, spots[2], spots[8]) end          -- the D-pad's right star to the face buttons' left one
+  for i = 1, set.count do
+    local b = Star(g)
+    b:SetPoint("CENTER", g, "CENTER", spots[i][1], spots[i][2])
+    local letter = LETTER[i]
+    if letter then b.key:SetText(letter[1]) b.key:SetTextColor(letter[2], letter[3], letter[4]) end
+    g.stars[i] = b
+  end
+  if set.label then
+    g.label = g:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    g.label:SetPoint("TOP", g, "BOTTOM", 0, n == 4 and 2 or -2)
+    g.label:SetText(set.label)
+  end
+  B.sets[n] = g
+end
+
+-- sizes and brightness for the set that is held (1: none)
+local function Light()
+  local held = B.active
+  for n = 1, 4 do
+    local set, g = SETS[n], B.sets[n]
+    local on = n == held and n ~= 1
+    local scale = on and set.held or set.rest
+    if g.scaleNow ~= scale then
+      g.scaleNow = scale
+      g:SetScale(scale)
+      g:ClearAllPoints()
+      g:SetPoint("CENTER", f, "CENTER", set.x / scale, set.y / scale)
+    end
+    local alpha
+    if held == 1 then alpha = n == 1 and 1 or (n == 4 and 0.6 or 0.9)
+    else alpha = on and 1 or 0.4 end
+    g:SetAlpha(alpha)
+    g:SetShown(not (n == 1 and held == 4))                   -- the both-triggers set swells into the top one's room
+    local c = on and GOLD or LILAC
+    for _, line in ipairs(g.lines) do pcall(line.SetColorTexture, line, c[1], c[2], c[3], on and 0.9 or 0.3) end
+    for i, b in ipairs(g.stars) do
+      if b.rim.SetVertexColor then b.rim:SetVertexColor(c[1], c[2], c[3], 1) end
+      b.key:SetShown(on and LETTER[i] ~= nil)
+    end
+    if g.label then g.label:SetTextColor(c[1], c[2], c[3], on and 1 or 0.75) end
+  end
+end
+
+-- what one star shows now
+local function Refresh(b)
+  Dress(b)
+  local a = b.action
+  local has = a and Plain(Ask("HasAction", a))
+  if not a or has == false then
+    b.icon:Hide() b.count:SetText("")
+    if b.cd then pcall(b.cd.Clear, b.cd) end
+    b.back:SetAlpha(0.45) b.rim:SetAlpha(0.45)
+    b.empty = true
+    return
+  end
+  b.empty = false
+  b.back:SetAlpha(1) b.rim:SetAlpha(1)
+  local tex = Ask("GetActionTexture", a)
+  if tex ~= nil then pcall(b.icon.SetTexture, b.icon, tex) b.icon:Show() else b.icon:Hide() end
+  -- the cooldown: the game's own clock object where it has one (it stays readable in a fight), else the two numbers, unread
+  if b.cd then
+    local done = false
+    local obj = Ask("GetActionCooldownDuration", a)
+    if obj ~= nil and type(b.cd.SetCooldownFromDurationObject) == "function" then
+      done = pcall(b.cd.SetCooldownFromDurationObject, b.cd, obj, true)
+      if done then B.stats.clock = (B.stats.clock or 0) + 1 end
+    end
+    if not done then
+      local start, dur = Ask("GetActionCooldown", a)
+      if type(start) == "table" then start, dur = start.startTime, start.duration end
+      if start ~= nil and dur ~= nil then pcall(b.cd.SetCooldown, b.cd, start, dur) B.stats.numbers = (B.stats.numbers or 0) + 1 end
+    end
+  end
+  -- too far, not usable, out of mana: only where the game says so plainly
+  local r, g2, bl, al = 1, 1, 1, 1
+  local usable, noMana = Ask("IsUsableAction", a)
+  usable, noMana = Plain(usable), Plain(noMana)
+  local range = Plain(Ask("IsActionInRange", a))
+  if range == false or range == 0 then r, g2, bl = 1, 0.35, 0.35
+  elseif noMana == true then r, g2, bl = 0.45, 0.55, 1
+  elseif usable == false then r, g2, bl, al = 0.45, 0.45, 0.45, 0.8 end
+  if b.icon.SetVertexColor then b.icon:SetVertexColor(r, g2, bl, al) end
+  -- how many are left, for things that run out
+  local counted = Plain(Ask("IsConsumableAction", a)) or Plain(Ask("IsStackableAction", a))
+  if counted then
+    local n = Ask("GetActionCount", a)
+    if n ~= nil then pcall(b.count.SetText, b.count, n) else b.count:SetText("") end
+  else
+    b.count:SetText("")
+  end
+end
+
+-- each star takes the slot the game's own button holds in that place
+local function Mirror(force)
+  local map = B.map or GAME_INDEX
+  local changed = 0
+  for n = 1, 4 do
+    local list = Field(GameBar(n), "actionButtons")
+    for i, b in ipairs(B.sets[n].stars) do
+      local a = Num(Plain(Field(Field(list, map[i]), "action")))
+      if a and a <= 0 then a = nil end
+      if b.action ~= a or force then b.action = a changed = changed + 1 Refresh(b) end
+    end
+  end
+  return changed
+end
+local function RefreshAll() for n = 1, 4 do for _, b in ipairs(B.sets[n].stars) do Refresh(b) end end end
+
+-- The other interface's pictures of the same buttons: see-through while hers stand, back when she steps aside. Only
+-- their brightness is touched (never shown, hidden, moved or sized: those are theirs to lay out).
+local function TheirHeader()
+  local h = Field(Field(Field(rawget(_G, "MelloUI"), "OwnBars"), "Pad"), "header")
+  return type(h) == "table" and type(h.SetAlpha) == "function" and h or nil
+end
+local function TheirOn() return Field(Field(Field(rawget(_G, "MelloUI"), "OwnBars"), "Pad"), "on") == true end
+function B.Theirs(hide)
+  local h = TheirHeader()
+  if h then pcall(h.SetAlpha, h, hide and 0 or 1) B.theirHidden = hide and true or false end
+  -- with no other interface drawing them, the game's own bar would show under hers: that goes see-through instead
+  -- (never while it is showing some other bar of its own: then it is the one to look at)
+  if not TheirOn() then
+    local cb = Crossbar()
+    if cb and type(cb.SetAlpha) == "function" then
+      if hide and not B.turn then pcall(cb.SetAlpha, cb, 0) B.fadedGame = true
+      elseif B.fadedGame then pcall(cb.SetAlpha, cb, 1) B.fadedGame = hide and true or nil end
+    end
+  end
+end
+
+local function Want()
+  if DB().on ~= true then return false end
+  local cb = Crossbar()
+  if not cb then return false end
+  local okS, shown = pcall(cb.IsShown, cb)
+  return okS and shown and not B.turn and true or false
+end
+local function Track()
+  local active, turn = ActiveBar()
+  if active ~= B.active or turn ~= B.turn or not B.lit then
+    B.active, B.turn, B.lit = active, turn, true
+    Light()
+    if DB().on == true then B.Theirs(true) end
+  end
+end
+B.Track = Track
+
+-- the game's own bar tells us at once when a trigger goes down or a key is pressed (a slower look-round covers the rest)
+local function Hook()
+  if B.hooked then return true end
+  local cb, pu = Crossbar(), PageUnit()
+  if not (cb and pu) or type(hooksecurefunc) ~= "function" then return false end
+  B.hooked = true
+  local function Soon() O.Try("controller bar", Track) end
+  if type(Field(pu, "SetActiveActionBar")) == "function" then pcall(hooksecurefunc, pu, "SetActiveActionBar", Soon) end
+  if type(Field(pu, "OnPageChange")) == "function" then pcall(hooksecurefunc, pu, "OnPageChange", function() B.dirty = true Soon() end) end
+  if type(Field(cb, "PressActionButton")) == "function" then
+    pcall(hooksecurefunc, cb, "PressActionButton", function(_, index, _, down)
+      if DB().on ~= true or B.turn then return end
+      local i = B.ours and B.ours[Num(Plain(index)) or 0]
+      local g = B.sets[B.active]
+      local b = i and g and g.stars[i]
+      if b then b.push:SetShown(Plain(down) and true or false) B.stats.presses = (B.stats.presses or 0) + 1 end
+    end)
+  end
+  return true
+end
+
+local quick, slow, late = 0, 0, 0
+local driver = CreateFrame("Frame")
+driver:SetScript("OnUpdate", function(_, e)
+  if not B.ready then return end
+  quick, slow, late = quick + e, slow + e, late + e
+  if quick < 0.05 then return end
+  quick = 0
+  local free = (B.unlocked or O.unlocked) and DB().on == true
+  if free ~= B.mouse then B.mouse = free f:EnableMouse(free and true or false) f.bg:SetColorTexture(0.03, 0.03, 0.10, free and 0.6 or 0) end
+  if DB().on ~= true then if f:IsShown() then f:Hide() end return end
+  if not B.hooked then Hook() end
+  O.Try("controller bar", Track)
+  local want = Want() or free
+  if want ~= f:IsShown() then f:SetShown(want and true or false) B.dirty = true end
+  if not want then return end
+  if B.dirty or slow >= 0.25 then
+    slow = 0
+    if B.dirty then B.dirty = false B.map = IndexMap() B.ours = {} for i, k in ipairs(B.map) do B.ours[k] = i end O.Try("controller bar", Mirror, true)
+    elseif Mirror() == 0 then O.Try("controller bar", RefreshAll) end
+  end
+  if late >= 2 then
+    late = 0
+    local h = TheirHeader()             -- theirs is built some time after login: checked now and then, not every frame
+    if h and B.theirHidden ~= true then B.Theirs(true) end
+  end
+end)
+
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_LOGIN" then
+    B.ready = true
+    Place()
+    for _, name in ipairs({ "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "UPDATE_BINDINGS", "ACTIONBAR_UPDATE_USABLE", "ACTIONBAR_UPDATE_COOLDOWN",
+      "SPELL_UPDATE_COOLDOWN", "SPELL_UPDATE_CHARGES", "BAG_UPDATE_DELAYED", "PLAYER_TARGET_CHANGED", "UPDATE_BONUS_ACTIONBAR" }) do pcall(ev.RegisterEvent, ev, name) end
+  end
+  B.dirty = true
+end)
+
+local function Switch(on)
+  DB().on = on and true or false
+  B.dirty, B.lit = true, false
+  if on then B.Theirs(true) else B.Theirs(false) f:Hide() end
+end
+B.Switch = Switch
+O.commands.padbar = function(arg)
+  local cmd, rest = tostring(arg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+  if cmd == "on" or cmd == "off" then
+    Switch(cmd == "on")
+    Print(cmd == "on" and "on. The left stars are LT, the right stars RT; the held set turns gold. Your buttons are untouched: these are pictures of the game's own bar." or "off. The other bars are back.")
+  elseif cmd == "move" or cmd == "unlock" or cmd == "lock" then
+    B.unlocked = cmd ~= "lock" and not B.unlocked
+    Print(B.unlocked and "drag it where you want it, then type /owl padbar move again to lock it." or "locked in place.")
+  elseif cmd == "reset" then
+    DB().pos, DB().scale = nil, nil
+    Place()
+    Print("back at the bottom of the screen, normal size.")
+  elseif cmd == "size" or cmd == "scale" then
+    local n = tonumber(rest)
+    if not n or n < 0.5 or n > 2.5 then Print("a size between 0.5 and 2.5, like /owl padbar size 1.1") return end
+    local old, pos = tonumber(DB().scale) or 1, DB().pos
+    if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then DB().pos = { pos[1] * old / n, pos[2] * old / n } end
+    DB().scale = n
+    Place()
+    Print("size " .. n .. ".")
+  else
+    local cb, pu = Crossbar(), PageUnit()
+    local parts = {}
+    for n = 1, 4 do
+      local filled = 0
+      for _, b in ipairs(B.sets[n].stars) do if b.action and not b.empty then filled = filled + 1 end end
+      parts[#parts + 1] = (SETS[n].label or "no trigger") .. " " .. filled .. "/" .. SETS[n].count
+    end
+    Print((DB().on == true and "on" or "off") .. ".  The game's controller bar: " .. (cb and "found" or "not found (is the controller switched on in the game's options?)")
+      .. (cb and (", its sets " .. (pu and "found" or "not found")) or "") .. ".  Held now: " .. tostring(SETS[B.active].label or "nothing") .. (B.turn and " (the game is showing another bar of its own)" or "")
+      .. ".  Buttons with something on them: " .. table.concat(parts, ", ")
+      .. ".  Told at once of a press: " .. (B.hooked and "yes" or "no") .. " (" .. tostring(B.stats.presses or 0) .. " seen).  Cooldowns through the game's clock " .. tostring(B.stats.clock or 0) .. ", through numbers " .. tostring(B.stats.numbers or 0)
+      .. ".  The other bars made see-through: " .. (B.theirHidden and "yes" or "no") .. "  /owl padbar on | off | move | size 1.1 | reset")
+  end
+end
+O.commands.padbartoggle = function() O.commands.padbar(DB().on == true and "off" or "on") end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Controller bar", { { "Her controller bar: twin constellations", "padbartoggle", function() return DB().on == true end } } } end
+end)() end
+
 -- ---- the tidy screen: one home for each thing ----
 do (function()
 -- One switch for the whole tidy-up (Settings, or /owl tidy): the hearts and the clock-and-wallet are retired (a plate
@@ -28756,6 +29193,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "New: her controller bar. Two constellations: the left stars are what your buttons do with LT held, the right stars with RT. Hold a trigger and its stars turn gold; nothing moves. Settings, Your screen, second line switches it on (and the other bars off); the same line switches back. Your buttons themselves are not touched.",
   "The compass is smaller and, on the tidy screen, comes out only while she is leading you somewhere. The rest of the time your map numbers sit small beside the map. (Settings has a line to keep the strip out all the time.)",
   "New: the tidy screen. One switch in Settings (Your screen, top line) gives each thing one home: hearts and the clock retired, your level and kills-to-next line down by the experience bar, the compass up top, and hers the only buff row, low in the middle. The same switch puts it all back.",
   "Fixed, I hope for good: the buff and button boxes that kept cycling during a fight. With the controller in your hands, a fight now shows none of them, however the hidden pointer drifts. Out of a fight, pointing at a buff still shows its box. (/owl tips always brings them all back.)",

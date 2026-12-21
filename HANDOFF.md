@@ -17,6 +17,16 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 184 (Claude): her controller bar, concept A "twin constellations" (`Owl.padbar`, `OwlHUDPadBar`, `/owl padbar on | off |
+  move | size N | reset`, Settings: Your screen). Pictures only: it mirrors the game's own crossbar
+  (`GamepadMainActionBarFrame.PageUnit.actionBars.{topBar,leftBar,rightBar,bottomBar}.actionButtons[k].action`, the
+  held set from `PageUnit.activeBar`, presses from a post-hook on `PressActionButton`), the same source MelloUI's
+  pad bars read, so no button, binding or slot is touched. Left constellation LT, right RT, small in the middle the
+  no-trigger D-pad (top) and both-triggers set (bottom). Held set turns gold, the rest dim, nothing moves (the
+  both-triggers set swells in place). On: MelloUI's pad pictures get alpha 0 (`MelloUI.OwnBars.Pad.header`; only alpha is
+  touched); off: alpha 1. With no MelloUI the game's crossbar is made see-through instead. Off by default.
+  Cooldowns via `C_ActionBar.GetActionCooldownDuration` + `SetCooldownFromDurationObject`. `tests/harness-padbar.py`.
+  NOT yet seen in the real game.
 - 183 (Claude): compass smaller (0.75) and, on the tidy screen, only while she is leading (`OwlHUDDB.compass.when == "lead"`,
   `/owl compass leading | always`); otherwise the map numbers alone sit beside the minimap (`OwlHUDSpot`). Applied once
   to an already-tidy screen at login (`tidyStep` 2). Christian: "the compass is a lil to big", "i dont need it center all
