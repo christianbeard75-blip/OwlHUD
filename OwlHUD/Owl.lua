@@ -23332,7 +23332,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 196, 150
+local BUILD, MEDIA_BUILD = 197, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28506,6 +28506,7 @@ local function Now() return GetTime() end
 local function Print(msg) O.Print("frames: " .. msg) end
 local function DB() if type(OwlHUDDB.frames) ~= "table" then OwlHUDDB.frames = {} end return OwlHUDDB.frames end
 local F = { stats = { hiddenText = 0, hiddenCast = 0, barRefused = 0 } }
+Owl.plates = F
 Owl.frames = F
 local function Ask(name, ...)
   local fn = rawget(_G, name)
@@ -28668,9 +28669,29 @@ function F.Clamp()
       a = ok and Num(Plain(a)) or nil
       if a == nil or a > 0 then pcall(t.SetAlpha, t, 0) F.stats.clamped = (F.stats.clamped or 0) + 1 end
       F.theirs[unit] = t
+      -- The game's own frame, which theirs is built upon, goes clear as well (197): with theirs see-through, bits of
+      -- the game's frame it used to cover showed through (a grey sliver in her target plate: the game's own bar for
+      -- a creature with no mana). Only the two frames known by name, never a holder that might carry other frames.
+      local okP, g = pcall(t.GetParent, t)
+      local name = okP and type(g) == "table" and g.GetName and Plain(g:GetName()) or nil
+      if name == "TargetFrame" or name == "PlayerFrame" then
+        local okA, ga = pcall(g.GetAlpha, g)
+        ga = okA and Num(Plain(ga)) or nil
+        if ga == nil or ga > 0 then pcall(g.SetAlpha, g, 0) end
+        F.parents[unit] = g
+        -- the target's cast bar hangs from that frame too and is worth keeping (her own cast line is blind in a
+        -- fight): it is told to take no notice of its parent's brightness
+        if name == "TargetFrame" then
+          local bar = rawget(g, "spellbar") or rawget(_G, "TargetFrameSpellBar")
+          if type(bar) == "table" and type(bar.SetIgnoreParentAlpha) == "function" and F.castBar ~= bar then
+            if pcall(bar.SetIgnoreParentAlpha, bar, true) then F.castBar = bar end
+          end
+        end
+      end
     end
   end
 end
+F.parents = {}
 -- A few marks on their frames take no notice of the frame's brightness, or belong to the game's own frame theirs is
 -- built upon (the quest bag, the raid mark, the boss sign): left alone they float over her plate. Those are found a few
 -- times a second and made clear one by one, and all put back when the frames are handed back.
@@ -28718,6 +28739,8 @@ function F.Strays()
   F.stats.strays = #out
 end
 function F.Release()
+  for unit, g in pairs(F.parents) do pcall(g.SetAlpha, g, 1) F.parents[unit] = nil end
+  if F.castBar then pcall(F.castBar.SetIgnoreParentAlpha, F.castBar, false) F.castBar = nil end
   for unit, t in pairs(F.theirs) do pcall(t.SetAlpha, t, 1) F.theirs[unit] = nil end
   for o in pairs(F.strays) do pcall(o.SetAlpha, o, 1) F.strays[o] = nil end
 end
@@ -29861,8 +29884,11 @@ local function Tidy(on)
     db.emoFold = on and true or nil
     if Owl.emo and Owl.emo.Refresh then O.Try("tidy emotes", Owl.emo.Refresh) end
     O.Try("tidy rows", Owl.rows.Apply)
+    -- (197) her plates and her controller bar come and go with the tidy screen as well
+    if Owl.plates and Owl.plates.TakeOver then O.Try("tidy plates", Owl.plates.TakeOver, on, true) end
+    if Owl.padbar and Owl.padbar.Switch then O.Try("tidy bar", Owl.padbar.Switch, on) end
   elseif Owl.auras and Owl.auras.TakeOver and not (on and handed) then O.Try("tidy buffs", Owl.auras.TakeOver, on, true) end
-  O.Print(on and "tidy screen |cff40ff40on|r: hearts and the clock retired, your level line by the experience bar, compass up top, hers the only buff row. The same switch puts it all back."
+  O.Print(on and "tidy screen |cff40ff40on|r: her plates, her buff rows and her controller bar; hearts and the clock retired; the compass only while she leads; quiet edges in a fight. The same switch puts it all back."
     or "tidy screen |cffff4040off|r: everything is back where it was.")
 end
 Owl.Tidy = Tidy

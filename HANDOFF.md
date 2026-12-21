@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 197 (Claude): "finish the screen". The grey sliver inside her target plate: with MelloUI's frame see-through, the
+  game's own TargetFrame (its parent) showed through in places, so `F.Clamp` now clears the parent too, only when it is
+  named TargetFrame or PlayerFrame; `TargetFrame.spellbar` gets `SetIgnoreParentAlpha(true)` so the target's cast bar
+  stays. The tidy switch now also carries her plates (`Owl.plates.TakeOver`) and her controller bar
+  (`Owl.padbar.Switch`). The top-left list is ForeverThreat's meter (no global to reach; it has its own "only in a
+  group" setting under /threat): not touched, told Christian. NOT yet seen in game.
 - 196 (Claude): "do all" of the remaining list. (1) Emotes on her wheel: `W.ITEMS` gained "Emotes" (raw icon, `stay`),
   the wheel now lays out whichever list is in use (`W.list`, `W.Lay`, `W.Page("emotes")`; sprite pictures keep their
   numbers through `item.slot`), the emote ring is built from the emotes he switched on plus "Back"; on the tidy
