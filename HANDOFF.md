@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 199 (Claude): CORRECTION to 198's note. The six square icons by the seal in fights are NOT a MelloUI bar: they are
+  the game's own Cooldown Manager (`EssentialCooldownViewer`; his config-cache.wtf has `cooldownViewerEnabled "1"`;
+  MelloUI's Bars > Cooldowns tab and ForeverAuras only dress it). New Settings line "The game's square cooldown icons
+  in a fight" (`/owl gamecds`, HUD.lua): off sets that CVar to 0 and puts her round cue row's middle where the game's
+  row stood (old place kept in `cuesWas`); on restores both. Refused in a fight. NOT yet seen in game. Still unknown:
+  the C-F1/C-F2 buttons and cut-off strip at the right edge (likely the game's bars 4/5, shown from the game's Options).
 - 198 (Claude): clean-up items 1, 2, 4, 5 of his list. (1) Her paladin cue row (HUD.lua `OwlHUDFrame`: JUDGE + five
   cooldowns, with NO SEAL / NO BLESSING over it) sat at BOTTOMRIGHT -251, 0, its label and half the icons off the
   screen: lifted to y 30 once (`cuesLifted`). (4) Those icons are round now (`Round`: mask, ring, circular sweep).

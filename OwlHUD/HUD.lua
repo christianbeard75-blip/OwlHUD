@@ -405,6 +405,55 @@ O.commands.scale = function(arg)
   end
 end
 
+-- (199) The six square cooldown icons that stand by the seal in a fight are the game's own Cooldown Manager
+-- (EssentialCooldownViewer, the cooldownViewerEnabled setting), showing the same cooldowns as this row. One switch:
+-- off, the game's squares go and this row stands where they stood; on, the squares come back and this row goes home.
+O.GameCDsOn = function()
+  local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+  if type(get) ~= "function" then return false end
+  local ok, v = pcall(get, "cooldownViewerEnabled")
+  return ok and Plain(v) == "1"
+end
+O.commands.gamecds = function()
+  if InCombatLockdown and Plain(InCombatLockdown()) then O.Print("not in a fight. Try again when it is over.") return end
+  local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+  if type(set) ~= "function" then O.Print("this game has no such setting to change.") return end
+  if O.GameCDsOn() then
+    -- where the game's row stands, read before it goes
+    local px, py
+    pcall(function()
+      local v = _G.EssentialCooldownViewer
+      local cx, cy = v:GetCenter()
+      cx, cy = Plain(cx), Plain(cy)
+      local vs, rs = Plain(v:GetEffectiveScale()), Plain(root:GetEffectiveScale())
+      if type(cx) == "number" and type(cy) == "number" and type(vs) == "number" and type(rs) == "number" and rs > 0 then
+        px, py = cx * vs / rs, cy * vs / rs
+      end
+    end)
+    local ok = pcall(set, "cooldownViewerEnabled", "0")
+    if not ok or O.GameCDsOn() then O.Print("the game would not let me switch its cooldown squares off. Esc, Options, search for Cooldown Manager.") return end
+    if px and py then
+      if OwlHUDDB.cuesWas == nil then OwlHUDDB.cuesWas = OwlHUDDB.pos or false end
+      OwlHUDDB.pos = { "LEFT", "BOTTOMLEFT", px - 122, py }   -- the row is 244 wide from the left of JUDGE: its middle on theirs
+      root:ClearAllPoints()
+      root:SetPoint("LEFT", UIParent, "BOTTOMLEFT", px - 122, py)
+      O.Print("the game's cooldown squares are off, and my round row stands where they stood. If the squares are still there in your next fight, /reload once.")
+    else
+      O.Print("the game's cooldown squares are off. I could not see where they stood, so my round row stayed where it was.")
+    end
+  else
+    pcall(set, "cooldownViewerEnabled", "1")
+    if OwlHUDDB.cuesWas ~= nil then
+      OwlHUDDB.pos = OwlHUDDB.cuesWas or nil
+      OwlHUDDB.cuesWas = nil
+      root:ClearAllPoints()
+      if OwlHUDDB.pos then root:SetPoint(OwlHUDDB.pos[1], UIParent, OwlHUDDB.pos[2], OwlHUDDB.pos[3], OwlHUDDB.pos[4])
+      else root:SetPoint("CENTER", UIParent, "CENTER", 0, -260) end
+    end
+    O.Print("the game's cooldown squares are back, and my round row is back where it was.")
+  end
+end
+
 O.commands.reset = function()
   OwlHUDDB.pos, OwlHUDDB.scale = nil, nil
   root:SetScale(1)
