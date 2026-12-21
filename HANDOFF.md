@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 192 (Claude): he tapped the old "Her tidy buffs and debuffs" line instead of the new rows' line (three buff lines in
+  Settings). Now there is one ("Her buff and debuff rows" = `rowstoggle`); the old two left the page (commands kept).
+  The tidy screen means the game-drawn rows: step 3 at login turns `rows.on` on once and the old Lua rows off; Tidy
+  on/off switches the rows with it.
 - 191 (Claude): her buff rows drawn by the game (`Owl.rows`, `/owl rows on | off`, Settings: Your screen), the answer to
   blind fights. Three `AuraContainer`s from `CustomAuraContainerTemplate` (calls learned from MelloUI's NewContainer):
   `OwlHUDRowbuffs` (player HELPFUL, bottom middle), `OwlHUDRowdebuffs` (player: group "cure" = HARMFUL|RAID large teal

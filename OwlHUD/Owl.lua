@@ -23331,7 +23331,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 191, 150
+local BUILD, MEDIA_BUILD = 192, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28425,10 +28425,8 @@ O.commands.auras = function(arg)
 end
 O.commands.aurastoggle = function() O.commands.auras(DB().on == false and "on" or "off") end
 O.commands.aurastake = function() DB().handedBack = nil U.TakeOver(not DB().takeover) end
-if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buffs and debuffs", {
-  { "Her tidy buffs and debuffs (badges with draining rings)", "aurastoggle", function() return DB().on ~= false end },
-  { "Hers is the only buff row (the other one is put away)", "aurastake", function() return DB().takeover == true end },
-} } end
+-- (192: these two lines left the Settings page. The rows an addon draws go blind in fights, and three lines about buffs
+-- there led to the wrong one being tapped; the one line now is the game-drawn rows'. The commands above still work.)
 end)() end
 
 -- ---- your frame and your target's ----
@@ -29210,7 +29208,7 @@ O.commands.rows = function(arg)
   end
 end
 O.commands.rowstoggle = function() O.commands.rows(DB().on == true and "off" or "on") end
-if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buff rows", { { "Her buff rows, drawn by the game (work in every fight)", "rowstoggle", function() return DB().on == true end } } } end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buff rows", { { "Her buff and debuff rows", "rowstoggle", function() return DB().on == true end } } } end
 end)() end
 
 -- ---- her controller bar: twin constellations ----
@@ -29704,17 +29702,34 @@ local function Tidy(on)
   if Owl.compass and Owl.compass.Place then O.Try("tidy compass", Owl.compass.Place) end
   -- (not taken again by this switch once it was handed back after a blind fight: see the buff row's own notes)
   local handed = type(db.auras) == "table" and db.auras.handedBack
-  if Owl.auras and Owl.auras.TakeOver and not (on and handed) then O.Try("tidy buffs", Owl.auras.TakeOver, on, true) end
+  if Owl.rows and Owl.rows.Apply then
+    -- the game-drawn rows are the tidy screen's buff rows now; the addon-drawn ones only ever hand back here
+    if not on and Owl.auras and Owl.auras.TakeOver and type(db.auras) == "table" and db.auras.takeover then O.Try("tidy buffs", Owl.auras.TakeOver, false, true) end
+    if type(db.auras) == "table" then db.auras.on = false end
+    db.rows = type(db.rows) == "table" and db.rows or {}
+    db.rows.on = on and true or false
+    db.tidyStep = on and 3 or nil
+    O.Try("tidy rows", Owl.rows.Apply)
+  elseif Owl.auras and Owl.auras.TakeOver and not (on and handed) then O.Try("tidy buffs", Owl.auras.TakeOver, on, true) end
   O.Print(on and "tidy screen |cff40ff40on|r: hearts and the clock retired, your level line by the experience bar, compass up top, hers the only buff row. The same switch puts it all back."
     or "tidy screen |cffff4040off|r: everything is back where it was.")
 end
 Owl.Tidy = Tidy
--- a screen made tidy before step 2 existed gets it once, the next time the game loads
+-- a screen made tidy before a later step existed gets that step once, the next time the game loads
 O.On("PLAYER_LOGIN", function()
   local db = OwlHUDDB
   if db.tidy and (tonumber(db.tidyStep) or 1) < 2 then
     Step2()
     if Owl.compass and Owl.compass.Place then O.Try("tidy compass", Owl.compass.Place) end
+  end
+  -- step 3 (build 192): the buff rows are the ones the game draws; the rows an addon draws are put away for good
+  if db.tidy and (tonumber(db.tidyStep) or 1) < 3 then
+    db.tidyStep = 3
+    if type(db.auras) == "table" then db.auras.on = false end
+    if Owl.rows and Owl.rows.Apply then
+      db.rows = type(db.rows) == "table" and db.rows or {}
+      if db.rows.on == nil then db.rows.on = true O.Try("tidy rows", Owl.rows.Apply) end
+    end
   end
 end)
 O.commands.tidy = function(arg)
