@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 210 (Claude): her chat box SEEN in his game once he unticked Chattynator by hand (plate and gold line right), but
+  "super small": the game's ChatFrame1 came back about 250 by 165 with tiny letters, loose in the lower left. `C.Place()`
+  (a second after her look goes on each login, and `/owl chat home`): BOTTOMLEFT 10, 80, size 400 by 280,
+  `FCF_SetChatWindowFontSize` 14 on every window, `FCF_SavePositionAndDimensions`. `/owl chat free` stops it. NOT seen.
 - 209 (Claude): (1) 208 failed too: AddOns.txt untouched, Chattynator still loaded; he is unticking it by hand
   in the game's AddOns window. `Addon()` now tries DisableAddOn/EnableAddOn with no character, the name and the GUID,
   saves after each and READS `GetAddOnEnableState` after: true only when the list says what was asked. Whether any

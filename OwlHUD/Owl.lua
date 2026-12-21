@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 209, 150
+local BUILD, MEDIA_BUILD = 210, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30591,7 +30591,12 @@ function C.Tick()
     if C.dressed then C.Undress() end
     return
   end
+  if not C.dressed then C.placeAt = 10 end   -- a second after her look goes on: the game has laid its windows by then
   C.dressed = true
+  if C.placeAt then
+    C.placeAt = C.placeAt - 1
+    if C.placeAt <= 0 then C.placeAt = nil O.Try("her chat place", C.Place) end
+  end
   local list = Windows()
   local front = Front(list)
   local over = false
@@ -30644,6 +30649,34 @@ function C.Tick()
   else
     p:Hide()
   end
+end
+-- (210) "chat worked super small": the game's own chat came back as a small box with tiny letters, standing loose
+-- in the lower left. Hers is put where Chattynator's stood: against the left edge over the experience bar, 400 by
+-- 280, the letters at 14. Once each login and when it is switched on; drag it after and it stays until the next login
+-- (/owl chat free keeps it wherever it is put).
+function C.Place()
+  if DB().free or Fighting() then return false end
+  local f = rawget(_G, "ChatFrame1")
+  if type(f) ~= "table" or type(f.SetPoint) ~= "function" then return false end
+  pcall(function()
+    if f.SetMovable then f:SetMovable(true) end
+    if f.SetUserPlaced then f:SetUserPlaced(true) end
+    f:ClearAllPoints()
+    f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 10, 80)
+    f:SetSize(400, 280)
+  end)
+  local size = rawget(_G, "FCF_SetChatWindowFontSize")
+  for _, w in ipairs(Windows()) do
+    local done = false
+    if type(size) == "function" then done = pcall(size, nil, w.f, 14) end
+    if not done and type(w.f.GetFont) == "function" then
+      pcall(function() local font, _, flags = w.f:GetFont() if font then w.f:SetFont(font, 14, flags) end end)
+    end
+  end
+  local keep = rawget(_G, "FCF_SavePositionAndDimensions")
+  if type(keep) == "function" then pcall(keep, f) end
+  C.front = nil
+  return true
 end
 function C.Undress()
   C.dressed, C.front = nil, nil
@@ -30704,6 +30737,12 @@ O.On("PLAYER_LOGIN", function()
   end
 end)
 O.commands.chattoggle = function() C.Switch(not Wanted()) end
+O.commands.chat = function(arg)
+  local w = tostring(arg or ""):lower():match("^%s*(%S*)")
+  if w == "free" then DB().free = true O.Print("the chat box stays wherever you put it from now on.  /owl chat home  puts it back in my place.")
+  elseif w == "home" then DB().free = nil O.Print(C.Place() and "the chat box is back against the left edge, 400 by 280, letters at 14." or "not in a fight. Try again when it is over.")
+  else O.Print("/owl chat home  puts the chat box in my place.  /owl chat free  leaves it wherever you drag it.") end
+end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Her chat", {
     { "Her chat box (Chattynator off)", "chattoggle", function() return Wanted() end },

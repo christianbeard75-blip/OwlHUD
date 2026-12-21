@@ -17,7 +17,8 @@ local function obj(name)
     if k == "SetTextColor" then return function(s, r, g, b) s._col = ("%.2f %.2f %.2f"):format(r, g, b) end end
     if k == "SetScript" then return function(s, n, fn) s["_" .. n] = fn end end
     if k == "IsMouseOver" then return function() return mouse end end
-    if k == "SetPoint" then return function(s, p, rel) s._on = rel and rel._name end end
+    if k == "SetPoint" then return function(s, p, rel, _, x, y) s._on = rel and rel._name s._at = tostring(p) .. " " .. tostring(x) .. " " .. tostring(y) end end
+    if k == "SetSize" then return function(s, w, h) s._size = w .. "x" .. h end end
     if k == "CreateTexture" or k == "CreateFontString" then return function() return obj() end end
     return function() end
   end })
@@ -37,6 +38,8 @@ function Plain(v) return v end
 function InCombatLockdown() return false end
 function UnitName() return "Owlishi" end
 function UnitGUID() return "Player-91-0ABC" end
+sized = {}
+function FCF_SetChatWindowFontSize(_, f, n) sized[#sized + 1] = f._name .. "=" .. n end
 unpack = unpack or table.unpack
 enabledFor = "guid"     -- this game's list only listens to the GUID form
 loaded, switched = { Chattynator = true }, {}
@@ -63,6 +66,8 @@ for _, fn in ipairs(hooks.PLAYER_LOGIN) do fn() end
 C.Tick()
 P(("after the reload: background %s top %s tab art %s/%s typing box art %s  buttons %s menu %s"):format(ChatFrame1Background._a, ChatFrame1TopTexture._a, ChatFrame1Tab.Left._a, ChatFrame1TabMiddle._a, ChatFrame1EditBoxLeft._a, ChatFrame1ButtonFrame._a, ChatFrameMenuButton._a))
 P("  plate shown=" .. tostring(OwlHUDChatPlate._shown) .. " behind " .. tostring(OwlHUDChatPlate._on) .. "  tab 1 " .. tostring(ChatFrame1Tab.Text._col) .. "  tab 2 " .. tostring(ChatFrame2Tab.Text._col) .. "  typing plate=" .. tostring(ChatFrame1EditBox.owlPlate ~= nil))
+for i = 1, 12 do C.Tick() end
+P("  a second on: chat at " .. tostring(ChatFrame1._at) .. " size " .. tostring(ChatFrame1._size) .. "  letters: " .. table.concat(sized, ", "))
 mouse = true C.Tick() P("  mouse over the chat: buttons " .. ChatFrame1ButtonFrame._a .. " menu " .. ChatFrameMenuButton._a .. " background " .. ChatFrame1Background._a) mouse = false
 O.commands.chattoggle() C.Tick()
 P("off: on=" .. tostring(OwlHUDDB.chat.on) .. " took=" .. tostring(OwlHUDDB.chat.took) .. "  addon list: " .. table.concat(switched, "; ") .. "  plate shown=" .. tostring(OwlHUDChatPlate._shown) .. "  tab art " .. ChatFrame1Tab.Left._a .. "  buttons " .. ChatFrame1ButtonFrame._a)
