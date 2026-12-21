@@ -17,6 +17,11 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 227 (Claude): he dragged the cooldown row to where he wants it ("i like it around all my stuff"; left of his
+  character in the last shot) and asked for his rotation only, a little larger. HUD.lua: Divine Protection and Lay on
+  Hands are off the row unless `OwlHUDDB.cuesExtra` (`/owl cuesextra`, Settings); the small circles are 38 (were 30),
+  step 46. Left on it: Judgement, Holy Strike, Consecration, Hammer of Justice (a stun, not rotation: asked him).
+  His dragged place is kept (nothing here writes `pos`). NOT yet seen.
 - 226 (Claude): 225's chat lines READ off his screen: `plate refused,refused 140x28 L100 | uf ... 140x28 L2`,
   `box ... 116x13 L2 | bar ... 116x13 L2 | hers ... 116x13 L5`, `sb 1.1* shown 116x13 L2`, `sb 2.1 hid 116x6 L102`
   (the cast bar). Every GetLeft/GetBottom on a nameplate piece is refused: nameplate POSITIONS cannot be read by an

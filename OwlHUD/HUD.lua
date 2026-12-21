@@ -6,6 +6,11 @@ local ADDON, O = ...
 
 local JUDGE = "Judgement"
 local SMALL = { "Holy Strike", "Consecration", "Hammer of Justice", "Divine Protection", "Lay on Hands" }
+-- (227) "i just need the cool down bar to show my main cool down not healing or bubble just my rotation ... circles
+-- can be just a tad bit bigger": the bubble and the heal are off this row unless asked back (OwlHUDDB.cuesExtra,
+-- Settings), and with fewer on it the small circles are 38 wide (they were 30), so the eyes go to one place.
+local EXTRA = { ["Divine Protection"] = true, ["Lay on Hands"] = true }
+local SS, STEP = 38, 46
 local SEAL_TIME = 30
 O.defaults.cues = false
 
@@ -163,7 +168,7 @@ ga:SetFromAlpha(0.35); ga:SetToAlpha(1); ga:SetDuration(0.45)
 local small = {}
 for i = 1, #SMALL do
   local f = CreateFrame("Frame", nil, root)
-  f:SetSize(30, 30)
+  f:SetSize(SS, SS)
   f.spell = SMALL[i]
   f.tex = f:CreateTexture(nil, "ARTWORK")
   f.tex:SetAllPoints()
@@ -180,13 +185,13 @@ local function LayoutSmall()
   for i = 1, #small do
     local f = small[i]
     local tex = SpellTexture(f.spell)
-    f.known = tex ~= nil
+    f.known = tex ~= nil and (OwlHUDDB.cuesExtra == true or not EXTRA[f.spell])
     if f.known then
       f.spellID = SpellID(f.spell) or f.spellID
       f.tex:SetTexture(tex)
       f:ClearAllPoints()
       f:SetPoint("LEFT", root, "RIGHT", x, 0)
-      x = x + 36
+      x = x + STEP
     else
       f:Hide()
     end
@@ -351,7 +356,7 @@ local function Round()
     if not b.round then
       b.round = true
       pcall(function()
-        local size = b == judge and 56 or 30
+        local size = b == judge and 56 or SS
         local mask = b:CreateMaskTexture()
         mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
         mask:SetPoint("CENTER", b.tex, "CENTER", 0, 0)
@@ -399,6 +404,11 @@ O.On("PLAYER_LOGIN", function()
 end)
 
 O.On("SPELLS_CHANGED", function() LayoutSmall() end)
+O.commands.cuesextra = function()
+  OwlHUDDB.cuesExtra = not (OwlHUDDB.cuesExtra == true)
+  LayoutSmall()
+  O.Print(OwlHUDDB.cuesExtra and "the bubble and Lay on Hands are back on the cooldown row." or "the cooldown row shows your rotation only: no bubble, no Lay on Hands.")
+end
 
 table.insert(O.unlockHooks, function(unlocked)
   if unlocked then root.bg:Show() else root.bg:Hide() end

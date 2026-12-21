@@ -14269,7 +14269,7 @@ local function BuildSettings(page)
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
     { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
     { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle", "rt", "whistle" } },
-    { "Paladin", { "cues", "ding", "sealstoggle", "hammertoggle" }, class = "PALADIN" },
+    { "Paladin", { "cues", "cuesextra", "ding", "sealstoggle", "hammertoggle" }, class = "PALADIN" },
   }
   local function KeyOf(opt)
     local st = opt.step or opt.textStep
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 226, 150
+local BUILD, MEDIA_BUILD = 227, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30323,6 +30323,7 @@ if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Corners", {
     { "Corners tucked away (point to show)", "tucktoggle", function() return OwlHUDDB.tuck ~= false end },
     { "Her experience bar", "xptoggle", function() return OwlHUDDB.xpOwn == true end },
+    { "Bubble and Lay on Hands on the cooldown row", "cuesextra", function() return OwlHUDDB.cuesExtra == true end },
     { "MelloUI's \"Current DPS\" bar in a fight", "racebar", function() return K.RaceBar() == true end },
     { "MelloUI's round reminder button", "remindtoggle", function() return K.RemindersOn() end },
   } }
