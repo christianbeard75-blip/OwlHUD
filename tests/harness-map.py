@@ -23,6 +23,7 @@ local function obj(name)
     if k == "GetRight" then return function(s) return s._right or 1433 end end
     if k == "GetEffectiveScale" then return function() return 1 end end
     if k == "GetName" then return function(s) return s._name end end
+    if k == "GetObjectType" then return function(s) return s._kind or "Frame" end end
     if k == "GetChildren" then return function(s) return unpack(s._kids or {}) end end
     if k == "SetPoint" then return function(s, p, _, _, x, y) s._pt = p .. " " .. tostring(x) .. " " .. tostring(y) end end
     if k == "IsMouseOver" then return function() return mouse end end
@@ -34,7 +35,10 @@ end
 function CreateFrame(kind, name) local f = obj(name) if name then _G[name] = f end return f end
 UIParent = obj("UIParent")
 MinimapCluster = obj("MinimapCluster") MinimapCluster.BorderTop = obj() MinimapCluster.ZoneTextButton = obj() MinimapCluster.Tracking = obj()
-Minimap = obj("Minimap") Minimap._kids = { obj("LibDBIcon10_Questie"), obj("MinimapBackdrop") } AddonCompartmentFrame = obj() UIParent._right = 1433
+Minimap = obj("Minimap") Minimap._kids = { obj("LibDBIcon10_Questie"), obj("MinimapBackdrop"), obj("MelloUIServicesButton"), obj("QuestieFrame12"), obj("SomeZoom") }
+Minimap._kids[3]._kind, Minimap._kids[3]._w = "Button", 31
+Minimap._kids[4]._kind, Minimap._kids[4]._w = "Button", 30
+Minimap._kids[5]._kind, Minimap._kids[5]._w = "Button", 17 AddonCompartmentFrame = obj() UIParent._right = 1433
 unpack = unpack or table.unpack
 MinimapCompassTexture = obj() TimeManagerClockButton = obj() GameTimeFrame = obj() Questie_BaseFrame = obj("Questie_BaseFrame") Questie_BaseFrame._right = 1436
 function Plain(v) return v end
@@ -55,6 +59,7 @@ for _, fn in ipairs(hooks.PLAYER_LOGIN) do fn() end
 P("login: on=" .. tostring(OwlHUDDB.map.on) .. "  " .. st() .. "  took: " .. (OwlHUDDB.map.took.MinimapPanel and "panel " or "") .. (OwlHUDDB.map.took.Services and "services " or "") .. (OwlHUDDB.map.took.QuestTracker and "tracker" or ""))
 M.Tick()
 P(("dressed: ring %.0f  rim %.0f  plate %.0f x %d  zone '%s'"):format(M.ring._w, M.back._w, M.plate._w, M.plate._h, tostring(M.plate.zone._text)))
+P("  services button " .. Minimap._kids[3]._a .. "  a Questie pin " .. Minimap._kids[4]._a .. "  a small button " .. Minimap._kids[5]._a)
 P("  addon button " .. Minimap._kids[1]._a .. "  the game's backdrop " .. Minimap._kids[2]._a .. "  drawer " .. AddonCompartmentFrame._a .. "  quest plate corner: " .. tostring(Questie_BaseFrame.owlPlate._pt))
 P(("  game's: compass %s border %s zone %s clock %s  tracking %s calendar %s  mask %s"):format(MinimapCompassTexture._a, MinimapCluster.BorderTop._a, MinimapCluster.ZoneTextButton._a, TimeManagerClockButton._a, MinimapCluster.Tracking._a, GameTimeFrame._a, tostring(Minimap._mask)))
 mouse = true M.Tick() P("  mouse over the map: tracking " .. MinimapCluster.Tracking._a .. " calendar " .. GameTimeFrame._a .. " compass " .. MinimapCompassTexture._a) mouse = false

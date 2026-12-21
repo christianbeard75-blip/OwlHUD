@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 206 (Claude): 205 SEEN in his game (map picture back, ring, plates, corners). One button still peeked from under
+  the ring: most likely `MelloUIServicesButton` (a Button child of Minimap, not LibDBIcon's). The mouse-over set now
+  also takes any named Button child of Minimap 24 to 40 wide that is not a pin (Questie*, HereBeDragons*, Gather*,
+  *Pin*) nor the zoom buttons. 206 NOT yet seen.
 - 205 (Claude): 204 SEEN in his game (screenshot, Stormwind): round map in the gold ring, the plate with place and
   time, the quest plate with its gold line, the corners tucked. Three faults mended: (1) the map's own picture was gone
   (a flat night-blue circle with only pins): the filled dot behind the map and `SetMaskTexture("Textures\\MinimapMask")`

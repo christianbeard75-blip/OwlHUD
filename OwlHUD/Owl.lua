@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 205, 150
+local BUILD, MEDIA_BUILD = 206, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30328,7 +30328,18 @@ local function Parts()
       if ok then
         for _, kid in ipairs(kids) do
           local okN, name = pcall(kid.GetName, kid)
-          if okN and type(name) == "string" and name:find("^LibDBIcon10_") then M.icons[#M.icons + 1] = kid end
+          name = okN and type(name) == "string" and name or nil
+          -- (206) one was missed: not every addon names its button LibDBIcon's way (MelloUI's Services button is
+          -- one). So also any named button the size of such a button (24 to 40 wide), never a map pin's
+          -- (Questie's, HereBeDragons', a gatherer's: those are smaller, and passed over by name as well).
+          local mine = name and name:find("^LibDBIcon10_") and true or false
+          if not mine and name and not name:find("^Questie") and not name:find("^HereBeDragons") and not name:find("^Gather") and not name:find("Pin") then
+            local okT, kind = pcall(kid.GetObjectType, kid)
+            local okW, wide = pcall(kid.GetWidth, kid)
+            wide = okW and tonumber(Plain(wide)) or 0
+            if okT and kind == "Button" and wide >= 24 and wide <= 40 and kid ~= map.ZoomIn and kid ~= map.ZoomOut then mine = true end
+          end
+          if mine then M.icons[#M.icons + 1] = kid end
         end
       end
     end
