@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 232 (Claude): "how do i get this thing on the left side to go away": the game's `CompactRaidFrameManager` (the
+  tall strip with a button at the left edge while grouped) came back when MelloUI's GroupFrames went off; it joins
+  PartyFrame and CompactPartyFrame in the party module's `GAMES` (driven to "hide" while her party plates stand).
+  SEEN in that shot: her party plate with a real member again (Sir, 41, 79%). No enemy was close: 229-231 still unseen.
 - 231 (Claude): "colors for the enemies like green grey red or normal based off level": `Owl.LevelColor(level)` (the
   game's `GetCreatureDifficultyColor`, else the classic rule) colours the level number and its circle's ring on the
   target plate (hostile targets) and on the nameplates. NOT yet seen. Still unseen too: 229's nameplate layer, 230's

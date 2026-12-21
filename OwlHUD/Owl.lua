@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 231, 150
+local BUILD, MEDIA_BUILD = 232, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31267,7 +31267,10 @@ local function Values(f)
   f:SetAlpha((near == false and not gone) and 0.55 or 1)
 end
 -- the game's own party frames, out of sight while hers stand (and back when they do not)
-local GAMES = { "PartyFrame", "CompactPartyFrame" }
+-- (232) and the game's raid manager: the tall strip with a small button hard against the left edge whenever you are
+-- grouped ("how do i get this thing on the left side to go away"). MelloUI's group frames used to keep it away; with
+-- those off it came back, under her first party plate.
+local GAMES = { "PartyFrame", "CompactPartyFrame", "CompactRaidFrameManager" }
 local function Games(hide)
   local drive, undrive = rawget(_G, "RegisterStateDriver"), rawget(_G, "UnregisterStateDriver")
   for _, name in ipairs(GAMES) do
