@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "tipstoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "racebar", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "tipstoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 220, 150
+local BUILD, MEDIA_BUILD = 221, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30245,6 +30245,36 @@ O.On("PLAYER_LOGIN", function()
   -- (214) asked for on 21 Dec: once, on a tidy screen
   if OwlHUDDB.tidy and OwlHUDDB.xpOwn == nil then OwlHUDDB.xpOwn = true end
 end)
+-- (221) "2nd dps meter gone plz": the "Current DPS" bar at the top of the screen in a fight is MelloUI's race bar
+-- (its Meter module's setting "Race Bar"), a second meter beside Details!. Switched off through MelloUI's own setting,
+-- the one its settings page flips; the line here flips it back.
+function K.RaceBar(want)
+  local U = rawget(_G, "MelloUI")
+  if type(U) ~= "table" or type(U.NotifySettingChanged) ~= "function" or type(U.GetModuleDB) ~= "function" then return nil end
+  local ok, db = pcall(U.GetModuleDB, U, "Meter")
+  if not ok or type(db) ~= "table" then return nil end
+  if want == nil then return db.bar ~= false end
+  if Fighting() then K.racePending = want return nil end
+  pcall(U.NotifySettingChanged, U, "Meter", "bar", want and true or false)
+  return want
+end
+O.On("PLAYER_LOGIN", function()
+  if OwlHUDDB.tidy and not OwlHUDDB.raceStep then
+    OwlHUDDB.raceStep = 1
+    local function go() O.Try("race bar", K.RaceBar, false) end
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(2.5, go) else go() end
+  end
+end)
+O.On("PLAYER_REGEN_ENABLED", function()
+  if K.racePending ~= nil then local w = K.racePending K.racePending = nil O.Try("race bar", K.RaceBar, w) end
+end)
+O.commands.racebar = function()
+  if Fighting() then O.Print("not in a fight. Try again when it is over.") return end
+  local on = K.RaceBar()
+  if on == nil then O.Print("I could not reach MelloUI's setting for that.") return end
+  K.RaceBar(not on)
+  O.Print(on and "MelloUI's \"Current DPS\" bar is off. Details! is your one meter." or "MelloUI's \"Current DPS\" bar is back.")
+end
 O.commands.xptoggle = function()
   OwlHUDDB.xpOwn = not (OwlHUDDB.xpOwn == true)
   O.Print(OwlHUDDB.xpOwn and "my own experience bar is on, along the foot of the screen under the chat. MelloUI's is put out of sight."
@@ -30265,6 +30295,7 @@ if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Corners", {
     { "Corners tucked away (point to show)", "tucktoggle", function() return OwlHUDDB.tuck ~= false end },
     { "Her experience bar", "xptoggle", function() return OwlHUDDB.xpOwn == true end },
+    { "MelloUI's \"Current DPS\" bar in a fight", "racebar", function() return K.RaceBar() == true end },
     { "MelloUI's round reminder button", "remindtoggle", function() return K.RemindersOn() end },
   } }
 end
