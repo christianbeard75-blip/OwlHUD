@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 215, 150
+local BUILD, MEDIA_BUILD = 216, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -29495,7 +29495,7 @@ local SETS = {
   [1] = { x = 0, y = 34, rest = 0.72, held = 0.72, count = 4 },
   [2] = { x = -190, y = 8, rest = 1, held = 1, count = 8, label = "LT" },
   [3] = { x = 190, y = 8, rest = 1, held = 1, count = 8, label = "RT" },
-  [4] = { x = 0, y = -30, rest = 0.6, held = 0.85, count = 8, label = "LT + RT" },
+  [4] = { x = 0, y = -30, rest = 0.6, held = 0.85, count = 8, label = "LT+RT" },
 }
 local function Now() return GetTime() end
 local function Print(msg) O.Print("controller bar: " .. msg) end
@@ -29650,7 +29650,7 @@ for n = 1, 4 do
   local set = SETS[n]
   local g = CreateFrame("Frame", nil, f)
   g:SetSize(4 * D + S + 2 * GAP, 2 * D + S)
-  g.lines, g.stars, g.n, g.label, g.scaleNow = {}, {}, n, false, 0
+  g.lines, g.stars, g.n, g.label, g.scaleNow, g.bracket = {}, {}, n, false, 0, {}
   local mids = set.count == 4 and { { 0, 0 } } or { { -GAP, 0 }, { GAP, 0 } }
   local spots = {}
   for half, mid in ipairs(mids) do
@@ -29666,9 +29666,28 @@ for n = 1, 4 do
     g.stars[i] = b
   end
   if set.label then
-    g.label = g:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    g.label:SetPoint("TOP", g, "BOTTOM", 0, n == 4 and 2 or -2)
+    -- (216) "the letters for buttons kinda look confusing for which it goes to": the trigger's name was small and
+    -- loose under the gap between a set's two diamonds. It is larger now and stands in the middle of a bracket that
+    -- runs under the whole set, end to end, so each name plainly holds its own two diamonds. Gold while held.
+    local y, x, gap = -(D + S / 2 + 10), GAP + D + S / 2, n == 4 and 44 or 20
+    g.label = g:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    pcall(g.label.SetFont, g.label, "Fonts\\FRIZQT__.TTF", n == 4 and 18 or 13, "OUTLINE")
+    g.label:SetPoint("CENTER", g, "CENTER", 0, y)
     g.label:SetText(set.label)
+    if type(g.CreateLine) == "function" then
+      for _, seg in ipairs({ { -x, y + 8, -x, y }, { -x, y, -gap, y }, { gap, y, x, y }, { x, y, x, y + 8 } }) do
+        local ok, line = pcall(g.CreateLine, g, nil, "BACKGROUND")
+        if ok and line then
+          pcall(function()
+            line:SetThickness(n == 4 and 2.5 or 1.5)
+            line:SetStartPoint("CENTER", g, seg[1], seg[2])
+            line:SetEndPoint("CENTER", g, seg[3], seg[4])
+            line:SetColorTexture(LILAC[1], LILAC[2], LILAC[3], 0.6)
+          end)
+          g.bracket[#g.bracket + 1] = line
+        end
+      end
+    end
   end
   B.sets[n] = g
 end
@@ -29697,7 +29716,8 @@ local function Light()
       if b.rim.SetVertexColor then b.rim:SetVertexColor(c[1], c[2], c[3], 1) end
       b.key:SetShown(on and LETTER[i] ~= nil)
     end
-    if g.label then g.label:SetTextColor(c[1], c[2], c[3], on and 1 or 0.75) end
+    if g.label then g.label:SetTextColor(c[1], c[2], c[3], on and 1 or 0.9) end
+    for _, line in ipairs(g.bracket) do pcall(line.SetColorTexture, line, c[1], c[2], c[3], on and 1 or 0.6) end
   end
 end
 

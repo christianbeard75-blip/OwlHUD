@@ -17,6 +17,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 216 (Claude): controller bar, "the letters for buttons kinda look confusing for which it goes to": each trigger's
+  name (LT, RT, LT+RT) is larger (FRIZQT 13 outline; 18 on the small both-triggers set) and stands in the middle of
+  a bracket under its whole set (`g.bracket`, four lines), lilac at rest and gold while held. NOT yet seen.
 - 215 (Claude): 214 SEEN: her experience bar (violet, teal rested part, gold line, "Lv 44 85%" over it) and the quest
   list's title "Quests 29 / 40" with dimmed buttons. The chat tabs could not be seen (the game fades tabs with the mouse
   away; `chat.tabs` in SavedVariables will say). `chat.diag` from 212/213 read: every step answered, scale 1, but
