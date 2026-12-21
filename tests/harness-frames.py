@@ -32,6 +32,8 @@ local function S(v) if hide then return { _secret = true } end return v end
 local said = {}
 O = { Print = function(m) said[#said + 1] = m end, commands = {}, unlocked = false,
   Try = function(label, fn, ...) local ok, err = pcall(fn, ...) if not ok then errors[#errors + 1] = label .. ": " .. tostring(err) end end }
+function Plain(v) return v end
+function Num(v) return type(v) == "number" and v or nil end
 OwlHUDDB = {}
 local badges = 0
 Owl = { moreSets = {}, look = { LK = "lk_", STAR = "star", Ready = function() return true end }, hammer = { on = true, ready = false },

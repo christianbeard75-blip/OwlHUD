@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 189 (Claude): target plate's long name no longer runs over "Elite" (name width limited, cut with dots). Seen in game
+  with 188: his plate small at the top middle with 84% / 99%; target plate beside the character; the Hammer of Wrath
+  pop-up ("HAMMER!") showing at 14% in a real fight; MelloUI's buff row back at the bottom middle, so the blind-fight
+  hand-back did fire (blind fights are real). auraLog not read yet (needs a reload after fights on 188+).
 - 188 (Claude): plates as Christian asked after seeing them low ("i have to look down a lil too much", "a top me bar
   to see my percentage of mana and health at all times"): in takeover, his plate is small (0.8) at the top middle with a
   mana % on its bar, the target's stands beside the character (CENTER 330, -30). Compass sits under whichever player

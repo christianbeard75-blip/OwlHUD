@@ -23331,7 +23331,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 188, 150
+local BUILD, MEDIA_BUILD = 189, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28520,6 +28520,10 @@ local function Build(unit, name, flip)
   pcall(f.name.SetFont, f.name, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
   f.name:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 84, -9)
   f.name:SetTextColor(1, 1, 1)
+  -- a long name is cut short with dots, never run over the word at the far end ("Elite", your class): see Who
+  f.name:SetWidth(WIDE)
+  if f.name.SetJustifyH then f.name:SetJustifyH(near) end
+  if f.name.SetWordWrap then f.name:SetWordWrap(false) end
   f.kind = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   f.kind:SetPoint("TOP" .. far, f, "TOP" .. far, -sign * 6, -10)
   f.kind:SetTextColor(0.8, 0.8, 0.95)
@@ -28693,6 +28697,10 @@ local function Who(f)
     local kind = Ask("UnitClassification", "target")
     f.kind:SetText((kind == "elite" or kind == "rareelite") and "Elite" or ((kind == "rare") and "Rare" or ((kind == "worldboss") and "Boss" or "")))
   end
+  -- the name gets whatever room the far word leaves
+  local okW, w = pcall(f.kind.GetStringWidth, f.kind)
+  w = okW and Num(Plain(w)) or 0
+  f.name:SetWidth(math.max(60, WIDE - (w > 0 and (w + 10) or 0)))
 end
 local function Fill(sb, cur, max)
   if cur == nil or max == nil then return false end
