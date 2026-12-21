@@ -23230,7 +23230,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 182, 150
+local BUILD, MEDIA_BUILD = 183, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27707,6 +27707,21 @@ local function Draw(heading)
   end
 end
 
+-- your map numbers alone, for when the strip is away: a small gold line beside the map (the map's own top-left corner)
+C.mini = CreateFrame("Frame", "OwlHUDSpot", UIParent)
+C.mini:SetSize(90, 16)
+C.mini.text = C.mini:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+pcall(C.mini.text.SetFont, C.mini.text, "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+C.mini.text:SetTextColor(1, 0.82, 0.32)
+C.mini.text:SetPoint("RIGHT", C.mini, "RIGHT", 0, 0)
+C.mini:Hide()
+function C.PlaceMini()
+  local map = rawget(_G, "Minimap")
+  C.mini:ClearAllPoints()
+  if type(map) == "table" and pcall(C.mini.SetPoint, C.mini, "TOPRIGHT", map, "TOPLEFT", -14, -2) then return end
+  C.mini:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -330, -24)
+end
+
 local tick = 0
 local driver = CreateFrame("Frame")
 driver:SetScript("OnUpdate", function(_, e)
@@ -27716,13 +27731,35 @@ driver:SetScript("OnUpdate", function(_, e)
   if not C.on then return end
   local free = (C.unlocked or O.unlocked) and true or false
   if free ~= C.mouse then C.mouse = free f:EnableMouse(free) f.bg:SetColorTexture(0.03, 0.03, 0.10, free and 0.85 or 0.5) end
-  local heading = DB().on ~= false and C.Heading() or nil
+  -- "only while she is leading you" (/owl compass leading, or the tidy screen): the strip comes out with the gold star
+  -- and goes away again when you arrive; the rest of the time only your map numbers show, small, beside the map
+  local leading = Owl.ai and Owl.ai.guide and true or false
+  local wanted = DB().when ~= "lead" or leading
+  local heading = DB().on ~= false and wanted and C.Heading() or nil
   C.heading = heading
   if heading or free then
     if not f:IsShown() then f:Show() end
     Draw(heading or 0)
   elseif f:IsShown() then
     f:Hide()
+  end
+  local small = DB().on ~= false and DB().when == "lead" and DB().coords ~= false and not f:IsShown()
+  if small then
+    if Now() - (C.miniAt or -100) > 0.3 then
+      C.miniAt = Now()
+      local api, line = Owl.mapApi, nil
+      if api and api.MySpot then
+        local ok, _, x, y = pcall(api.MySpot)
+        if ok and type(x) == "number" and type(y) == "number" then line = ("%.1f, %.1f"):format(x * 100, y * 100) end
+      end
+      if line then
+        if not C.miniPlaced then C.miniPlaced = true C.PlaceMini() end
+        C.mini.text:SetText(line)
+        if not C.mini:IsShown() then C.mini:Show() end
+      elseif C.mini:IsShown() then C.mini:Hide() end
+    end
+  elseif C.mini:IsShown() then
+    C.mini:Hide()
   end
 end)
 
@@ -27747,6 +27784,10 @@ O.commands.compass = function(arg)
   elseif cmd == "move" or cmd == "unlock" or cmd == "lock" then
     C.unlocked = cmd ~= "lock" and not C.unlocked
     Print(C.unlocked and "drag the strip where you want it, then type /owl compass move again to lock it." or "locked in place.")
+  elseif cmd == "leading" or cmd == "lead" or cmd == "always" or cmd == "when" then
+    if cmd == "when" then cmd = DB().when == "lead" and "always" or "leading" end
+    DB().when = cmd ~= "always" and "lead" or nil
+    Print(DB().when == "lead" and "the strip now comes out only while she is leading you somewhere. Your map numbers stay, small, beside the map." or "the strip shows all the time again.")
   elseif cmd == "coords" or cmd == "numbers" then
     DB().coords = DB().coords == false
     C.spotAt = nil
@@ -27771,7 +27812,11 @@ O.commands.compass = function(arg)
   end
 end
 O.commands.compasstoggle = function() O.commands.compass(DB().on == false and "on" or "off") end
-if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Compass", { { "A compass strip at the top of the screen", "compasstoggle", function() return DB().on ~= false end } } } end
+O.commands.compasswhen = function() O.commands.compass("when") end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Compass", {
+  { "A compass strip at the top of the screen", "compasstoggle", function() return DB().on ~= false end },
+  { "Compass strip only while she is leading you", "compasswhen", function() return DB().when == "lead" end },
+} } end
 end)() end
 
 -- ---- tidy buffs and debuffs ----
@@ -28636,6 +28681,16 @@ do (function()
 -- box that names whatever the controller's hidden pointer drifts across stays away. Switching it off puts every one
 -- of those back where it was. Each piece keeps its own switch too.
 local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+-- step 2 of the tidy screen (build 183): the compass is smaller and comes out only while she is leading you
+local function Step2()
+  local db = OwlHUDDB
+  db.compass = type(db.compass) == "table" and db.compass or {}
+  db.tidyWas = type(db.tidyWas) == "table" and db.tidyWas or {}
+  db.tidyWas.compassWhen, db.tidyWas.compassScale = db.compass.when or false, db.compass.scale or false
+  db.compass.when = "lead"
+  if not db.compass.scale then db.compass.scale = 0.75 end
+  db.tidyStep = 2
+end
 local function Tidy(on)
   if Fighting() then O.Print("not in a fight. Try again when it is over.") return end
   local db = OwlHUDDB
@@ -28646,12 +28701,15 @@ local function Tidy(on)
     db.hearts, db.dial, db.worldTips = false, false, false
     db.heartsPos = { "BOTTOMLEFT", "BOTTOMLEFT", 10, 34 }
     if type(db.compass) == "table" then db.compass.pos = nil end
+    Step2()
   elseif not on and db.tidy then
     was = was or {}
     db.hearts, db.dial, db.worldTips = was.hearts ~= false, was.dial ~= false, was.world ~= false
     db.heartsPos = was.heartsPos or nil
-    if was.compassPos then db.compass = type(db.compass) == "table" and db.compass or {} db.compass.pos = was.compassPos end
-    db.tidyWas = nil
+    db.compass = type(db.compass) == "table" and db.compass or {}
+    if was.compassPos then db.compass.pos = was.compassPos end
+    if was.compassWhen ~= nil then db.compass.when, db.compass.scale = was.compassWhen or nil, was.compassScale or nil end
+    db.tidyWas, db.tidyStep = nil, nil
   end
   db.tidy = on and true or false
   local hearts = rawget(_G, "OwlHUDHearts")
@@ -28666,6 +28724,14 @@ local function Tidy(on)
     or "tidy screen |cffff4040off|r: everything is back where it was.")
 end
 Owl.Tidy = Tidy
+-- a screen made tidy before step 2 existed gets it once, the next time the game loads
+O.On("PLAYER_LOGIN", function()
+  local db = OwlHUDDB
+  if db.tidy and (tonumber(db.tidyStep) or 1) < 2 then
+    Step2()
+    if Owl.compass and Owl.compass.Place then O.Try("tidy compass", Owl.compass.Place) end
+  end
+end)
 O.commands.tidy = function(arg)
   local cmd = tostring(arg or ""):lower():match("^%s*(%S*)")
   if cmd == "on" then Tidy(true) elseif cmd == "off" then Tidy(false) else Tidy(not OwlHUDDB.tidy) end
@@ -28690,6 +28756,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The compass is smaller and, on the tidy screen, comes out only while she is leading you somewhere. The rest of the time your map numbers sit small beside the map. (Settings has a line to keep the strip out all the time.)",
   "New: the tidy screen. One switch in Settings (Your screen, top line) gives each thing one home: hearts and the clock retired, your level and kills-to-next line down by the experience bar, the compass up top, and hers the only buff row, low in the middle. The same switch puts it all back.",
   "Fixed, I hope for good: the buff and button boxes that kept cycling during a fight. With the controller in your hands, a fight now shows none of them, however the hidden pointer drifts. Out of a fight, pointing at a buff still shows its box. (/owl tips always brings them all back.)",
   "Her target plate now shows what is on whoever you target: on an enemy your own debuffs and then its buffs; on a friend their buffs (so a missing blessing is plain to see) and then their debuffs, teal for the ones your cure takes off.",

@@ -17,6 +17,11 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 183 (Claude): compass smaller (0.75) and, on the tidy screen, only while she is leading (`OwlHUDDB.compass.when == "lead"`,
+  `/owl compass leading | always`); otherwise the map numbers alone sit beside the minimap (`OwlHUDSpot`). Applied once
+  to an already-tidy screen at login (`tidyStep` 2). Christian: "the compass is a lil to big", "i dont need it center all
+  the time". He also passed on a list from ChatGPT (fade meter and quest tracker in fights, emotes into Nel's menu, Nel
+  quieter in hard fights, bars keep their places and brighten the held trigger's group): optional, Claude's call.
 - 182 (Claude): the tidy screen. `/owl tidy` (Settings: Your screen, first row; `Owl.Tidy`) is one switch that retires the
   hearts (`OwlHUDDB.hearts == false`, Classic.lua; the level and kills-to-next line stays, text only, Journey.lua) and the
   clock-and-wallet dial (`OwlHUDDB.dial == false`), moves the level line to the bottom left, clears the compass's saved

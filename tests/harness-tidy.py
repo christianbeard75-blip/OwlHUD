@@ -36,7 +36,8 @@ function issecretvalue() return false end
 function Plain(v) return v end
 function Num(v) return tonumber(v) end
 MEDIA = "m\\"
-O = { Print = function(m) said[#said + 1] = m end, commands = {}, unlocked = false, unlockHooks = {},
+local logins = {}
+O = { Print = function(m) said[#said + 1] = m end, commands = {}, unlocked = false, unlockHooks = {}, On = function(e, fn) if e == "PLAYER_LOGIN" then logins[#logins + 1] = fn end end,
   Try = function(label, fn, ...) local ok, err = pcall(fn, ...) if not ok then errors[#errors + 1] = label .. ": " .. tostring(err) end return ok end }
 OwlHUDDB = { heartsPos = { "TOPRIGHT", "TOPRIGHT", -700, -20 }, compass = { pos = { 2500, 40 } } }
 Owl = { moreSets = {}, look = { LK = "lk_", Ready = function() return true end } }
@@ -60,6 +61,10 @@ O.commands.tidy("")
 flush("tidy ON ")
 P("   hearts=" .. tostring(OwlHUDDB.hearts) .. " dial=" .. tostring(OwlHUDDB.dial) .. " worldTips=" .. tostring(OwlHUDDB.worldTips) .. " takeover=" .. tostring(OwlHUDDB.auras.takeover)
   .. "  level line at " .. pt(OwlHUDHearts) .. "  compass at " .. pt(OwlHUDCompass) .. "  buffs at " .. pt(OwlHUDBuffs) .. "  their row on=" .. tostring(their))
+P("   compass: when=" .. tostring(OwlHUDDB.compass.when) .. " size=" .. tostring(OwlHUDDB.compass.scale) .. " step=" .. tostring(OwlHUDDB.tidyStep))
+OwlHUDDB.compass.when, OwlHUDDB.compass.scale, OwlHUDDB.tidyStep = nil, nil, nil   -- as his screen is tonight: tidy from build 182
+for _, fn in ipairs(logins) do fn() end
+P("   after the next load: when=" .. tostring(OwlHUDDB.compass.when) .. " size=" .. tostring(OwlHUDDB.compass.scale) .. " step=" .. tostring(OwlHUDDB.tidyStep))
 fight = true O.commands.tidy("") flush("tidy in a fight (refused)") fight = false
 P("   still tidy=" .. tostring(OwlHUDDB.tidy))
 fight = true O.commands.auras("off") fight = false
@@ -70,7 +75,7 @@ O.commands.auras("on") O.commands.aurastake() flush("takeover by its own switch"
 O.commands.tidy("")
 flush("tidy OFF")
 P("   hearts=" .. tostring(OwlHUDDB.hearts) .. " dial=" .. tostring(OwlHUDDB.dial) .. " worldTips=" .. tostring(OwlHUDDB.worldTips) .. " takeover=" .. tostring(OwlHUDDB.auras.takeover)
-  .. "  hearts at " .. pt(OwlHUDHearts) .. "  compass at " .. pt(OwlHUDCompass) .. "  buffs at " .. pt(OwlHUDBuffs) .. "  their row on=" .. tostring(their))
+  .. " compass when=" .. tostring(OwlHUDDB.compass.when) .. " size=" .. tostring(OwlHUDDB.compass.scale) .. "  hearts at " .. pt(OwlHUDHearts) .. "  compass at " .. pt(OwlHUDCompass) .. "  buffs at " .. pt(OwlHUDBuffs) .. "  their row on=" .. tostring(their))
 MelloUI = nil O.commands.aurastake() flush("takeover with no other interface installed")
 P("   takeover=" .. tostring(OwlHUDDB.auras.takeover))
 for _, m in ipairs(said) do P("chat: " .. m:sub(1, 150)) end
