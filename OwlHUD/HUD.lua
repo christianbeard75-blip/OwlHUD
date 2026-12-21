@@ -380,10 +380,11 @@ O.On("PLAYER_LOGIN", function()
   end
   -- (200) "too big and odd place": where the game's squares stood was beside his head. Its home now is the middle
   -- of the screen just over her buff row, its small icons the size of a buff badge. Set once; he drags it after.
-  if OwlHUDDB.cuesSpot ~= 2 then
-    OwlHUDDB.cuesSpot = 2
-    OwlHUDDB.scale = 0.55
-    OwlHUDDB.pos = { "LEFT", "BOTTOM", -122, 527 }   -- the row is 244 wide: its middle on the screen's, 290 up
+  -- (201) "a lil bigger and a lil more up": 0.65, and 325 up.
+  if OwlHUDDB.cuesSpot ~= 3 then
+    OwlHUDDB.cuesSpot = 3
+    OwlHUDDB.scale = 0.65
+    OwlHUDDB.pos = { "LEFT", "BOTTOM", -122, 500 }   -- the row is 244 wide: its middle on the screen's, 325 up
     OwlHUDDB.cuesWas = nil
   end
   O.Try("round cues", Round)

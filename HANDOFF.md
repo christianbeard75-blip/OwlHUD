@@ -17,6 +17,7 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 201 (Claude): cue row "a lil bigger and a lil more up": scale 0.65, 325 up (`cuesSpot = 3`, set once).
 - 200 (Claude): after he switched the game's squares off, her cue row stood where they had been, beside his head:
   "too big and odd place other than that really good lookin". Now set once (`cuesSpot = 2`): scale 0.55, middle of
   the screen 290 up, just over her buff row (`pos = { "LEFT", "BOTTOM", -122, 527 }`). `/owl gamecds` only switches
