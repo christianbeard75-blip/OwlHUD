@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 203 (Claude): top-left corner under the same `tuck` switch. `LayerSwapMini` ("Current layer") is alpha 0 until
+  pointed at. The damage meter at the top left is Details! (`DetailsBaseFrame1` + `DetailsRowFrame1`, two frames),
+  not ForeverThreat: alpha 0.25 in a fight, 1 for 20 s after (`K.calmAt`), then 0 until pointed at. The small
+  "Details! 1.60.1" text is that window's own version line, shown a while after login. NOT yet seen in game.
 - 202 (Claude): bottom-right corner (`Owl.corner`, "-- ---- the corners"). The C-F1/C-F2 buttons are MelloUI's
   stance bar (`MelloUIStanceBar`, his two auras); the strip at the edge is `MelloUIMicroMenu` + `MelloUIBagBar`. On a
   tidy screen all three are alpha 0 until the mouse is over them (`OwlHUDDB.tuck`, `/owl tucktoggle`); alpha only.

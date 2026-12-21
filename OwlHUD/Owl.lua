@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 202, 150
+local BUILD, MEDIA_BUILD = 203, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30072,8 +30072,12 @@ do (function()
 -- module switch, the one its settings page flips, and back on by the same line here.
 local K = { now = {} }
 Owl.corner = K
-local TUCK = { "MelloUIStanceBar", "MelloUIMicroMenu", "MelloUIBagBar" }
-K.TUCK = TUCK
+-- (203) The top-left corner too. The box naming your layer (LayerSwap's) is tucked the same way. The damage meter
+-- (Details!, its window and its rows are two frames) is faint in a fight, full for twenty seconds after one so the
+-- result can be read, and then tucked like the rest.
+local TUCK = { "MelloUIStanceBar", "MelloUIMicroMenu", "MelloUIBagBar", "LayerSwapMini", "DetailsBaseFrame1", "DetailsRowFrame1" }
+local METER = { DetailsBaseFrame1 = "DetailsBaseFrame1", DetailsRowFrame1 = "DetailsBaseFrame1" }   -- [frame] = the one whose rim the mouse is asked about
+K.TUCK, K.METER = TUCK, METER
 local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
 local function Wanted() return OwlHUDDB.tidy == true and OwlHUDDB.tuck ~= false end
 local function Over(f)
@@ -30086,7 +30090,17 @@ function K.Tick(elapsed)
     local f = rawget(_G, name)
     if type(f) == "table" and type(f.SetAlpha) == "function" then
       if want then
-        local goal = Over(f) and 1 or 0
+        local goal
+        if METER[name] then
+          local base = rawget(_G, METER[name])
+          local over = type(base) == "table" and type(base.IsMouseOver) == "function" and Over(base)
+          if over then goal = 1
+          elseif Fighting() then goal = 0.25
+          elseif K.calmAt and Now() - K.calmAt < 20 then goal = 1
+          else goal = 0 end
+        else
+          goal = Over(f) and 1 or 0
+        end
         local a = K.now[name] or 1
         if goal > a then a = math.min(goal, a + elapsed * 6) elseif goal < a then a = math.max(goal, a - elapsed * 3) end
         K.now[name] = a
@@ -30130,6 +30144,7 @@ function K.RemindersOn()
   return ok and on and true or false
 end
 O.On("PLAYER_REGEN_ENABLED", function()
+  K.calmAt = Now()
   if K.pending ~= nil then local off = K.pending K.pending = nil O.Try("corner reminders", K.Reminders, off) end
 end)
 -- asked for on 20 Dec ("and this guy gone too"): once, on a tidy screen
@@ -30142,8 +30157,8 @@ O.On("PLAYER_LOGIN", function()
 end)
 O.commands.tucktoggle = function()
   OwlHUDDB.tuck = OwlHUDDB.tuck == false
-  O.Print(OwlHUDDB.tuck and "the aura buttons and the menu and bag strip are tucked away. Point at that corner and they show. Their windows are on my wheel: pick Menus."
-    or "the aura buttons and the menu and bag strip are back in the corner.")
+  O.Print(OwlHUDDB.tuck and "the corners are tucked away: the aura buttons, the menu and bag strip, the layer box and the damage meter. Point at a corner and it shows. The meter also shows faint in a fight and full for a while after."
+    or "the corners are back as they were.")
 end
 O.commands.remindtoggle = function()
   if Fighting() then O.Print("not in a fight. Try again when it is over.") return end
@@ -30153,7 +30168,7 @@ O.commands.remindtoggle = function()
 end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Corners", {
-    { "Corner buttons tucked away (point to show)", "tucktoggle", function() return OwlHUDDB.tuck ~= false end },
+    { "Corners tucked away (point to show)", "tucktoggle", function() return OwlHUDDB.tuck ~= false end },
     { "MelloUI's round reminder button", "remindtoggle", function() return K.RemindersOn() end },
   } }
 end
