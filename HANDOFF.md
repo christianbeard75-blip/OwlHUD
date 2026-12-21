@@ -17,6 +17,17 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 223 (Claude): her nameplates ("ours of course"), `Owl.names`, "-- ---- her nameplates ----", `OwlHUDDB.names.on`
+  (once on a tidy screen), `/owl namestoggle`. Learned from MelloUI's Nameplates.lua: Forever's own nameplate already
+  draws the health numbers and percent, the cast bar and crowd-control icons; MelloUI only adds to it. So hers is a
+  dress on the game's plate, nothing replaced or hidden: on each attackable unit's plate
+  (`plate.UnitFrame.HealthBarsContainer.healthBar`, `plate.namePlateUnitToken`, never a forbidden one) a child frame
+  with four rim lines (gold; 2 thick on the target; orange/red by `UnitThreatSituation` when it is not secret), the
+  level in a circle at the bar's left end, a gold "!" disc at its right end when `O.QuestKind(unit)` says a quest needs
+  it (asked on add and half a second after QUEST_LOG_UPDATE, not on the half-second look). MelloUI's `Nameplates`
+  module off through its own switch (`names.took`). So of the losses I listed to him only MelloUI's own threat
+  colours, hide-at-full-health and plate sizes go; the health number STAYS (it is the game's). Test:
+  tests/harness-names.py. NOT yet seen: needs a look in a fight.
 - 222 (Claude): cleanse badges on her party plates: `ROWS.party1..4` (unit partyN, group "cure" HARMFUL|RAID, max 3,
   size 24, teal glow), placed by `R.Apply()` TOPLEFT at each `OwlHUDPartyN`'s TOPRIGHT 6, -8 while `party.on`
   (and `party.cure ~= false`); `P.Apply()` calls `Owl.rows.Apply()` once the plates stand; GROUP_ROSTER_UPDATE asks

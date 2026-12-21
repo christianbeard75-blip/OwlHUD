@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "racebar", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "tipstoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "racebar", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "tipstoggle", "namestoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 222, 150
+local BUILD, MEDIA_BUILD = 223, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31412,6 +31412,201 @@ end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Her tooltips", {
     { "Her tooltips (night-blue, gold rim)", "tipstoggle", function() return Wanted() end },
+  } }
+end
+end)() end
+
+-- ---- her nameplates ----
+do (function()
+-- (223) "ours of course". The bars over enemies' heads wore MelloUI's additions (its Nameplates module: quest marks,
+-- threat colours, name bands, its own plate sizes). Hers are a dress on the GAME's own nameplate, nothing replaced:
+-- the game still draws the health bar, its numbers, the name, the cast bar and its crowd-control icons, in a fight
+-- as out of one. On each plate of something you can attack she adds: a gold line round the health bar (thicker and
+-- bright on your target; orange or red while it is on you, when the game says so), the level in a circle at the
+-- bar's left end, and a gold disc with "!" at its right end on what a quest of yours still needs.
+-- Nothing of the game's is written to, moved or hidden. MelloUI's Nameplates module is switched off by its own
+-- switch while hers is on, and given back the same way.
+local N = { over = setmetatable({}, { __mode = "k" }), made = 0 }
+Owl.names = N
+local function DB() OwlHUDDB.names = type(OwlHUDDB.names) == "table" and OwlHUDDB.names or {} return OwlHUDDB.names end
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+local function Secret(v) return type(issecretvalue) == "function" and issecretvalue(v) and true or false end
+local function Wanted() return DB().on == true end
+local NIGHT, GOLD, ORANGE, RED = { 0.05, 0.04, 0.13 }, { 1, 0.82, 0.35 }, { 1, 0.6, 0.2 }, { 1, 0.3, 0.25 }
+local function Ask(name, ...)
+  local fn = rawget(_G, name)
+  if type(fn) ~= "function" then return nil end
+  local ok, v = pcall(fn, ...)
+  if not ok or Secret(v) then return nil end
+  return v
+end
+local function Forbidden(o)
+  local ok, v = pcall(function() return o.IsForbidden and o:IsForbidden() end)
+  return (not ok) or (v and true or false)
+end
+-- the game's health bar on a plate (the bar itself, else the box that holds it)
+local function Bar(plate)
+  local uf = type(plate) == "table" and rawget(plate, "UnitFrame") or nil
+  if type(uf) ~= "table" or Forbidden(uf) then return nil end
+  local box = uf.HealthBarsContainer
+  local bar = type(box) == "table" and box.healthBar or uf.healthBar
+  if type(bar) == "table" then return bar end
+  if type(box) == "table" then return box end
+  return nil
+end
+local function PlateOf(unit)
+  local C = rawget(_G, "C_NamePlate")
+  if type(C) ~= "table" or type(C.GetNamePlateForUnit) ~= "function" then return nil end
+  local ok, plate = pcall(C.GetNamePlateForUnit, unit)
+  if not ok or type(plate) ~= "table" or Forbidden(plate) then return nil end
+  return plate
+end
+-- her pieces on one plate, made the first time it is used (a plate is handed from one enemy to the next)
+local function Over(plate)
+  local o = N.over[plate]
+  if o then return o end
+  local bar = Bar(plate)
+  if not bar then return nil end
+  local K = Owl.look
+  local art = K and K.Ready and K.Ready() and true or false
+  o = CreateFrame("Frame", nil, plate)
+  o:SetAllPoints(bar)
+  pcall(function() o:SetFrameLevel((tonumber(Plain(bar:GetFrameLevel())) or 1) + 3) end)
+  o:EnableMouse(false)
+  o.edges = {}
+  for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true, 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", true, 0, -1 }, { "TOPLEFT", "BOTTOMLEFT", false, -1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", false, 1, 0 } }) do
+    local t = o:CreateTexture(nil, "OVERLAY")
+    t:SetPoint(spec[1], bar, spec[1], spec[4] + (spec[3] and -1 or 0), spec[5] + (spec[3] and 0 or 1))
+    t:SetPoint(spec[2], bar, spec[2], spec[4] + (spec[3] and 1 or 0), spec[5] + (spec[3] and 0 or -1))
+    if spec[3] then t:SetHeight(1) else t:SetWidth(1) end
+    t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.8)
+    t.flat = spec[3]
+    o.edges[i] = t
+  end
+  o.lvlDot = o:CreateTexture(nil, "OVERLAY", nil, 2)
+  o.lvlDot:SetSize(24, 24)
+  o.lvlDot:SetPoint("CENTER", bar, "LEFT", -4, 0)
+  if art then o.lvlDot:SetTexture(K.LK .. "dot.tga") o.lvlDot:SetVertexColor(NIGHT[1], NIGHT[2], NIGHT[3], 1)
+  else o.lvlDot:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 1) end
+  o.lvlRing = o:CreateTexture(nil, "OVERLAY", nil, 3)
+  o.lvlRing:SetSize(23, 23)
+  o.lvlRing:SetPoint("CENTER", o.lvlDot, "CENTER", 0, 0)
+  if art then o.lvlRing:SetTexture(K.LK .. "ring.tga") o.lvlRing:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1) else o.lvlRing:SetColorTexture(0, 0, 0, 0) end
+  o.lvl = o:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  pcall(o.lvl.SetFont, o.lvl, "Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+  o.lvl:SetPoint("CENTER", o.lvlDot, "CENTER", 0, 0)
+  o.lvl:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+  o.questDot = o:CreateTexture(nil, "OVERLAY", nil, 2)
+  o.questDot:SetSize(22, 22)
+  o.questDot:SetPoint("CENTER", bar, "RIGHT", 6, 0)
+  if art then o.questDot:SetTexture(K.LK .. "dot.tga") o.questDot:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+  else o.questDot:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) end
+  o.quest = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  pcall(o.quest.SetFont, o.quest, "Fonts\\FRIZQT__.TTF", 13, "")
+  o.quest:SetPoint("CENTER", o.questDot, "CENTER", 0, 0)
+  o.quest:SetTextColor(0.16, 0.1, 0)
+  o.quest:SetText("!")
+  o.questDot:Hide() o.quest:Hide()
+  N.over[plate] = o
+  N.made = N.made + 1
+  return o
+end
+-- what a plate shows now; `deep` asks the slow question too (is it a quest's)
+function N.Fill(unit, deep)
+  local plate = PlateOf(unit)
+  if not plate then return end
+  local on = Wanted() and Ask("UnitCanAttack", "player", unit) == true
+  local o = on and Over(plate) or N.over[plate]
+  if not o then return end
+  if not on then o:Hide() return end
+  o:Show()
+  local lvl = Ask("UnitLevel", unit)
+  o.lvl:SetText((type(lvl) == "number" and lvl > 0) and tostring(lvl) or "??")
+  if deep or o.unit ~= unit then
+    local q = OwlHUDDB.questMark ~= false and type(O.QuestKind) == "function" and O.QuestKind(unit) or nil
+    o.questDot:SetShown(q ~= nil) o.quest:SetShown(q ~= nil)
+  end
+  o.unit = unit
+  local mine = Ask("UnitIsUnit", unit, "target") == true
+  local threat = Ask("UnitThreatSituation", "player", unit)
+  local c = (threat == 3 and RED) or ((threat == 2 or threat == 1) and ORANGE) or GOLD
+  local wide = mine and 2 or 1
+  for _, t in ipairs(o.edges) do
+    t:SetColorTexture(c[1], c[2], c[3], mine and 1 or 0.75)
+    if t.flat then t:SetHeight(wide) else t:SetWidth(wide) end
+  end
+  if o.lvlRing.SetVertexColor then o.lvlRing:SetVertexColor(c[1], c[2], c[3], 1) end
+end
+local function Each(fn)
+  local C = rawget(_G, "C_NamePlate")
+  if type(C) ~= "table" or type(C.GetNamePlates) ~= "function" then return end
+  local ok, list = pcall(C.GetNamePlates)
+  if not ok or type(list) ~= "table" then return end
+  for _, plate in ipairs(list) do
+    local unit = type(plate) == "table" and not Forbidden(plate) and rawget(plate, "namePlateUnitToken") or nil
+    if type(unit) == "string" then fn(unit) end
+  end
+end
+function N.All(deep) Each(function(unit) O.Try("her nameplate", N.Fill, unit, deep) end) end
+O.On("NAME_PLATE_UNIT_ADDED", function(unit)
+  unit = Plain(unit)
+  if type(unit) == "string" and (Wanted() or N.made > 0) then O.Try("her nameplate", N.Fill, unit, true) end
+end)
+O.On("NAME_PLATE_UNIT_REMOVED", function(unit)
+  unit = Plain(unit)
+  if type(unit) ~= "string" then return end
+  local plate = PlateOf(unit)
+  local o = plate and N.over[plate]
+  if o then o.unit = nil o:Hide() end
+end)
+O.On("PLAYER_TARGET_CHANGED", function() if Wanted() then N.All(false) end end)
+O.On("QUEST_LOG_UPDATE", function() if Wanted() then N.deepAt = 0.5 end end)       -- many in a row: asked once, shortly
+N.driver = CreateFrame("Frame")
+N.acc = 0
+N.driver:SetScript("OnUpdate", function(_, elapsed)
+  if not Wanted() then return end
+  elapsed = tonumber(elapsed) or 0
+  if N.deepAt then
+    N.deepAt = N.deepAt - elapsed
+    if N.deepAt <= 0 then N.deepAt = nil N.All(true) end
+  end
+  N.acc = N.acc + elapsed
+  if N.acc < 0.5 then return end
+  N.acc = 0
+  N.All(false)
+end)
+local function Theirs(off)
+  local U = rawget(_G, "MelloUI")
+  if type(U) ~= "table" or type(U.SetModuleEnabled) ~= "function" or type(U.IsModuleEnabled) ~= "function" then return true end
+  if Fighting() then N.pending = true return false end
+  local ok, on = pcall(U.IsModuleEnabled, U, "Nameplates")
+  if not ok then return true end
+  if off and on then pcall(U.SetModuleEnabled, U, "Nameplates", false) DB().took = true
+  elseif not off and DB().took then pcall(U.SetModuleEnabled, U, "Nameplates", true) DB().took = nil end
+  return true
+end
+function N.Apply()
+  Theirs(Wanted())
+  if Wanted() then N.All(true) else for _, o in pairs(N.over) do pcall(o.Hide, o) end end
+end
+O.On("PLAYER_REGEN_ENABLED", function() if N.pending then N.pending = nil O.Try("her nameplates", N.Apply) end end)
+O.On("PLAYER_LOGIN", function()
+  if OwlHUDDB.tidy and DB().on == nil then DB().on = true end
+  if DB().on then
+    local function go() O.Try("her nameplates", N.Apply) end
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(1.3, go) else go() end
+  end
+end)
+O.commands.namestoggle = function()
+  if Fighting() then O.Print("not in a fight. Try again when it is over.") return end
+  DB().on = not Wanted()
+  N.Apply()
+  O.Print(DB().on and "my dress is on the enemies' nameplates: a gold line, the level in a circle, a gold \"!\" on quest targets. MelloUI's nameplate additions stand aside. /reload once so every plate settles."
+    or "MelloUI's nameplate additions are back. /reload once so every plate settles.")
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Her nameplates", {
+    { "Her dress on enemy nameplates", "namestoggle", function() return Wanted() end },
   } }
 end
 end)() end
