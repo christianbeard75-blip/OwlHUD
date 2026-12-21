@@ -17,6 +17,15 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 218 (Claude): his picks "1 2 then 4" (party frames, health twice, then bags/tooltips). (1) Her party plates
+  (`Owl.party`, "-- ---- her party plates ----", `OwlHUDDB.party.on` set once on a tidy screen, `/owl partytoggle`):
+  four `SecureUnitButtonTemplate` buttons `OwlHUDParty1..4` (unit partyN, left click target, right click menu,
+  `RegisterUnitWatch`), TOPLEFT 14, -330 stepping 52 down the left edge over Nel's box; round portrait, level circle,
+  name in class colour, health bar with % (secret values handed to the bar, `UnitHealthPercent` for the text), thin
+  power bar, Dead/Offline, alpha 0.55 out of range. Made only out of a fight. MelloUI's `GroupFrames` module off
+  through its own switch (`party.took`); `PartyFrame`/`CompactPartyFrame` driven to "hide". No cleanse badges on the
+  party yet (offered). (2) `OwlHUDDB.sidesFight` (set once, `/owl sidesfight`): QoL.lua's side bars show only in
+  combat, no longer for a mere target. Test: tests/harness-party.py. NOT yet seen. (4) bags and tooltips: not begun.
 - 217 (Claude): he meant the A/B/X/Y letters ("a x and all that look close to each other", "over lapping on other
   circles"), though he likes 216's LT/RT brackets. Each letter now sits dark on a disc of its button's colour
   (`b.keyDot`, lk_dot 20) on the outer edge of its own star: Y over the top star, B right of the right one, A under

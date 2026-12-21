@@ -413,6 +413,9 @@ local function UpdateSides()
   if O.Plain(UnitExists("target")) then
     hasTarget = O.Plain(UnitCanAttack("player", "target")) and not O.Plain(UnitIsDeadOrGhost("target")) and true or false
   end
+  -- (218) "health shown twice": with her plate at the top of the screen, the side bars wait for a real fight
+  -- (OwlHUDDB.sidesFight): a target alone no longer brings them out
+  if OwlHUDDB.sidesFight then hasTarget = false end
   if not (inCombat or hasTarget or O.unlocked) then sides:Hide(); return end
   sides:Show()
 

@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "remindtoggle", "maptoggle", "chattoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "sidesfight", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 217, 150
+local BUILD, MEDIA_BUILD = 218, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30969,6 +30969,281 @@ end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Her chat", {
     { "Her chat box (Chattynator off)", "chattoggle", function() return Wanted() end },
+  } }
+end
+end)() end
+
+-- ---- her party plates ----
+do (function()
+-- (218) The party's frames were MelloUI's (its GroupFrames module), standing on Nel's speech bubble. Hers: one small
+-- night-blue plate for each of the four others, down the left edge over Nel's box: round portrait with the level in
+-- a circle, the name in the class's colour, a health bar with its percentage, a thin power bar. They are real unit
+-- buttons (the game's SecureUnitButtonTemplate): a click targets, a right click opens the menu, and the game itself
+-- shows and hides each one as people come and go, in a fight too. Made and placed out of a fight only.
+-- With them on, MelloUI's GroupFrames module is switched off by its own switch (given back the same way) and the
+-- game's own party frames are kept out of sight.
+local P = { list = {} }
+Owl.party = P
+local function DB() OwlHUDDB.party = type(OwlHUDDB.party) == "table" and OwlHUDDB.party or {} return OwlHUDDB.party end
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+local function Secret(v) return type(issecretvalue) == "function" and issecretvalue(v) and true or false end
+local NIGHT, GOLD, GREEN, GREY = { 0.05, 0.04, 0.13 }, { 1, 0.82, 0.35 }, { 0.35, 0.85, 0.5 }, { 0.5, 0.5, 0.55 }
+local POWER = { [0] = { 0.38, 0.62, 1 }, [1] = { 0.9, 0.25, 0.25 }, [2] = { 1, 0.6, 0.2 }, [3] = { 1, 0.9, 0.3 } }
+local BAR = "Interface\\TargetingFrame\\UI-StatusBar"
+local WIDE, TALL, PORT, STEP = 168, 42, 38, 52
+local HOME = { x = 14, y = -330 }
+local function Wanted() return DB().on == true end
+local function Ask(name, ...)
+  local fn = rawget(_G, name)
+  if type(fn) ~= "function" then return nil end
+  local ok, v = pcall(fn, ...)
+  if not ok or Secret(v) then return nil end
+  return v
+end
+local function Raw(name, ...)
+  local fn = rawget(_G, name)
+  if type(fn) ~= "function" then return nil end
+  local ok, v = pcall(fn, ...)
+  if ok then return v end
+end
+local function Status(f, w, h, x, y)
+  local sb = CreateFrame("StatusBar", nil, f)
+  sb:SetSize(w, h)
+  sb:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
+  sb:SetStatusBarTexture(BAR)
+  sb.bg = sb:CreateTexture(nil, "BACKGROUND")
+  sb.bg:SetAllPoints()
+  sb.bg:SetColorTexture(0.03, 0.03, 0.09, 0.9)
+  return sb
+end
+local function Build(i)
+  local unit = "party" .. i
+  local f = CreateFrame("Button", "OwlHUDParty" .. i, UIParent, "SecureUnitButtonTemplate")
+  f.unit = unit
+  f:SetSize(WIDE, TALL)
+  if f.SetFrameStrata then f:SetFrameStrata("LOW") end
+  f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", HOME.x, HOME.y - (i - 1) * STEP)
+  f:SetAttribute("unit", unit)
+  f:SetAttribute("*type1", "target")
+  f:SetAttribute("*type2", "togglemenu")
+  if f.RegisterForClicks then f:RegisterForClicks("AnyUp") end
+  f.plate = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+  f.plate:SetPoint("TOPLEFT", f, "TOPLEFT", PORT / 2, -3)
+  f.plate:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 5)
+  f.plate:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.82)
+  f.edges = {}
+  for n, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+    local t = f:CreateTexture(nil, "BORDER")
+    t:SetPoint(spec[1], f.plate, spec[1], 0, 0)
+    t:SetPoint(spec[2], f.plate, spec[2], 0, 0)
+    if spec[3] then t:SetHeight(1) else t:SetWidth(1) end
+    t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.85)
+    f.edges[n] = t
+  end
+  f.disc = f:CreateTexture(nil, "ARTWORK", nil, 1)
+  f.disc:SetSize(PORT, PORT)
+  f.disc:SetPoint("LEFT", f, "LEFT", 0, 1)
+  f.disc:SetColorTexture(0.08, 0.07, 0.2, 1)
+  f.port = f:CreateTexture(nil, "ARTWORK", nil, 2)
+  f.port:SetSize(PORT - 6, PORT - 6)
+  f.port:SetPoint("CENTER", f.disc, "CENTER", 0, 0)
+  f.ring = f:CreateTexture(nil, "OVERLAY")
+  f.ring:SetSize(PORT + 4, PORT + 4)
+  f.ring:SetPoint("CENTER", f.disc, "CENTER", 0, 0)
+  f.ring:SetColorTexture(0, 0, 0, 0)
+  f.lvlDot = f:CreateTexture(nil, "OVERLAY", nil, 2)
+  f.lvlDot:SetSize(24, 24)
+  f.lvlDot:SetPoint("CENTER", f.disc, "BOTTOM", 0, 2)
+  f.lvlDot:SetColorTexture(0, 0, 0, 0)
+  f.lvlRing = f:CreateTexture(nil, "OVERLAY", nil, 3)
+  f.lvlRing:SetSize(23, 23)
+  f.lvlRing:SetPoint("CENTER", f.lvlDot, "CENTER", 0, 0)
+  f.lvlRing:SetColorTexture(0, 0, 0, 0)
+  f.lvl = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  pcall(f.lvl.SetFont, f.lvl, "Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+  f.lvl:SetPoint("CENTER", f.lvlDot, "CENTER", 0, 0)
+  f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  pcall(f.name.SetFont, f.name, "Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
+  f.name:SetPoint("TOPLEFT", f, "TOPLEFT", PORT + 6, -6)
+  f.name:SetWidth(WIDE - PORT - 12)
+  if f.name.SetJustifyH then f.name:SetJustifyH("LEFT") end
+  if f.name.SetWordWrap then f.name:SetWordWrap(false) end
+  f.hp = Status(f, WIDE - PORT - 12, 11, PORT + 6, -19)
+  f.hp.text = f.hp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  pcall(f.hp.text.SetFont, f.hp.text, "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+  f.hp.text:SetPoint("CENTER", f.hp, "CENTER", 0, 0)
+  f.mp = Status(f, WIDE - PORT - 12, 3, PORT + 6, -31)
+  return f
+end
+local function Dress(f)
+  if f.dressed ~= nil then return end
+  local K = Owl.look
+  f.dressed = K and K.Ready and K.Ready() or false
+  if not f.dressed then return end
+  f.disc:SetTexture(K.LK .. "badge.tga")
+  if f.disc.SetVertexColor then f.disc:SetVertexColor(1, 1, 1, 1) end
+  pcall(function()
+    local mask = f:CreateMaskTexture()
+    mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetPoint("CENTER", f.port, "CENTER", 0, 0)
+    mask:SetSize(PORT - 2, PORT - 2)
+    f.port:AddMaskTexture(mask)
+  end)
+  f.ring:SetTexture(K.LK .. "ring.tga")
+  if f.ring.SetVertexColor then f.ring:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1) end
+  f.lvlDot:SetTexture(K.LK .. "dot.tga")
+  if f.lvlDot.SetVertexColor then f.lvlDot:SetVertexColor(NIGHT[1], NIGHT[2], NIGHT[3], 1) end
+  f.lvlRing:SetTexture(K.LK .. "ring.tga")
+  if f.lvlRing.SetVertexColor then f.lvlRing:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1) end
+end
+-- who it is: the picture, the name in the class's colour, the level
+local function Who(f)
+  local unit = f.unit
+  if not Ask("UnitExists", unit) then return end
+  Dress(f)
+  if type(rawget(_G, "SetPortraitTexture")) == "function" then pcall(SetPortraitTexture, f.port, unit) end
+  local nm = Raw("UnitName", unit)
+  if nm ~= nil then pcall(f.name.SetText, f.name, nm) end
+  local _, class = Ask("UnitClass", unit)
+  local fn = rawget(_G, "UnitClass")
+  if type(fn) == "function" then local ok, _, file = pcall(fn, unit) if ok and not Secret(file) then class = file end end
+  local colors = rawget(_G, "RAID_CLASS_COLORS")
+  local c = type(colors) == "table" and type(class) == "string" and colors[class] or nil
+  if type(c) == "table" and c.r then f.name:SetTextColor(c.r, c.g, c.b) else f.name:SetTextColor(1, 1, 1) end
+  local lvl = Ask("UnitLevel", unit)
+  f.lvl:SetText((type(lvl) == "number" and lvl > 0) and tostring(lvl) or "??")
+end
+local function Fill(sb, cur, max)
+  if cur == nil or max == nil then return false end
+  return pcall(sb.SetMinMaxValues, sb, 0, max) and pcall(sb.SetValue, sb, cur) and true or false
+end
+-- the numbers, many times a second: handed to the bars unread when the game hides them
+local function Values(f)
+  local unit = f.unit
+  local gone = Ask("UnitIsConnected", unit) == false
+  local dead = not gone and Ask("UnitIsDeadOrGhost", unit) == true
+  local cur, max = Raw("UnitHealth", unit), Raw("UnitHealthMax", unit)
+  Fill(f.hp, cur, max)
+  local col = (gone or dead) and GREY or GREEN
+  f.hp:SetStatusBarColor(col[1], col[2], col[3])
+  if gone then f.hp.text:SetText("Offline")
+  elseif dead then f.hp.text:SetText("Dead")
+  elseif not Secret(cur) and not Secret(max) and type(cur) == "number" and type(max) == "number" and max > 0 then
+    f.hp.text:SetText(math.floor(cur / max * 100 + 0.5) .. "%")
+  else
+    local shown = false
+    local hp, cc = rawget(_G, "UnitHealthPercent"), rawget(_G, "CurveConstants")
+    if type(hp) == "function" and type(cc) == "table" and cc.ScaleTo100 then
+      local ok, pct = pcall(hp, unit, true, cc.ScaleTo100)
+      if ok and pct ~= nil and pcall(f.hp.text.SetFormattedText, f.hp.text, "%d%%", pct) then shown = true end
+    end
+    if not shown then f.hp.text:SetText("") end
+  end
+  local kind = Ask("UnitPowerType", unit)
+  local pc = POWER[type(kind) == "number" and kind or 0] or POWER[0]
+  f.mp:SetStatusBarColor(pc[1], pc[2], pc[3])
+  Fill(f.mp, Raw("UnitPower", unit), Raw("UnitPowerMax", unit))
+  -- too far to reach: fainter (alpha is free in a fight)
+  local near = Ask("UnitInRange", unit)
+  f:SetAlpha((near == false and not gone) and 0.55 or 1)
+end
+-- the game's own party frames, out of sight while hers stand (and back when they do not)
+local GAMES = { "PartyFrame", "CompactPartyFrame" }
+local function Games(hide)
+  local drive, undrive = rawget(_G, "RegisterStateDriver"), rawget(_G, "UnregisterStateDriver")
+  for _, name in ipairs(GAMES) do
+    local g = rawget(_G, name)
+    if type(g) == "table" then
+      if hide and type(drive) == "function" then
+        if pcall(drive, g, "visibility", "hide") then P.hid = P.hid or {} P.hid[name] = true end
+      elseif not hide and P.hid and P.hid[name] and type(undrive) == "function" then
+        pcall(undrive, g, "visibility")
+        P.hid[name] = nil
+        pcall(g.Show, g)
+      end
+    end
+  end
+end
+local function Theirs(off)
+  local U = rawget(_G, "MelloUI")
+  if type(U) ~= "table" or type(U.SetModuleEnabled) ~= "function" or type(U.IsModuleEnabled) ~= "function" then return end
+  local ok, on = pcall(U.IsModuleEnabled, U, "GroupFrames")
+  if not ok then return end
+  if off and on then pcall(U.SetModuleEnabled, U, "GroupFrames", false) DB().took = true
+  elseif not off and DB().took then pcall(U.SetModuleEnabled, U, "GroupFrames", true) DB().took = nil end
+end
+-- on or off, out of a fight (the plates are the game's protected buttons)
+function P.Apply()
+  if Fighting() then P.pending = true return false end
+  P.pending = nil
+  local on = Wanted()
+  if on and #P.list == 0 then
+    for i = 1, 4 do
+      local ok, f = pcall(Build, i)
+      if ok and f then P.list[i] = f else P.fault = tostring(f) break end
+    end
+  end
+  local watch, unwatch = rawget(_G, "RegisterUnitWatch"), rawget(_G, "UnregisterUnitWatch")
+  for _, f in ipairs(P.list) do
+    if on then
+      if not f.watched and type(watch) == "function" then pcall(watch, f) f.watched = true end
+    else
+      if f.watched and type(unwatch) == "function" then pcall(unwatch, f) f.watched = nil end
+      pcall(f.Hide, f)
+    end
+  end
+  Theirs(on)
+  Games(on)
+  DB().seen = (on and "on" or "off") .. ", plates " .. #P.list .. (P.fault and (", fault: " .. P.fault:sub(1, 80)) or "")
+  if on then for _, f in ipairs(P.list) do O.Try("party who", Who, f) end end
+  return true
+end
+P.driver = CreateFrame("Frame")
+P.acc, P.slow = 0, 0
+P.driver:SetScript("OnUpdate", function(_, elapsed)
+  if not Wanted() or #P.list == 0 then return end
+  P.acc = P.acc + (tonumber(elapsed) or 0)
+  if P.acc < 0.1 then return end
+  P.slow = P.slow + P.acc
+  P.acc = 0
+  local again = P.slow >= 2
+  if again then P.slow = 0 end
+  for _, f in ipairs(P.list) do
+    local ok, shown = pcall(f.IsShown, f)
+    if ok and shown then
+      if again then O.Try("party who", Who, f) end
+      O.Try("party values", Values, f)
+    end
+  end
+end)
+for _, ev in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "UNIT_NAME_UPDATE", "UNIT_PORTRAIT_UPDATE" }) do
+  O.On(ev, function() if Wanted() then for _, f in ipairs(P.list) do O.Try("party who", Who, f) end end end)
+end
+O.On("PLAYER_REGEN_ENABLED", function() if P.pending then O.Try("party", P.Apply) end end)
+O.On("PLAYER_LOGIN", function()
+  if OwlHUDDB.tidy and DB().on == nil then DB().on = true end
+  -- (218) and the side bars wait for a fight, once, on a tidy screen ("health shown twice")
+  if OwlHUDDB.tidy and OwlHUDDB.sidesFight == nil then OwlHUDDB.sidesFight = true end
+  if DB().on then
+    local function go() O.Try("party", P.Apply) end
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(1.5, go) else go() end
+  end
+end)
+O.commands.partytoggle = function()
+  if Fighting() then O.Print("not in a fight. Try again when it is over.") return end
+  DB().on = not Wanted()
+  P.Apply()
+  O.Print(DB().on and "my party plates are on, down the left edge; MelloUI's party frames stand aside. Click one to target, right-click for the menu."
+    or "MelloUI's party frames are back. /reload once so everything settles.")
+end
+O.commands.sidesfight = function()
+  OwlHUDDB.sidesFight = not OwlHUDDB.sidesFight
+  O.Print(OwlHUDDB.sidesFight and "the side bars by your character show only in a fight." or "the side bars show in a fight and whenever you have something to attack targeted.")
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Her party", {
+    { "Her party plates", "partytoggle", function() return Wanted() end },
+    { "Side bars only in a fight", "sidesfight", function() return OwlHUDDB.sidesFight == true end },
   } }
 end
 end)() end
