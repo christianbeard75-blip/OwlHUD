@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 21 Dec, 00:54 (Claude): he confirms 220/221 in his game by word, not by my screenshot: the quest tag on the
+  target plate, her tooltips, and the Party and Guild chat tabs are "all there", and he likes them. Standing as of
+  build 221: hers are the minimap, quest plate and title, chat box and tabs, plates with level circles and quest tag,
+  party plates, cooldown row, buff rows, controller bar with brackets and letter discs, experience bar, tooltips.
+  Off: Chattynator (unticked by him), MelloUI's MinimapPanel, Services, QuestTracker, Reminders, GroupFrames, Tooltip
+  modules and its race bar. Still MelloUI's by his choice: the bag window (he needs its sorting). Still MelloUI's and
+  untouched: enemy nameplates, action bars behind her controller bar, stance/micro/bag strips (tucked).
 - 221 (Claude): "2nd dps meter gone plz": MelloUI's race bar ("Current DPS", its Meter module's setting `bar`) off
   once through `MelloUI:NotifySettingChanged("Meter", "bar", false)` (`raceStep`; Settings line / `/owl racebar` flips
   it). Bags: he keeps MelloUI's bag window ("i need sorting so mello"); ours would need its own sorting. And "those bag icons are gone if i wanna switch out my bags": the tucked corner comes out for 20 s
