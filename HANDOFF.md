@@ -17,6 +17,17 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 188 (Claude): plates as Christian asked after seeing them low ("i have to look down a lil too much", "a top me bar
+  to see my percentage of mana and health at all times"): in takeover, his plate is small (0.8) at the top middle with a
+  mana % on its bar, the target's stands beside the character (CENTER 330, -30). Compass sits under whichever player
+  frame is top-middle. `FromAura` now also knows the buff box by name (BuffFrameTooltip has no owner), so the box that
+  "cycled by itself" out of a fight is closed. FOUND: against an elite the buff row showed nothing though he had six
+  buffs (pill back after the fight): `C_UnitAuras.GetAuraDataByIndex` seems to answer nothing in some fights. Now the row
+  is left as it stood in such a fight (`U.blindNow`, `OwlHUDDB.auras.blind`), and after one, if hers was the only row,
+  MelloUI's row is handed back and hers put away (`handedBack`). `U.Probe` writes what each aura API answers to
+  `OwlHUDDB.auraLog`: READ IT after his next fights. If nothing answers in blind fights, her rows must be rebuilt on the
+  game's own AuraContainer (as MelloUI's are, Modules/Auras.lua NewContainer). The target plate's badge rows have the
+  same blindness.
 - 187 (Claude): her plates can stand in for MelloUI's player and target frames (`F.TakeOver`, `/owl frames takeover`,
   Settings: Your screen). Theirs are only made see-through, every frame (`MelloUI_API.UnitFrame(unit):SetAlpha(0)` for
   player, target, targettarget; alpha is not protected, so it works in fights and nothing of theirs is hidden, moved or

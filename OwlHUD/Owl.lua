@@ -21584,6 +21584,12 @@ end
 -- buff with nobody pointing at it is closed. What was found is written down (OwlHUDDB.tipLog) so it can be read later.
 function Owl.auraTips.FromAura(tip)
   local found = false
+  -- the game's own buff box (BuffFrameTooltip, found by the log) hangs from nothing: it is known by its name
+  pcall(function()
+    local name = Plain(tip:GetName())
+    if type(name) == "string" and (name:find("Buff") or name:find("Aura")) then found = true end
+  end)
+  if found then return true end
   pcall(function()
     local f = tip:GetOwner()
     for _ = 1, 4 do
@@ -23325,7 +23331,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 187, 150
+local BUILD, MEDIA_BUILD = 188, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27713,17 +27719,19 @@ f:Hide()
 -- sits in the middle of it: then just under that, and back up to the top the day that frame is gone.
 function C.Top()
   local y = 14
-  pcall(function()
-    local api = rawget(_G, "MelloUI_API")
-    local pf = api and api.UnitFrame and api.UnitFrame("player")
-    if type(pf) ~= "table" or not pf:IsShown() then return end
-    if (tonumber(pf:GetAlpha()) or 1) < 0.05 then return end            -- made see-through (her plates stand in for it)
-    local k = pf:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    local l, r, b, t = pf:GetLeft() * k, pf:GetRight() * k, pf:GetBottom() * k, pf:GetTop() * k
-    local mid, top = UIParent:GetWidth() / 2, UIParent:GetHeight()
-    local half = WIDE * (tonumber(DB().scale) or 1) / 2
-    if r > mid - half and l < mid + half and top - t < 90 then y = (top - b) + 10 end
-  end)
+  local api = rawget(_G, "MelloUI_API")
+  local okT, theirs = pcall(function() return api.UnitFrame("player") end)
+  for _, pf in ipairs({ okT and theirs or false, rawget(_G, "OwlHUDPlayerPlate") or false }) do
+    pcall(function()
+      if type(pf) ~= "table" or not pf:IsShown() then return end
+      if (tonumber(pf:GetAlpha()) or 1) < 0.05 then return end            -- made see-through (her plates stand in for it)
+      local k = pf:GetEffectiveScale() / UIParent:GetEffectiveScale()
+      local l, r, b, t = pf:GetLeft() * k, pf:GetRight() * k, pf:GetBottom() * k, pf:GetTop() * k
+      local mid, top = UIParent:GetWidth() / 2, UIParent:GetHeight()
+      local half = WIDE * (tonumber(DB().scale) or 1) / 2
+      if r > mid - half and l < mid + half and top - t < 90 then y = math.max(y, (top - b) + 10) end
+    end)
+  end
   return y
 end
 local function Place()
@@ -28164,6 +28172,16 @@ function U.Refresh()
   if not on and not free then good:Hide() bad:Hide() return end
   local kept, bigs, longs = {}, {}, {}
   local buffs = on and Read("HELPFUL") or {}
+  -- Some fights tell an addon nothing at all about your buffs (seen 20 Dec against an elite: six buffs before, none
+  -- during, six after). Then the row is left as it stood, not emptied, and the fight is remembered as a blind one.
+  local fighting = type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false
+  if on then
+    if not fighting then U.calm = #buffs U.blindNow = nil
+    elseif #buffs == 0 and (U.calm or 0) > 0 then
+      if not U.blindNow then U.blindNow = true DB().blind = (tonumber(DB().blind) or 0) + 1 end
+      return
+    end
+  end
   for _, a in ipairs(buffs) do
     if Kind(a, kept) == "short" and #bigs < MAXBIG then bigs[#bigs + 1] = a elseif #longs < MAXLONG then longs[#longs + 1] = a end
   end
@@ -28237,6 +28255,41 @@ function U.Refresh()
   U.stats.buffs, U.stats.big, U.stats.long, U.stats.bad = #buffs, #bigs, #longs, n
 end
 
+-- What each way of asking about your buffs answers, written down when it changes (OwlHUDDB.auraLog), so the ways that
+-- still work in a blind fight can be found and used.
+local probeAt, probeWas = 0, nil
+function U.Probe()
+  local A = rawget(_G, "C_UnitAuras")
+  local function count(fn) local n = 0 for i = 1, 40 do local ok, v = pcall(fn, i) if not ok or v == nil then break end n = i end return n end
+  local parts = {}
+  parts[#parts + 1] = (type(InCombatLockdown) == "function" and Plain(InCombatLockdown())) and "fight" or "calm"
+  pcall(function() local S = rawget(_G, "C_Secrets") parts[#parts + 1] = "secretFlag=" .. tostring(S and S.ShouldAurasBeSecret and Plain(S.ShouldAurasBeSecret())) end)
+  parts[#parts + 1] = "byIndex=" .. (A and A.GetAuraDataByIndex and count(function(i) return A.GetAuraDataByIndex("player", i, "HELPFUL") end) or "none")
+  parts[#parts + 1] = "buffData=" .. (A and A.GetBuffDataByIndex and count(function(i) return A.GetBuffDataByIndex("player", i) end) or "none")
+  pcall(function()
+    if not (A and A.GetAuraSlots) then parts[#parts + 1] = "slots=none" return end
+    local r = { A.GetAuraSlots("player", "HELPFUL") }
+    local first = r[2] and A.GetAuraDataBySlot and A.GetAuraDataBySlot("player", r[2]) or nil
+    parts[#parts + 1] = "slots=" .. math.max(0, #r - 1) .. " first=" .. type(first) .. ((type(first) == "table" and Secret(first.name)) and "(hidden)" or "")
+  end)
+  pcall(function()
+    if not (A and A.GetUnitAuras) then parts[#parts + 1] = "list=none" return end
+    local l = A.GetUnitAuras("player", "HELPFUL")
+    parts[#parts + 1] = "list=" .. (type(l) == "table" and #l or type(l))
+  end)
+  local old = rawget(_G, "UnitAura") or rawget(_G, "UnitBuff")
+  parts[#parts + 1] = "old=" .. (type(old) == "function" and count(function(i) return (old("player", i, "HELPFUL")) end) or "none")
+  pcall(function() local c = UnitClassification("target") parts[#parts + 1] = "target=" .. tostring(Plain(c)) end)
+  local line = table.concat(parts, " ")
+  if line == probeWas then return end
+  probeWas = line
+  if type(OwlHUDDB.auraLog) ~= "table" then OwlHUDDB.auraLog = {} end
+  local log = OwlHUDDB.auraLog
+  local stamp = ""
+  pcall(function() stamp = date("%H:%M:%S") .. " " end)
+  log[#log + 1] = stamp .. line
+  while #log > 16 do table.remove(log, 1) end
+end
 local slow, quick, lastX, lastY = 0, 0, nil, nil
 local driver = CreateFrame("Frame")
 driver:SetScript("OnUpdate", function(_, e)
@@ -28244,6 +28297,7 @@ driver:SetScript("OnUpdate", function(_, e)
   quick, slow = quick + e, slow + e
   if quick < 0.1 then return end
   quick = 0
+  if Now() - probeAt > 2 then probeAt = Now() O.Try("aura probe", U.Probe) end
   if type(GetCursorPosition) == "function" then
     local ok, x, y = pcall(GetCursorPosition)
     if ok and (x ~= lastX or y ~= lastY) then lastX, lastY = x, y U.movedAt = Now() end
@@ -28311,6 +28365,14 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_REGEN_ENABLED" and U.pendingGame ~= nil then U.GameRows(U.pendingGame) end
+  -- after a blind fight, while hers is the only buff row: the other interface's row (which the game draws itself, so
+  -- it is never blind) comes back, and hers steps aside until she can see in such fights too
+  if event == "PLAYER_REGEN_ENABLED" and U.blindNow and DB().takeover then
+    if U.TakeOver(false, true) then
+      DB().handedBack, DB().on = true, false
+      Print("I could not see your buffs in that fight: the game told addons nothing. So the other buff row is back, and mine is put away until I can see in fights like that too.")
+    end
+  end
   if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
     -- after a reload the other interface remembers its row is off, so the game's own bars would be back: put them away
     if DB().takeover and DB().on ~= false then
@@ -28339,6 +28401,7 @@ O.commands.auras = function(arg)
     U.dirty = true
     Print(cmd == "on" and "on. Short buffs are badges, long ones are counted; debuffs stand beside you." or "off.")
   elseif cmd == "takeover" or cmd == "only" or cmd == "handback" then
+    DB().handedBack = nil
     U.TakeOver(cmd ~= "handback" and not DB().takeover)
   elseif cmd == "move" or cmd == "unlock" or cmd == "lock" then
     U.unlocked = cmd ~= "lock" and not U.unlocked
@@ -28355,12 +28418,13 @@ O.commands.auras = function(arg)
       .. ".  The game is hiding the numbers right now: " .. (Hidden() and "yes" or "no")
       .. ".  Hidden times shown through: the game's clock " .. s.object .. ", expiry " .. s.expiry .. ".  Debuffs whose kind was hidden: " .. s.hiddenCure .. ", pictures refused: " .. s.noPicture
       .. ".  [duration " .. has(C_UnitAuras, "GetAuraDuration") .. ", colour " .. has(C_UnitAuras, "GetAuraDispelTypeColor") .. ", curve " .. has(rawget(_G, "C_CurveUtil"), "CreateColorCurve") .. "]"
+      .. "  Blind fights so far: " .. tostring(DB().blind or 0) .. (DB().handedBack and " (the row was handed back after one)" or "")
       .. "  Standing in for the other interface's row: " .. (DB().takeover and "yes" or "no") .. (U.theirErr and (" (its switch said: " .. U.theirErr .. ")") or "")
       .. "  /owl auras on | off | takeover | move | reset")
   end
 end
 O.commands.aurastoggle = function() O.commands.auras(DB().on == false and "on" or "off") end
-O.commands.aurastake = function() U.TakeOver(not DB().takeover) end
+O.commands.aurastake = function() DB().handedBack = nil U.TakeOver(not DB().takeover) end
 if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buffs and debuffs", {
   { "Her tidy buffs and debuffs (badges with draining rings)", "aurastoggle", function() return DB().on ~= false end },
   { "Hers is the only buff row (the other one is put away)", "aurastake", function() return DB().takeover == true end },
@@ -28475,6 +28539,10 @@ local function Build(unit, name, flip)
   pcall(f.hp.text.SetFont, f.hp.text, "Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
   f.hp.text:SetPoint("CENTER", f.hp, "CENTER", 0, 0)
   f.mp = Status(7, -46)
+  -- your own mana as a number too, small, on its bar (yours only: an enemy's is rarely worth reading)
+  f.mp.text = f.mp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  pcall(f.mp.text.SetFont, f.mp.text, "Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+  f.mp.text:SetPoint("CENTER", f.mp, "CENTER", 0, 0)
   f.cast = Status(4, -56)
   f.cast:SetStatusBarColor(0.85, 0.7, 1)
   f.cast:Hide()
@@ -28501,10 +28569,12 @@ local me, it = Build("player", "OwlHUDPlayerPlate", false), Build("target", "Owl
 
 local function Place()
   -- standing in for the other interface's two frames (F.TakeOver): low on the screen, either side of the buff row
-  local homes = DB().takeover and { { me, "BOTTOM", -380, 232 }, { it, "BOTTOM", 380, 232 } } or { { me, "CENTER", -340, -200 }, { it, "CENTER", 340, -200 } }
+  -- (188, as asked: yours small at the top middle, to glance at before a fight; your target's beside your character,
+  -- level with it, so neither needs a look down to the bottom of the screen)
+  local scale = tonumber(DB().scale) or (DB().takeover and 0.8 or 1)
+  local homes = DB().takeover and { { me, "TOP", 0, -(10 + 41 * scale) }, { it, "CENTER", 330, -30 } } or { { me, "CENTER", -340, -200 }, { it, "CENTER", 340, -200 } }
   for _, set in ipairs(homes) do
     local f, pos = set[1], DB()[set[1].unit .. "Pos"]
-    local scale = tonumber(DB().scale) or 1
     f:SetScale(scale)
     f:ClearAllPoints()
     if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
@@ -28675,7 +28745,23 @@ local function Values(f)
   local pc = POWER[type(kind) == "number" and kind or 0] or POWER[0]
   f.mp:SetStatusBarColor(pc[1], pc[2], pc[3])
   local pmax = Raw("UnitPowerMax", unit)
-  if Fill(f.mp, Raw("UnitPower", unit), pmax) and not (not Secret(pmax) and pmax == 0) then f.mp:Show() else f.mp:Hide() end
+  local pcur = Raw("UnitPower", unit)
+  if Fill(f.mp, pcur, pmax) and not (not Secret(pmax) and pmax == 0) then f.mp:Show() else f.mp:Hide() end
+  if unit == "player" then
+    local said = false
+    if not Secret(pcur) and not Secret(pmax) and type(pcur) == "number" and type(pmax) == "number" and pmax > 0 then
+      f.mp.text:SetText(math.floor(pcur / pmax * 100 + 0.5) .. "%") said = true
+    else
+      local pp, cc = rawget(_G, "UnitPowerPercent"), rawget(_G, "CurveConstants")
+      if type(pp) == "function" and type(cc) == "table" and cc.ScaleTo100 then
+        local ok, pct = pcall(pp, unit, type(kind) == "number" and kind or 0, true, cc.ScaleTo100)
+        if ok and pct ~= nil and pcall(f.mp.text.SetFormattedText, f.mp.text, "%d%%", pct) then said = true end
+      end
+    end
+    if not said then f.mp.text:SetText("") end
+  else
+    f.mp.text:SetText("")
+  end
   Cast(f)
   if unit == "target" then
     local H = Owl.hammer
@@ -29332,7 +29418,9 @@ local function Tidy(on)
     if type(p) == "table" then hearts:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else hearts:SetPoint("CENTER", UIParent, "CENTER", 0, -150) end
   end
   if Owl.compass and Owl.compass.Place then O.Try("tidy compass", Owl.compass.Place) end
-  if Owl.auras and Owl.auras.TakeOver then O.Try("tidy buffs", Owl.auras.TakeOver, on, true) end
+  -- (not taken again by this switch once it was handed back after a blind fight: see the buff row's own notes)
+  local handed = type(db.auras) == "table" and db.auras.handedBack
+  if Owl.auras and Owl.auras.TakeOver and not (on and handed) then O.Try("tidy buffs", Owl.auras.TakeOver, on, true) end
   O.Print(on and "tidy screen |cff40ff40on|r: hearts and the clock retired, your level line by the experience bar, compass up top, hers the only buff row. The same switch puts it all back."
     or "tidy screen |cffff4040off|r: everything is back where it was.")
 end
@@ -29369,6 +29457,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Your plate now sits small at the top middle with your mana as a number too, and the plate of your target stands beside your character, so neither needs a look down. The buff box that cycled by itself out of a fight is closed as well.",
   "New switch: her plates can be your only player and target frames (Settings, Your screen, third line). They sit low, either side of your buffs; the other frames are left working but made see-through, and the same line brings them back.",
   "The boxes in fights, again: this time every box of that kind is watched every frame, not only the usual one, and a buff box left hanging with nobody pointing at it is closed. What it finds is written down, so if one still gets through I can read exactly which it was.",
   "New: her controller bar. Two constellations: the left stars are what your buttons do with LT held, the right stars with RT. Hold a trigger and its stars turn gold; nothing moves. Settings, Your screen, second line switches it on (and the other bars off); the same line switches back. Your buttons themselves are not touched.",
