@@ -17,6 +17,11 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 233 (Claude): "the chat thing look when i hover ... it takes a lil for it to appear": in two shots of the chat
+  (mouse away, then hovering) no tab was in sight at all; the game shows chat tabs only after the mouse rests on the
+  chat. `C.Tabs2(true)` raises the game's `CHAT_FRAME_TAB_SELECTED/NORMAL/ALERTING_NOMOUSE_ALPHA` (1 / 0.8 / 1), calls
+  `FCFTab_UpdateAlpha` on every window and restores them when her chat goes off; the tick also lifts a shown tab's
+  alpha if it is below that. NOT yet seen.
 - 232 (Claude): "how do i get this thing on the left side to go away": the game's `CompactRaidFrameManager` (the
   tall strip with a button at the left edge while grouped) came back when MelloUI's GroupFrames went off; it joins
   PartyFrame and CompactPartyFrame in the party module's `GAMES` (driven to "hide" while her party plates stand).

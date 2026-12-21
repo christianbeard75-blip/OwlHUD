@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 232, 150
+local BUILD, MEDIA_BUILD = 233, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30825,12 +30825,35 @@ local function Front(list)
   end
   return nil
 end
+-- (233) "the chat thing ... when i hover ... it takes a lil for it to appear": the game keeps the chat's tabs out of
+-- sight until the mouse has rested on the chat for a moment, and on a controller the mouse rarely does. Hers are
+-- always in sight: the game's own numbers for how faint a tab is with the mouse away are raised (the tab in front
+-- full, the others a little softer), and put back when her chat is switched off.
+local FAINT = { CHAT_FRAME_TAB_SELECTED_NOMOUSE_ALPHA = 1, CHAT_FRAME_TAB_NORMAL_NOMOUSE_ALPHA = 0.8, CHAT_FRAME_TAB_ALERTING_NOMOUSE_ALPHA = 1 }
+function C.Tabs2(show)
+  if show and not C.faintWas then
+    C.faintWas = {}
+    for name, v in pairs(FAINT) do
+      local old = rawget(_G, name)
+      C.faintWas[name] = type(old) == "number" and old or false
+      rawset(_G, name, v)
+    end
+  elseif not show and C.faintWas then
+    for name, old in pairs(C.faintWas) do if old then rawset(_G, name, old) end end
+    C.faintWas = nil
+  else
+    return
+  end
+  local update = rawget(_G, "FCFTab_UpdateAlpha")
+  if type(update) == "function" then for _, w in ipairs(Windows()) do pcall(update, w.f) end end
+end
 function C.Tick()
   local on = Wanted() and not Loaded(THEIRS)
   if not on then
     if C.dressed then C.Undress() end
     return
   end
+  if not C.faintWas then O.Try("her chat tabs shown", C.Tabs2, true) end
   if not C.dressed then C.placeAt = 10 end   -- a second after her look goes on: the game has laid its windows by then
   C.dressed = true
   if C.placeAt then
@@ -30857,6 +30880,14 @@ function C.Tick()
     local tab = rawget(_G, name .. "Tab")
     if type(tab) == "table" then
       for _, key in ipairs(TAB) do Alpha(Part(tab, name .. "Tab", key), 0) end
+      -- (233) should the game's own numbers not reach a tab, it is brought into sight here (a shown tab only)
+      pcall(function()
+        if tab:IsShown() then
+          local a = Plain(tab:GetAlpha())
+          local want = f == front and 1 or 0.8
+          if type(a) == "number" and a < want - 0.05 then tab:SetAlpha(want) end
+        end
+      end)
       local text = Part(tab, name .. "Tab", "Text")
       if text and type(text.SetTextColor) == "function" then
         if f == front then pcall(text.SetTextColor, text, GOLD[1], GOLD[2], GOLD[3]) else pcall(text.SetTextColor, text, 0.72, 0.74, 0.9) end
@@ -31022,6 +31053,7 @@ function C.Tabs()
 end
 function C.Undress()
   C.dressed, C.front = nil, nil
+  O.Try("her chat tabs shown", C.Tabs2, false)
   if C.plate then C.plate:Hide() end
   for _, w in ipairs(Windows()) do
     Alpha(rawget(_G, w.name .. "ButtonFrame"), 1)
