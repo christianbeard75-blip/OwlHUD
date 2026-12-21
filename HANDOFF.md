@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 209 (Claude): (1) 208 failed too: AddOns.txt untouched, Chattynator still loaded; he is unticking it by hand
+  in the game's AddOns window. `Addon()` now tries DisableAddOn/EnableAddOn with no character, the name and the GUID,
+  saves after each and READS `GetAddOnEnableState` after: true only when the list says what was asked. Whether any
+  form works in this client is still unknown. (2) Plates: the level stands in a circle of its own at the foot of the
+  portrait (`f.lvlDot` lk_dot night-blue 34, `f.lvlRing` lk_ring in the plate's tone 33, number FRIZQT 14): "maybe a
+  circle for the level and number on it to see better". NOT yet seen.
 - 208 (Claude): 207 did nothing in the game ("i did two reloads nothing"): `chat.on`/`chat.took` were set but
   AddOns.txt still said `Chattynator: enabled` and was last written 10 Dec. `DisableAddOn` alone is forgotten at the
   /reload; `C_AddOns.SaveAddOns()` is called after it now, and each login with hers on and Chattynator still loaded

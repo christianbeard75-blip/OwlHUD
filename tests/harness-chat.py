@@ -36,9 +36,16 @@ ChatFrameMenuButton = obj()
 function Plain(v) return v end
 function InCombatLockdown() return false end
 function UnitName() return "Owlishi" end
+function UnitGUID() return "Player-91-0ABC" end
+unpack = unpack or table.unpack
+enabledFor = "guid"     -- this game's list only listens to the GUID form
 loaded, switched = { Chattynator = true }, {}
-C_AddOns = { IsAddOnLoaded = function(n) return loaded[n] end, DisableAddOn = function(n, who) switched[#switched + 1] = "off " .. n .. " " .. tostring(who) end,
-  EnableAddOn = function(n, who) switched[#switched + 1] = "on " .. n end, SaveAddOns = function() switched[#switched + 1] = "saved" end }
+listed = true
+C_AddOns = { IsAddOnLoaded = function(n) return loaded[n] end,
+  DisableAddOn = function(n, who) switched[#switched + 1] = "off " .. tostring(who) if who == "Player-91-0ABC" then listed = false end end,
+  EnableAddOn = function(n, who) switched[#switched + 1] = "on " .. tostring(who) if who == "Player-91-0ABC" then listed = true end end,
+  SaveAddOns = function() switched[#switched + 1] = "saved" end,
+  GetAddOnEnableState = function(n, who) return listed and 2 or 0 end }
 O = { commands = {}, Print = function(m) said[#said + 1] = m end, On = function(e, fn) hooks[e] = hooks[e] or {} table.insert(hooks[e], fn) end,
   Try = function(l, fn, ...) local ok, e = pcall(fn, ...) if not ok then errs[#errs + 1] = l .. ": " .. tostring(e) end end }
 Owl = { moreSets = {} }

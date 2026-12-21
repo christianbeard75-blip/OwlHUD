@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 208, 150
+local BUILD, MEDIA_BUILD = 209, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28634,9 +28634,19 @@ local function Build(unit, name, flip)
   f.ring:SetSize(PORT + 6, PORT + 6)
   f.ring:SetPoint("CENTER", f.disc, "CENTER", 0, 0)
   f.ring:SetColorTexture(0, 0, 0, 0)
+  -- (209) "maybe a circle for the level and number on it to see better": a night-blue dot with a ring of the
+  -- plate's colour at the foot of the portrait, and the number larger on it
+  f.lvlDot = f:CreateTexture(nil, "OVERLAY", nil, 2)
+  f.lvlDot:SetSize(34, 34)
+  f.lvlDot:SetPoint("CENTER", f.disc, "BOTTOM", 0, 1)
+  f.lvlDot:SetColorTexture(0, 0, 0, 0)
+  f.lvlRing = f:CreateTexture(nil, "OVERLAY", nil, 3)
+  f.lvlRing:SetSize(33, 33)
+  f.lvlRing:SetPoint("CENTER", f.lvlDot, "CENTER", 0, 0)
+  f.lvlRing:SetColorTexture(0, 0, 0, 0)
   f.lvl = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  pcall(f.lvl.SetFont, f.lvl, "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
-  f.lvl:SetPoint("CENTER", f.disc, "BOTTOM", 0, 2)
+  pcall(f.lvl.SetFont, f.lvl, "Fonts\\FRIZQT__.TTF", 14, "OUTLINE")
+  f.lvl:SetPoint("CENTER", f.lvlDot, "CENTER", 0, 0)
   f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   pcall(f.name.SetFont, f.name, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
   f.name:SetPoint("TOP" .. near, f, "TOP" .. near, sign * 84, -9)
@@ -28858,11 +28868,15 @@ local function Dress(f)
     f.port:AddMaskTexture(mask)
   end)
   f.ring:SetTexture(K.LK .. "ring.tga")
+  f.lvlDot:SetTexture(K.LK .. "dot.tga")
+  if f.lvlDot.SetVertexColor then f.lvlDot:SetVertexColor(0.05, 0.04, 0.13, 1) end
+  f.lvlRing:SetTexture(K.LK .. "ring.tga")
   if f.star then f.star:SetTexture(K.STAR) end
 end
 local function Tone(f, col)
   for _, t in ipairs(f.edges) do t:SetColorTexture(col[1], col[2], col[3], 0.85) end
   if f.dressed and f.ring.SetVertexColor then f.ring:SetVertexColor(col[1], col[2], col[3], 1) end
+  if f.dressed and f.lvlRing and f.lvlRing.SetVertexColor then f.lvlRing:SetVertexColor(col[1], col[2], col[3], 1) end
 end
 
 -- who it is: asked when it changes, and now and then
@@ -30470,19 +30484,48 @@ local function Loaded(name)
   return ok and v and true or false
 end
 C.Loaded = Loaded
--- the addon list's switch, for this character; true when the game took it
+-- the addon list's switch, for this character; true when the game took it.
+-- (209) 207 and 208 called it one way and the game ignored both (the list still said enabled, twice). Now every form
+-- the game has had is tried in turn (no name: this character; the name; the GUID), the list is saved after each, and
+-- the list is READ afterwards: true only when it then says what was asked.
+local function State(name)
+  local A = rawget(_G, "C_AddOns")
+  local fn = type(A) == "table" and A.GetAddOnEnableState or nil
+  local who = type(UnitName) == "function" and Plain(UnitName("player")) or nil
+  if type(fn) == "function" then
+    for _, args in ipairs({ { name, who }, { name } }) do
+      local ok, v = pcall(fn, unpack(args))
+      if ok and type(v) == "number" then return v > 0 end
+    end
+  end
+  fn = rawget(_G, "GetAddOnEnableState")
+  if type(fn) == "function" then
+    local ok, v = pcall(fn, who, name)
+    if ok and type(v) == "number" then return v > 0 end
+  end
+  return nil
+end
+C.State = State
 local function Addon(name, on)
   local A = rawget(_G, "C_AddOns")
   local fn = type(A) == "table" and (on and A.EnableAddOn or A.DisableAddOn) or rawget(_G, on and "EnableAddOn" or "DisableAddOn")
   if type(fn) ~= "function" then return false end
-  local who = type(UnitName) == "function" and Plain(UnitName("player")) or nil
-  local ok = pcall(fn, name, who)
-  if not ok then ok = pcall(fn, name) end
-  -- (208) 207 flipped the switch and the game forgot it at the /reload: the addon list is only kept once it is
-  -- saved (what the Okay button of the game's AddOns window does)
   local keep = type(A) == "table" and A.SaveAddOns or rawget(_G, "SaveAddOns")
-  if ok and type(keep) == "function" then pcall(keep) end
-  return ok
+  local who = type(UnitName) == "function" and Plain(UnitName("player")) or nil
+  local guid = type(UnitGUID) == "function" and Plain(UnitGUID("player")) or nil
+  local called = false
+  for _, args in ipairs({ { name }, { name, who }, { name, guid } }) do
+    if #args == 1 or args[2] ~= nil then
+      local ok = pcall(fn, unpack(args))
+      called = called or ok
+      if ok and type(keep) == "function" then pcall(keep) end
+      local now = State(name)
+      if now ~= nil and now == (on and true or false) then return true end
+    end
+  end
+  -- the list could not be read at all: trust that a call went through
+  if State(name) == nil then return called end
+  return false
 end
 -- the suffixes of a chat window's own grey art (the game's list when it has one, and the names it has had)
 local ART = { "Background", "TopLeftTexture", "BottomLeftTexture", "TopRightTexture", "BottomRightTexture", "LeftTexture", "RightTexture", "BottomTexture", "TopTexture",
