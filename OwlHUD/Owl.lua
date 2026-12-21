@@ -14259,7 +14259,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23325,7 +23325,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 186, 150
+local BUILD, MEDIA_BUILD = 187, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27717,6 +27717,7 @@ function C.Top()
     local api = rawget(_G, "MelloUI_API")
     local pf = api and api.UnitFrame and api.UnitFrame("player")
     if type(pf) ~= "table" or not pf:IsShown() then return end
+    if (tonumber(pf:GetAlpha()) or 1) < 0.05 then return end            -- made see-through (her plates stand in for it)
     local k = pf:GetEffectiveScale() / UIParent:GetEffectiveScale()
     local l, r, b, t = pf:GetLeft() * k, pf:GetRight() * k, pf:GetBottom() * k, pf:GetTop() * k
     local mid, top = UIParent:GetWidth() / 2, UIParent:GetHeight()
@@ -28499,16 +28500,82 @@ end
 local me, it = Build("player", "OwlHUDPlayerPlate", false), Build("target", "OwlHUDTargetPlate", true)
 
 local function Place()
-  for _, set in ipairs({ { me, -340, -200 }, { it, 340, -200 } }) do
+  -- standing in for the other interface's two frames (F.TakeOver): low on the screen, either side of the buff row
+  local homes = DB().takeover and { { me, "BOTTOM", -380, 232 }, { it, "BOTTOM", 380, 232 } } or { { me, "CENTER", -340, -200 }, { it, "CENTER", 340, -200 } }
+  for _, set in ipairs(homes) do
     local f, pos = set[1], DB()[set[1].unit .. "Pos"]
-    f:SetScale(tonumber(DB().scale) or 1)
+    local scale = tonumber(DB().scale) or 1
+    f:SetScale(scale)
     f:ClearAllPoints()
     if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
       f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
     else
-      f:SetPoint("CENTER", UIParent, "CENTER", set[2], set[3])
+      f:SetPoint("CENTER", UIParent, set[2], set[3] / scale, set[4] / scale)
     end
   end
+end
+
+-- Standing in for the other interface's player and target frames. Theirs are left exactly as they are, working and in
+-- place, and only made see-through (their brightness is the one thing an addon may touch on them, in a fight too); it
+-- is set again every frame, since theirs fade themselves in and out. Their row of buffs under the target is switched
+-- off the way their own settings page does it, since hers shows those. One switch, and the same switch hands it back.
+F.theirs = {}
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+local function Their(unit)
+  local api = rawget(_G, "MelloUI_API")
+  if type(api) ~= "table" or type(api.UnitFrame) ~= "function" then return nil end
+  local ok, t = pcall(api.UnitFrame, unit)
+  return ok and type(t) == "table" and type(t.SetAlpha) == "function" and t or nil
+end
+function F.Clamp()
+  for _, unit in ipairs({ "player", "target", "targettarget" }) do
+    local t = Their(unit)
+    if t then
+      local ok, a = pcall(t.GetAlpha, t)
+      a = ok and Num(Plain(a)) or nil
+      if a == nil or a > 0 then pcall(t.SetAlpha, t, 0) F.stats.clamped = (F.stats.clamped or 0) + 1 end
+      F.theirs[unit] = t
+    end
+  end
+end
+function F.Release()
+  for unit, t in pairs(F.theirs) do pcall(t.SetAlpha, t, 1) F.theirs[unit] = nil end
+end
+local function TheirRows(on)
+  local M = rawget(_G, "MelloUI")
+  if type(M) ~= "table" or type(M.NotifySettingChanged) ~= "function" then return nil end
+  return pcall(M.NotifySettingChanged, M, "Auras", "target", on and true or false)
+end
+function F.TakeOver(on, quiet)
+  on = on and true or false
+  if Fighting() then if not quiet then Print("not in a fight. Try again when it is over.") end return false end
+  local was = DB().takeover == true
+  DB().takeover = on
+  if on then
+    DB().on = true
+    if not was then
+      DB().posWas = { DB().playerPos or false, DB().targetPos or false }
+      DB().playerPos, DB().targetPos = nil, nil
+      local M = rawget(_G, "MelloUI")
+      local okD, their = pcall(function() return M:GetModuleDB("Auras").target end)
+      DB().rowsWere = okD and their ~= false or nil
+      if DB().rowsWere then TheirRows(false) end
+    end
+    F.Clamp()
+  else
+    F.Release()
+    if was then
+      local p = type(DB().posWas) == "table" and DB().posWas or {}
+      DB().playerPos, DB().targetPos, DB().posWas = p[1] or nil, p[2] or nil, nil
+      if DB().rowsWere then TheirRows(true) end
+      DB().rowsWere = nil
+    end
+  end
+  Place()
+  F.dirty = true
+  if Owl.compass and Owl.compass.Place then O.Try("compass place", Owl.compass.Place) end
+  if not quiet then Print(on and "hers are now your only player and target frames, low on the screen either side of your buffs. The same switch hands it back." or "handed back: the other interface's two frames are showing again.") end
+  return true
 end
 local function Dress(f)
   if f.dressed ~= nil then return end
@@ -28678,6 +28745,7 @@ local quick, slow, marks = 0, 0, 0
 local driver = CreateFrame("Frame")
 driver:SetScript("OnUpdate", function(_, e)
   if not F.ready then return end
+  if DB().takeover and DB().on ~= false then F.Clamp() end      -- every frame: theirs fade themselves back in otherwise
   quick, slow, marks = quick + e, slow + e, marks + e
   if quick < 0.05 then return end
   quick = 0
@@ -28723,8 +28791,12 @@ end)
 O.commands.frames = function(arg)
   local cmd, rest = tostring(arg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "on" or cmd == "off" then
+    -- switched off while hers are the only two frames: hand them back first, so you are never left with none
+    if cmd == "off" and DB().takeover and not F.TakeOver(false, true) then Print("not in a fight: hers are your only frames right now. Try again when it is over.") return end
     DB().on = cmd == "on"
     Print(cmd == "on" and "on: your plate and your target's." or "off.")
+  elseif cmd == "takeover" or cmd == "only" then
+    F.TakeOver(not DB().takeover)
   elseif cmd == "move" or cmd == "unlock" or cmd == "lock" then
     F.unlocked = cmd ~= "lock" and not F.unlocked
     Print(F.unlocked and "drag the two plates where you want them, then type /owl frames move again." or "locked in place.")
@@ -28755,14 +28827,17 @@ O.commands.frames = function(arg)
     local s = F.stats
     Print((DB().on == false and "off" or "on") .. ".  The game's own frames: " .. (DB().hideGame and "put away" or "left alone")
       .. ".  Hidden so far: health text " .. s.hiddenText .. ", casts " .. s.hiddenCast .. ", bars refused " .. s.barRefused
-      .. ".  /owl frames on | off | move | size 0.8 | reset | game off | game on")
+      .. ".  Standing in for the other interface's two frames: " .. (DB().takeover and ("yes (made clear " .. tostring(s.clamped or 0) .. " times)") or "no")
+      .. ".  /owl frames on | off | takeover | move | size 0.8 | reset | game off | game on")
   end
 end
 O.commands.framestoggle = function() O.commands.frames(DB().on == false and "on" or "off") end
 O.commands.framesgame = function() O.commands.frames(DB().hideGame and "game on" or "game off") end
+O.commands.framestake = function() F.TakeOver(not DB().takeover) end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Your frame and your target's", {
     { "Her plates for you and your target", "framestoggle", function() return DB().on ~= false end },
+    { "Hers are your only player and target frames", "framestake", function() return DB().takeover == true end },
     { "Put the game's own player and target frames away", "framesgame", function() return DB().hideGame == true end },
   } }
 end
@@ -29294,6 +29369,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "New switch: her plates can be your only player and target frames (Settings, Your screen, third line). They sit low, either side of your buffs; the other frames are left working but made see-through, and the same line brings them back.",
   "The boxes in fights, again: this time every box of that kind is watched every frame, not only the usual one, and a buff box left hanging with nobody pointing at it is closed. What it finds is written down, so if one still gets through I can read exactly which it was.",
   "New: her controller bar. Two constellations: the left stars are what your buttons do with LT held, the right stars with RT. Hold a trigger and its stars turn gold; nothing moves. Settings, Your screen, second line switches it on (and the other bars off); the same line switches back. Your buttons themselves are not touched.",
   "The compass is smaller and, on the tidy screen, comes out only while she is leading you somewhere. The rest of the time your map numbers sit small beside the map. (Settings has a line to keep the strip out all the time.)",

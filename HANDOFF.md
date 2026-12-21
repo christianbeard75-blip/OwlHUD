@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 187 (Claude): her plates can stand in for MelloUI's player and target frames (`F.TakeOver`, `/owl frames takeover`,
+  Settings: Your screen). Theirs are only made see-through, every frame (`MelloUI_API.UnitFrame(unit):SetAlpha(0)` for
+  player, target, targettarget; alpha is not protected, so it works in fights and nothing of theirs is hidden, moved or
+  switched off; party, pet and focus frames are untouched). Their target buff row is switched off through
+  `NotifySettingChanged("Auras", "target", false)` and restored on hand-back. Plates then sit at BOTTOM ±380, 232.
+  The compass treats a see-through frame as gone. NOT yet seen in the real game. Christian confirmed 185/186: no
+  tooltip seen in a fight. Controller bar confirmed in game.
 - 186 (Claude): the fight tooltip's culprit, from 185's log: `BuffFrameTooltip` (the game's own buff bar's box, owner nil),
   shown each time a buff lands, even with the bar hidden. Hide is allowed in a fight; 185 closed all five within a frame.
   186 also hooks OnShow on every tooltip-type frame so it is closed before it is drawn.
