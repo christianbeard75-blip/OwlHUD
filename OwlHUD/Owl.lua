@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "remindtoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "remindtoggle", "maptoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 203, 150
+local BUILD, MEDIA_BUILD = 204, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30170,6 +30170,237 @@ if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Corners", {
     { "Corners tucked away (point to show)", "tucktoggle", function() return OwlHUDDB.tuck ~= false end },
     { "MelloUI's round reminder button", "remindtoggle", function() return K.RemindersOn() end },
+  } }
+end
+end)() end
+
+-- ---- her minimap and her quest plate ----
+do (function()
+-- (204) "lets build our own, one step closer to being off mello". The minimap and the quest list were MelloUI's black
+-- panels (its MinimapPanel module, its Services bar under the map, and its dressing of Questie's tracker). With this
+-- on, those three modules are switched off by MelloUI's own switch (the one its settings page flips; only the ones
+-- that were on are taken, and the same line here gives them back), and hers stand on what is left:
+--   * the game's own minimap, round: its ring art, zone bar and clock are clear as glass; a gold ring of hers round
+--     the map on a night-blue rim, and under it a small plate with the place's name and the time. The game's tracking
+--     and calendar buttons show while the mouse is over the map.
+--   * Questie's tracker in Questie's own look, with a night-blue plate and a gold line behind it (the plates' colours).
+-- Nothing here needs MelloUI: without it the first step is simply skipped.
+local M = { quiet = {}, hover = {} }
+Owl.map = M
+local function DB() OwlHUDDB.map = type(OwlHUDDB.map) == "table" and OwlHUDDB.map or {} return OwlHUDDB.map end
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+local NIGHT, GOLD = { 0.05, 0.04, 0.13 }, { 1, 0.82, 0.35 }
+local THEIRS = { "MinimapPanel", "Services", "QuestTracker" }
+M.THEIRS = THEIRS
+local function Mello()
+  local U = rawget(_G, "MelloUI")
+  if type(U) == "table" and type(U.SetModuleEnabled) == "function" and type(U.IsModuleEnabled) == "function" then return U end
+  return nil
+end
+local function TheirsOn(name)
+  local U = Mello()
+  if not U then return false end
+  local ok, on = pcall(U.IsModuleEnabled, U, name)
+  return ok and on and true or false
+end
+-- MelloUI's three stand aside (true) or come back (false: only the ones she took). Out of a fight.
+function M.Theirs(off)
+  local U = Mello()
+  if not U then return true end
+  if Fighting() then M.pending = off return false end
+  local took = type(DB().took) == "table" and DB().took or {}
+  for _, name in ipairs(THEIRS) do
+    if off and TheirsOn(name) then
+      pcall(U.SetModuleEnabled, U, name, false)
+      took[name] = true
+    elseif not off and took[name] then
+      pcall(U.SetModuleEnabled, U, name, true)
+      took[name] = nil
+    end
+  end
+  DB().took = next(took) and took or nil
+  return true
+end
+local function Wanted() return DB().on == true end
+-- four thin lines round a box
+local function Lines(f, box, layer, sub)
+  local list = {}
+  for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+    local t = f:CreateTexture(nil, layer or "BORDER", nil, sub)
+    t:SetPoint(spec[1], box, spec[1], 0, 0)
+    t:SetPoint(spec[2], box, spec[2], 0, 0)
+    if spec[3] then t:SetHeight(1) else t:SetWidth(1) end
+    t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.95)
+    list[i] = t
+  end
+  return list
+end
+-- her pieces round the map, made once
+function M.Make()
+  if M.back then return true end
+  local map = rawget(_G, "Minimap")
+  if type(map) ~= "table" or type(map.GetParent) ~= "function" then return false end
+  local K = Owl.look
+  if not (K and K.LK) then return false end
+  local parent = map:GetParent() or UIParent
+  local strata, level = map:GetFrameStrata(), tonumber(Plain(map:GetFrameLevel())) or 1
+  local back = CreateFrame("Frame", "OwlHUDMapBack", parent)
+  back:SetFrameStrata(strata)
+  back:SetFrameLevel(math.max(0, level - 1))
+  back:SetPoint("CENTER", map, "CENTER", 0, 0)
+  back.disc = back:CreateTexture(nil, "BACKGROUND")
+  back.disc:SetTexture(K.LK .. "dot.tga")
+  back.disc:SetAllPoints()
+  back.disc:SetVertexColor(NIGHT[1], NIGHT[2], NIGHT[3], 0.96)
+  local ring = CreateFrame("Frame", "OwlHUDMapRing", parent)
+  ring:SetFrameStrata(strata)
+  ring:SetFrameLevel(level + 1)
+  ring:SetPoint("CENTER", map, "CENTER", 0, 0)
+  ring:EnableMouse(false)
+  ring.tex = ring:CreateTexture(nil, "OVERLAY")
+  ring.tex:SetTexture(K.LK .. "ring.tga")
+  ring.tex:SetAllPoints()
+  ring.tex:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+  local plate = CreateFrame("Frame", "OwlHUDMapPlate", parent)
+  plate:SetFrameStrata(strata)
+  plate:SetFrameLevel(level + 1)
+  plate:SetPoint("TOP", map, "BOTTOM", 0, -18)
+  plate.bg = plate:CreateTexture(nil, "BACKGROUND")
+  plate.bg:SetAllPoints()
+  plate.bg:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.9)
+  plate.edges = Lines(plate, plate, "BORDER")
+  plate.zone = plate:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  pcall(plate.zone.SetFont, plate.zone, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
+  plate.zone:SetPoint("LEFT", plate, "LEFT", 8, 0)
+  plate.zone:SetTextColor(1, 1, 1)
+  if plate.zone.SetJustifyH then plate.zone:SetJustifyH("LEFT") end
+  if plate.zone.SetWordWrap then plate.zone:SetWordWrap(false) end
+  plate.clock = plate:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  plate.clock:SetPoint("RIGHT", plate, "RIGHT", -8, 0)
+  plate.clock:SetTextColor(0.72, 0.74, 0.9)
+  M.back, M.ring, M.plate = back, ring, plate
+  return true
+end
+-- sized to the map as it is now
+function M.Size()
+  local map = rawget(_G, "Minimap")
+  if not (M.back and type(map) == "table") then return end
+  local w = tonumber(Plain(map:GetWidth())) or 198
+  if w < 60 then w = 198 end
+  if w == M.w then return end
+  M.w = w
+  M.back:SetSize(w * 1.405, w * 1.405)     -- the dot's edge 13 past the map's: a night-blue rim outside the gold
+  M.ring:SetSize(w * 1.164 + 2, w * 1.164 + 2)   -- the ring's inside edge just past the map's
+  M.plate:SetSize(math.max(120, w * 0.92), 24)
+  M.plate.zone:SetWidth(math.max(60, w * 0.92 - 62))
+end
+function M.Text()
+  if not M.plate then return end
+  local zone = type(GetMinimapZoneText) == "function" and Plain(GetMinimapZoneText()) or nil
+  M.plate.zone:SetText(type(zone) == "string" and zone or "")
+  local clock = type(date) == "function" and date("%I:%M") or ""
+  M.plate.clock:SetText((tostring(clock):gsub("^0", "")))
+end
+-- the game's own pieces: `quiet` always clear, `hover` clear until the mouse is over the map
+local function Parts()
+  local c, map = rawget(_G, "MinimapCluster"), rawget(_G, "Minimap")
+  local quiet, hover = {}, {}
+  local function add(list, f) if type(f) == "table" and type(f.SetAlpha) == "function" then list[#list + 1] = f end end
+  add(quiet, rawget(_G, "MinimapCompassTexture"))
+  add(quiet, rawget(_G, "TimeManagerClockButton"))
+  if type(c) == "table" then
+    add(quiet, c.BorderTop)
+    add(quiet, c.ZoneTextButton)
+    add(hover, c.Tracking or c.TrackingFrame)
+  end
+  add(hover, rawget(_G, "GameTimeFrame"))
+  return quiet, hover, c, map
+end
+-- her quest plate: on Questie's own frame, above its backdrop and under its lines
+function M.Quest(show)
+  local q = rawget(_G, "Questie_BaseFrame")
+  if type(q) ~= "table" or type(q.CreateTexture) ~= "function" then return end
+  if not q.owlPlate then
+    if not show then return end
+    local t = q:CreateTexture(nil, "BACKGROUND", nil, 7)
+    t:SetPoint("TOPLEFT", q, "TOPLEFT", -6, 6)
+    t:SetPoint("BOTTOMRIGHT", q, "BOTTOMRIGHT", 6, -6)
+    t:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.88)
+    q.owlPlate = t
+    q.owlEdges = Lines(q, t, "BORDER", 7)
+  end
+  if q.owlShown == show then return end
+  q.owlShown = show
+  q.owlPlate:SetShown(show)
+  for _, e in ipairs(q.owlEdges) do e:SetShown(show) end
+end
+-- hers stand only while MelloUI's are out of the way: never the two looks at once
+function M.Clear(name) return Wanted() and not TheirsOn(name) end
+function M.Tick()
+  local mapOn = M.Clear("MinimapPanel")
+  if mapOn and not M.back then M.Make() end
+  if M.back then
+    M.back:SetShown(mapOn) M.ring:SetShown(mapOn) M.plate:SetShown(mapOn)
+  end
+  if mapOn and M.back then
+    M.Size()
+    local quiet, hover, c, map = Parts()
+    for _, f in ipairs(quiet) do pcall(f.SetAlpha, f, 0) end
+    local over = false
+    if type(c) == "table" and type(c.IsMouseOver) == "function" then
+      local ok, v = pcall(c.IsMouseOver, c)
+      over = ok and Plain(v) and true or false
+    end
+    for _, f in ipairs(hover) do pcall(f.SetAlpha, f, over and 1 or 0) end
+    if not M.masked and type(map) == "table" and type(map.SetMaskTexture) == "function" then
+      M.masked = true
+      pcall(map.SetMaskTexture, map, "Textures\\MinimapMask")
+    end
+    M.dressed = true
+    M.clockAt = (M.clockAt or 0) + 1
+    if M.clockAt >= 20 or not M.texted then M.clockAt, M.texted = 0, true M.Text() end
+  elseif M.dressed then
+    M.dressed, M.masked = nil, nil
+    local quiet, hover = Parts()
+    for _, f in ipairs(quiet) do pcall(f.SetAlpha, f, 1) end
+    for _, f in ipairs(hover) do pcall(f.SetAlpha, f, 1) end
+  end
+  M.Quest(M.Clear("QuestTracker"))
+end
+M.driver = CreateFrame("Frame")
+M.acc = 0
+M.driver:SetScript("OnUpdate", function(_, elapsed)
+  M.acc = M.acc + (tonumber(elapsed) or 0)
+  if M.acc < 0.1 then return end
+  M.acc = 0
+  if Wanted() or M.dressed or M.back then O.Try("her map", M.Tick) end
+end)
+for _, ev in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
+  O.On(ev, function() if M.plate then O.Try("her map text", M.Text) end end)
+end
+function M.Switch(on)
+  if Fighting() then O.Print("not in a fight. Try again when it is over.") return false end
+  DB().on = on and true or false
+  M.Theirs(on)
+  O.Print(on and "my minimap and my quest plate are on; MelloUI's minimap, its Services row and its quest list look stand aside. /reload once so everything settles in its place."
+    or "MelloUI's minimap and quest list are back. /reload once so everything settles in its place.")
+  return true
+end
+O.On("PLAYER_REGEN_ENABLED", function()
+  if M.pending ~= nil then local off = M.pending M.pending = nil O.Try("her map theirs", M.Theirs, off) end
+end)
+-- asked for on 20 Dec: once, on a tidy screen; and each login MelloUI's stay out of the way while hers is on
+O.On("PLAYER_LOGIN", function()
+  if OwlHUDDB.tidy and DB().on == nil then DB().on = true end
+  if DB().on then
+    local function go() O.Try("her map theirs", M.Theirs, true) end
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(1, go) else go() end
+  end
+end)
+O.commands.maptoggle = function() M.Switch(not Wanted()) end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Her map", {
+    { "Her round minimap and quest plate", "maptoggle", function() return Wanted() end },
   } }
 end
 end)() end

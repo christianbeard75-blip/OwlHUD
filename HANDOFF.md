@@ -17,6 +17,16 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 204 (Claude): her own minimap and quest plate (`Owl.map`, "-- ---- her minimap and her quest plate ----"; he picked
+  neither mock-up, so round, as his badges: "circle shape is nice"). `OwlHUDDB.map.on` (set once on a tidy screen;
+  `/owl maptoggle`, Settings "Her round minimap and quest plate"). On: MelloUI's modules MinimapPanel, Services and
+  QuestTracker are switched off through `MelloUI:SetModuleEnabled` (those that were on are noted in `map.took` and
+  given back by the same switch). Hers show only while MelloUI's are off: the game's minimap with `MinimapCompassTexture`,
+  `MinimapCluster.BorderTop`, `.ZoneTextButton`, `TimeManagerClockButton` at alpha 0, `.Tracking` and `GameTimeFrame`
+  alpha 0 until the mouse is over the cluster, the round mask, `OwlHUDMapBack` (lk_dot, night-blue rim), `OwlHUDMapRing`
+  (lk_ring, gold), `OwlHUDMapPlate` (zone name and time under the map); on `Questie_BaseFrame` a night-blue texture at
+  BACKGROUND 7 with four gold lines. Test: tests/harness-map.py. BLIND: written without seeing the game's own
+  minimap in this client; needs a look and tuning (sizes, the Questie tracker's place after MelloUI gives it back).
 - 203 (Claude): top-left corner under the same `tuck` switch. `LayerSwapMini` ("Current layer") is alpha 0 until
   pointed at. The damage meter at the top left is Details! (`DetailsBaseFrame1` + `DetailsRowFrame1`, two frames),
   not ForeverThreat: alpha 0.25 in a fight, 1 for 20 s after (`K.calmAt`), then 0 until pointed at. The small
