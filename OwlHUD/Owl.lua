@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "tipstoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 219, 150
+local BUILD, MEDIA_BUILD = 220, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28694,6 +28694,13 @@ local function Build(unit, name, flip)
     f.star:SetPoint("TOP", f.notch, "BOTTOM", 0, 1)
     f.star:SetColorTexture(1, 0.82, 0.32, 1)
     f.rows = {}
+    -- (220) "i lost enemy health bar to the side and that told me if it was a quest or not": the same answer, on
+    -- this plate, as a gold tag over its upper corner: QUEST: KILL, QUEST: LOOT or QUEST
+    f.quest = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    pcall(f.quest.SetFont, f.quest, "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+    f.quest:SetPoint("BOTTOM" .. far, f.plate, "TOP" .. far, 0, 4)
+    f.quest:SetTextColor(1, 0.82, 0.32)
+    f.quest:SetText("")
   end
   f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   f.label:SetPoint("BOTTOM", f, "BOTTOM", 0, 0)
@@ -28901,6 +28908,10 @@ local function Who(f)
     f.hp:SetStatusBarColor(col[1], col[2], col[3])
     Tone(f, hostile and RED or VIOLET)
     f.lvl:SetTextColor(hostile and 1 or 1, hostile and 0.5 or 0.82, hostile and 0.45 or 0.32)
+    if f.quest then
+      local q = OwlHUDDB.questMark ~= false and type(O.QuestKind) == "function" and O.QuestKind("target") or nil
+      f.quest:SetText(q == "kill" and "!  QUEST: KILL" or (q == "loot" and "!  QUEST: LOOT" or (q == "quest" and "!  QUEST" or "")))
+    end
     local kind = Ask("UnitClassification", "target")
     f.kind:SetText((kind == "elite" or kind == "rareelite") and "Elite" or ((kind == "rare") and "Rare" or ((kind == "worldboss") and "Boss" or "")))
   end
@@ -31265,6 +31276,81 @@ if Owl.moreSets then
     { "Her party plates", "partytoggle", function() return Wanted() end },
     { "Party plates: show a sample of you", "partysample", function() return P.sample == true end },
     { "Side bars only in a fight", "sidesfight", function() return OwlHUDDB.sidesFight == true end },
+  } }
+end
+end)() end
+
+-- ---- her tooltips ----
+do (function()
+-- (220) The boxes that name things (items, spells, people) wore MelloUI's look (its Tooltip module). Hers: the game's
+-- own tooltip, its ground night-blue and its rim gold, the colours of the plates. With this on, MelloUI's Tooltip
+-- module is switched off by its own switch and given back the same way. Only the colours are touched: what a tooltip
+-- says, where it stands and when it shows stay the game's (and her own rules about tooltips in a fight stay hers).
+local TT = { painted = 0 }
+Owl.tips = TT
+local function DB() OwlHUDDB.tips = type(OwlHUDDB.tips) == "table" and OwlHUDDB.tips or {} return OwlHUDDB.tips end
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+local function Wanted() return DB().on == true end
+local NAMES = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2", "EmbeddedItemTooltip", "WorldMapTooltip" }
+function TT.Paint(tip)
+  if not Wanted() or type(tip) ~= "table" then return end
+  local ns = rawget(tip, "NineSlice")
+  if type(ns) == "table" then
+    if type(ns.SetCenterColor) == "function" then pcall(ns.SetCenterColor, ns, 0.05, 0.04, 0.13, 0.95) end
+    if type(ns.SetBorderColor) == "function" then pcall(ns.SetBorderColor, ns, 1, 0.82, 0.35, 0.95) end
+  elseif type(tip.SetBackdropColor) == "function" then
+    pcall(tip.SetBackdropColor, tip, 0.05, 0.04, 0.13, 0.95)
+    if type(tip.SetBackdropBorderColor) == "function" then pcall(tip.SetBackdropBorderColor, tip, 1, 0.82, 0.35, 0.95) end
+  end
+  TT.painted = TT.painted + 1
+end
+function TT.Hook()
+  if TT.hooked then return end
+  TT.hooked = true
+  if type(hooksecurefunc) == "function" and type(rawget(_G, "SharedTooltip_SetBackdropStyle")) == "function" then
+    pcall(hooksecurefunc, "SharedTooltip_SetBackdropStyle", function(tip) O.Try("her tooltip", TT.Paint, tip) end)
+  end
+  for _, name in ipairs(NAMES) do
+    local tip = rawget(_G, name)
+    if type(tip) == "table" and type(tip.HookScript) == "function" then
+      pcall(tip.HookScript, tip, "OnShow", function(self) O.Try("her tooltip", TT.Paint, self) end)
+    end
+  end
+end
+local function Theirs(off)
+  local U = rawget(_G, "MelloUI")
+  if type(U) ~= "table" or type(U.SetModuleEnabled) ~= "function" or type(U.IsModuleEnabled) ~= "function" then return true end
+  if Fighting() then TT.pending = off return false end
+  local ok, on = pcall(U.IsModuleEnabled, U, "Tooltip")
+  if not ok then return true end
+  if off and on then pcall(U.SetModuleEnabled, U, "Tooltip", false) DB().took = true
+  elseif not off and DB().took then pcall(U.SetModuleEnabled, U, "Tooltip", true) DB().took = nil end
+  return true
+end
+function TT.Apply()
+  if Wanted() then TT.Hook() end
+  Theirs(Wanted())
+end
+O.On("PLAYER_REGEN_ENABLED", function()
+  if TT.pending ~= nil then TT.pending = nil O.Try("her tooltips", TT.Apply) end
+end)
+O.On("PLAYER_LOGIN", function()
+  if OwlHUDDB.tidy and DB().on == nil then DB().on = true end
+  if DB().on then
+    local function go() O.Try("her tooltips", TT.Apply) end
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(1.2, go) else go() end
+  end
+end)
+O.commands.tipstoggle = function()
+  if Fighting() then O.Print("not in a fight. Try again when it is over.") return end
+  DB().on = not Wanted()
+  TT.Apply()
+  O.Print(DB().on and "the boxes that name things are in my colours: night-blue with a gold rim. MelloUI's tooltip look stands aside."
+    or "MelloUI's tooltip look is back. /reload once so every box follows.")
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Her tooltips", {
+    { "Her tooltips (night-blue, gold rim)", "tipstoggle", function() return Wanted() end },
   } }
 end
 end)() end

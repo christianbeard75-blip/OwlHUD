@@ -720,6 +720,9 @@ local function UpdateQuestMark()
   end
 end
 
+-- (220) her target plate asks the same question (Owl.lua): the side bars now wait for a fight, and their quest
+-- marker went out of sight with them ("that told me if it was a quest or not")
+O.QuestKind = QuestKind
 O.On("PLAYER_TARGET_CHANGED", UpdateQuestMark)
 O.On("QUEST_LOG_UPDATE", UpdateQuestMark)
 O.On("UNIT_QUEST_LOG_CHANGED", UpdateQuestMark)

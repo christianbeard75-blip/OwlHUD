@@ -17,6 +17,16 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 220 (Claude): 218/219 SEEN in his game mid-fight: three sample party plates down the left edge; the face
+  buttons' letters on coloured discs clear of each other with RT's bracket gold; side bars out in the fight; level
+  circle on the target plate; quest list and meter faint. Also seen: MelloUI's "Current DPS" bar top-left in a fight
+  (`MelloUIMeterBar`), a second meter; asked him. New: (a) her tooltips (`Owl.tips`, `OwlHUDDB.tips.on`, `/owl
+  tipstoggle`): MelloUI's `Tooltip` module off through its own switch, the game's tooltips painted night-blue with a
+  gold rim (hook on `SharedTooltip_SetBackdropStyle` + OnShow of GameTooltip and kin: NineSlice SetCenterColor /
+  SetBorderColor). (b) "i lost enemy health bar to the side and that told me if it was a quest or not": QoL.lua
+  exposes `O.QuestKind`; the target plate shows a gold tag over its far upper corner: "!  QUEST: KILL / LOOT / QUEST".
+  Bags NOT begun: MelloUI's BagWindow sorts by kind (his own order and placements); the game's plain grid would lose
+  that, so he is asked first. NOT yet seen.
 - 219 (Claude): Paul left the group before 218 could be looked at. Settings line "Party plates: show a sample of
   you" (`/owl partysample`, `P.Sample`): the first three plates take unit "player" until switched off or reloaded.
 - 218 (Claude): his picks "1 2 then 4" (party frames, health twice, then bags/tooltips). (1) Her party plates
