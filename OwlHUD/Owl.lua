@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 230, 150
+local BUILD, MEDIA_BUILD = 231, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26296,6 +26296,24 @@ end
 -- Its pictures came with build 162, and the game only finds new pictures when it starts: until then the plain look stays.
 Owl.look = { LK = "Interface\\AddOns\\OwlHUD\\Media\\lk_", STAR = "Interface\\AddOns\\OwlHUD\\Media\\owlsign_star.tga",
   edge = { 0.55, 0.5, 0.95 }, teal = { 0.45, 0.9, 0.8 }, violet = { 0.7, 0.55, 1 }, title = { 0.8, 0.72, 1 }, dim = { 0.6, 0.63, 0.8 } }
+-- (231) "colors for the enemies like green grey red or normal based off level": the colour the game itself gives a
+-- level against yours (grey: no experience; green: easy; yellow: your match; orange: hard; red: very hard or unknown)
+function Owl.LevelColor(lvl)
+  if type(lvl) ~= "number" or lvl <= 0 then return 1, 0.2, 0.2 end
+  local fn = rawget(_G, "GetCreatureDifficultyColor")
+  if type(fn) == "function" then
+    local ok, c = pcall(fn, lvl)
+    if ok and type(c) == "table" and type(c.r) == "number" then return c.r, c.g, c.b end
+  end
+  local mine = type(UnitLevel) == "function" and tonumber(Plain(UnitLevel("player"))) or lvl
+  local d = lvl - mine
+  if d >= 5 then return 1, 0.2, 0.2 end
+  if d >= 3 then return 1, 0.55, 0.25 end
+  if d >= -2 then return 1, 0.86, 0.2 end
+  local grey = (mine <= 5 and 0) or (mine <= 39 and (mine - 5 - math.floor(mine / 10))) or (mine - 1 - math.floor(mine / 5))
+  if lvl > grey then return 0.35, 0.85, 0.35 end
+  return 0.6, 0.6, 0.62
+end
 do
   local K = Owl.look
   function K.Ready()
@@ -28919,7 +28937,14 @@ local function Who(f)
     if hostile then col = (type(react) == "number" and react == 4) and { 1, 0.85, 0.3 } or { 0.95, 0.3, 0.28 } end
     f.hp:SetStatusBarColor(col[1], col[2], col[3])
     Tone(f, hostile and RED or VIOLET)
-    f.lvl:SetTextColor(hostile and 1 or 1, hostile and 0.5 or 0.82, hostile and 0.45 or 0.32)
+    -- (231) the level in the colour of how hard it is for you, and its circle's ring with it
+    if hostile and Owl.LevelColor then
+      local r, g, b = Owl.LevelColor(lvl)
+      f.lvl:SetTextColor(r, g, b)
+      if f.dressed and f.lvlRing and f.lvlRing.SetVertexColor then f.lvlRing:SetVertexColor(r, g, b, 1) end
+    else
+      f.lvl:SetTextColor(1, 0.82, 0.32)
+    end
     local kind = Ask("UnitClassification", "target")
     -- (230) the kind that hits harder, made plain
     local KIND = { elite = { "ELITE", "ff9a33", 1, 0.6, 0.2 }, rareelite = { "RARE ELITE", "ff9a33", 1, 0.6, 0.2 },
@@ -31576,7 +31601,15 @@ function N.Fill(unit, deep)
     t:SetColorTexture(c[1], c[2], c[3], mine and 1 or 0.75)
     if t.flat then t:SetHeight(wide) else t:SetWidth(wide) end
   end
-  if o.lvlRing.SetVertexColor then o.lvlRing:SetVertexColor(c[1], c[2], c[3], 1) end
+  -- (231) the level and its ring in the colour of how hard it is for you (the line round the bar keeps saying
+  -- whose it is: gold, or orange and red while it is on you)
+  if Owl.LevelColor then
+    local r, g, b = Owl.LevelColor(lvl)
+    o.lvl:SetTextColor(r, g, b)
+    if o.lvlRing.SetVertexColor then o.lvlRing:SetVertexColor(r, g, b, 1) end
+  elseif o.lvlRing.SetVertexColor then
+    o.lvlRing:SetVertexColor(c[1], c[2], c[3], 1)
+  end
   local kind = Ask("UnitClassification", unit)
   local kc = (kind == "elite" or kind == "rareelite") and ORANGE or (kind == "rare" and { 0.75, 0.85, 1 }) or (kind == "worldboss" and RED) or nil
   if o.kindRing then

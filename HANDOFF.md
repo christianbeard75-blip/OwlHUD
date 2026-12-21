@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 231 (Claude): "colors for the enemies like green grey red or normal based off level": `Owl.LevelColor(level)` (the
+  game's `GetCreatureDifficultyColor`, else the classic rule) colours the level number and its circle's ring on the
+  target plate (hostile targets) and on the nameplates. NOT yet seen. Still unseen too: 229's nameplate layer, 230's
+  elite look.
 - 230 (Claude): "a quick design for elite enemies and stuff cus i didnt notice i fought one". Target plate: on an
   elite / rare elite / rare / world boss the portrait wears a second wider ring (`f.eliteRing`, orange / silver-blue /
   red), the plate's line is 2 thick, and ELITE / RARE ELITE / RARE / BOSS is written in that colour over the plate
