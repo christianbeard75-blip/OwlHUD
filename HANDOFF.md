@@ -17,6 +17,14 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 214 (Claude): his picks 1, 2, 4 of the next list (5 is a look in a fight). (1) Her own experience bar
+  (`OwlHUDDB.xpOwn`, set once on a tidy screen; `/owl xptoggle`, Settings "Her experience bar"): Journey.lua's xpBar
+  re-parented to UIParent at BOTTOMLEFT 10, 12, 400 by 7, violet on night-blue with gold lines, rested part teal,
+  the level line ("Lv 44  84%  ~N kills") just over it; `MelloUIStatusBar1/2` alpha 0 meanwhile (corners' K.Tick).
+  (2) Quest list polish (`M.Polish`, with her quest plate): Questie's title "Questie Tracker: 30/40" reads
+  "Quests  30 / 40" (a hooksecurefunc on that FontString's SetText, found among `Questie_HeaderFrame`'s regions);
+  `linePool.expandQuestN` alpha 0.5, `linePool.questFocusN` 0.6. (4) Chat tabs (`C.Tabs`, once, `chat.tabs`):
+  `FCF_OpenNewWindow("Party")` and ("Guild") with their own message groups, then General in front. NOT yet seen.
 - 213 (Claude): 212 WORKED, seen in his game: her chat box against the left edge at full size, letters readable
   ("i like it"). Right after that reload the game stuttered for a few seconds and then settled ("frame stuterring bad
   now ... maybe good now"): most likely the up-to-six placings half a second apart, each making MelloUI write its

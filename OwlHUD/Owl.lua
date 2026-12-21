@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "remindtoggle", "maptoggle", "chattoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "remindtoggle", "maptoggle", "chattoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 213, 150
+local BUILD, MEDIA_BUILD = 214, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30098,7 +30098,17 @@ local function Over(f)
   local ok, v = pcall(f.IsMouseOver, f, 12, -12, -12, 12)
   return ok and Plain(v) and true or false
 end
+-- (214) while her own experience bar is on, MelloUI's is clear as glass (alpha only)
+local XPBARS = { "MelloUIStatusBar1", "MelloUIStatusBar2" }
 function K.Tick(elapsed)
+  local xp = OwlHUDDB.xpOwn == true
+  if xp or K.xpHid then
+    for _, name in ipairs(XPBARS) do
+      local f = rawget(_G, name)
+      if type(f) == "table" and type(f.SetAlpha) == "function" then pcall(f.SetAlpha, f, xp and 0 or 1) end
+    end
+    K.xpHid = xp or nil
+  end
   local want = Wanted()
   for _, name in ipairs(TUCK) do
     local f = rawget(_G, name)
@@ -30169,6 +30179,15 @@ O.On("PLAYER_LOGIN", function()
     else O.Try("corner reminders", K.Reminders, true) end
   end
 end)
+O.On("PLAYER_LOGIN", function()
+  -- (214) asked for on 21 Dec: once, on a tidy screen
+  if OwlHUDDB.tidy and OwlHUDDB.xpOwn == nil then OwlHUDDB.xpOwn = true end
+end)
+O.commands.xptoggle = function()
+  OwlHUDDB.xpOwn = not (OwlHUDDB.xpOwn == true)
+  O.Print(OwlHUDDB.xpOwn and "my own experience bar is on, along the foot of the screen under the chat. MelloUI's is put out of sight."
+    or "MelloUI's experience bar is back, and my level line is where it was.")
+end
 O.commands.tucktoggle = function()
   OwlHUDDB.tuck = OwlHUDDB.tuck == false
   O.Print(OwlHUDDB.tuck and "the corners are tucked away: the aura buttons, the menu and bag strip, the layer box and the damage meter. Point at a corner and it shows. The meter also shows faint in a fight and full for a while after."
@@ -30183,6 +30202,7 @@ end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Corners", {
     { "Corners tucked away (point to show)", "tucktoggle", function() return OwlHUDDB.tuck ~= false end },
+    { "Her experience bar", "xptoggle", function() return OwlHUDDB.xpOwn == true end },
     { "MelloUI's round reminder button", "remindtoggle", function() return K.RemindersOn() end },
   } }
 end
@@ -30394,6 +30414,54 @@ function M.Quest(show)
   q.owlPlate:SetShown(show)
   for _, e in ipairs(q.owlEdges) do e:SetShown(show) end
 end
+-- (214) the quest list's polish: its title reads "Quests 30 / 40" (Questie writes "Questie Tracker: 30/40" each time
+-- it draws; hers follows each writing), and its small red and grey buttons stand back at half strength.
+local function Title(text, back)
+  if type(text) ~= "string" then return nil end
+  if back then
+    local out, n = text:gsub("Quests  (%d+) / (%d+)", "Questie Tracker: %1/%2")
+    return n > 0 and out or nil
+  end
+  local out, n = text:gsub("Questie Tracker: (%d+)/(%d+)", "Quests  %1 / %2")
+  return n > 0 and out or nil
+end
+M.Title = Title
+function M.Polish(on)
+  local head = rawget(_G, "Questie_HeaderFrame")
+  if on and not M.label and type(head) == "table" and type(head.GetRegions) == "function" then
+    local ok, regions = pcall(function() return { head:GetRegions() } end)
+    if ok then
+      for _, r in ipairs(regions) do
+        local okT, kind = pcall(r.GetObjectType, r)
+        if okT and kind == "FontString" then
+          local okS, text = pcall(r.GetText, r)
+          text = okS and Plain(text) or nil
+          if type(text) == "string" and (text:find("Questie Tracker") or text:find("^Quests  %d")) then M.label = r end
+        end
+      end
+    end
+    if M.label and not M.hooked and type(hooksecurefunc) == "function" then
+      M.hooked = true
+      pcall(hooksecurefunc, M.label, "SetText", function(self, text)
+        if M.busy or not M.polish then return end
+        local new = Title(Plain(text))
+        if new then M.busy = true pcall(self.SetText, self, new) M.busy = nil end
+      end)
+    end
+  end
+  if M.polish == on and not on then return end
+  M.polish = on
+  if M.label then
+    local okS, text = pcall(M.label.GetText, M.label)
+    local new = okS and Title(Plain(text), not on) or nil
+    if new then M.busy = true pcall(M.label.SetText, M.label, new) M.busy = nil end
+  end
+  for i = 1, 80 do
+    local a, b = rawget(_G, "linePool.expandQuest" .. i), rawget(_G, "linePool.questFocus" .. i)
+    if type(a) == "table" and type(a.SetAlpha) == "function" then pcall(a.SetAlpha, a, on and 0.5 or 1) end
+    if type(b) == "table" and type(b.SetAlpha) == "function" then pcall(b.SetAlpha, b, on and 0.6 or 1) end
+  end
+end
 -- hers stand only while MelloUI's are out of the way: never the two looks at once
 function M.Clear(name) return Wanted() and not TheirsOn(name) end
 function M.Tick()
@@ -30422,6 +30490,8 @@ function M.Tick()
     for _, f in ipairs(hover) do pcall(f.SetAlpha, f, 1) end
   end
   M.Quest(M.Clear("QuestTracker"))
+  M.polishAt = (M.polishAt or 0) + 1
+  if M.polishAt >= 10 then M.polishAt = 0 M.Polish(M.Clear("QuestTracker")) end
 end
 M.driver = CreateFrame("Frame")
 M.acc = 0
@@ -30595,7 +30665,10 @@ function C.Tick()
   C.dressed = true
   if C.placeAt then
     C.placeAt = C.placeAt - 1
-    if C.placeAt <= 0 then C.placeAt = nil O.Try("her chat place", C.Place) end
+    if C.placeAt <= 0 then C.placeAt = nil O.Try("her chat place", C.Place) C.tabsAt = 20 end
+  elseif C.tabsAt then
+    C.tabsAt = C.tabsAt - 1
+    if C.tabsAt <= 0 then C.tabsAt = nil O.Try("her chat tabs", C.Tabs) end
   else
     C.heldAt = (C.heldAt or 0) + 1
     if C.heldAt >= 20 then   -- (213) every two seconds
@@ -30733,6 +30806,47 @@ function C.Held()
   local good = math.abs(l * s - WANT.x) < 3 and math.abs(b * s - WANT.y) < 3 and math.abs(w * s - WANT.w) < 4 and math.abs(h * s - WANT.h) < 4
   if not good then DB().drift = ("scale=%.2f left=%d bottom=%d w=%d h=%d"):format(s, l, b, w, h) end
   return good
+end
+-- (214) "tabs on the chat": Chattynator's own tabs went with it and the game's chat came back with General and the
+-- combat log only. A Party tab and a Guild tab are made once (the game's own windows, docked with General), each
+-- hearing only its own kind; General keeps hearing everything it did.
+local TABS = {
+  { "Party", { "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER", "RAID_WARNING", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER" } },
+  { "Guild", { "GUILD", "OFFICER", "GUILD_ACHIEVEMENT" } },
+}
+function C.Tabs()
+  if DB().tabs or Fighting() then return false end
+  local open, info = rawget(_G, "FCF_OpenNewWindow"), rawget(_G, "GetChatWindowInfo")
+  if type(open) ~= "function" then DB().tabs = "no way to open one" return false end
+  local have = {}
+  if type(info) == "function" then
+    for i = 1, tonumber(rawget(_G, "NUM_CHAT_WINDOWS")) or 10 do
+      local ok, name, _, _, _, _, _, shown, _, docked = pcall(info, i)
+      if ok and type(name) == "string" and (shown or docked) then have[name:lower()] = true end
+    end
+  end
+  local made = {}
+  for _, tab in ipairs(TABS) do
+    if not have[tab[1]:lower()] then
+      local ok, f = pcall(open, tab[1])
+      if ok and type(f) == "table" then
+        local clear, chans, add = rawget(_G, "ChatFrame_RemoveAllMessageGroups"), rawget(_G, "ChatFrame_RemoveAllChannels"), rawget(_G, "ChatFrame_AddMessageGroup")
+        if type(clear) == "function" then pcall(clear, f) elseif type(f.RemoveAllMessageGroups) == "function" then pcall(f.RemoveAllMessageGroups, f) end
+        if type(chans) == "function" then pcall(chans, f) elseif type(f.RemoveAllChannels) == "function" then pcall(f.RemoveAllChannels, f) end
+        for _, group in ipairs(tab[2]) do
+          if type(add) == "function" then pcall(add, f, group) elseif type(f.AddMessageGroup) == "function" then pcall(f.AddMessageGroup, f, group) end
+        end
+        made[#made + 1] = tab[1]
+      end
+    end
+  end
+  DB().tabs = #made > 0 and table.concat(made, "+") or "had them"
+  if #made > 0 then
+    Fonts(WANT.font)
+    local first, pick = rawget(_G, "ChatFrame1"), rawget(_G, "FCF_SelectDockFrame")
+    if type(pick) == "function" and type(first) == "table" then pcall(pick, first) end
+  end
+  return #made > 0
 end
 function C.Undress()
   C.dressed, C.front = nil, nil

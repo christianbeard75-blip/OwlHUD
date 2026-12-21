@@ -45,6 +45,12 @@ function InCombatLockdown() return false end
 function UnitName() return "Owlishi" end
 function UnitGUID() return "Player-91-0ABC" end
 sized = {}
+opened, groups = {}, {}
+function GetChatWindowInfo(i) if i == 1 then return "General", 14, 1, 1, 1, 1, true, false, true end if i == 2 then return "Combat Log", 14, 1, 1, 1, 1, false, false, true end return "Chat " .. i end
+function FCF_OpenNewWindow(name) opened[#opened + 1] = name local f = { _name = name } return f end
+function ChatFrame_RemoveAllMessageGroups(f) groups[f._name] = {} end
+function ChatFrame_AddMessageGroup(f, g) table.insert(groups[f._name], g) end
+function FCF_SelectDockFrame(f) picked = f._name end
 function FCF_SetChatWindowFontSize(_, f, n) sized[#sized + 1] = f._name .. "=" .. n end
 unpack = unpack or table.unpack
 enabledFor = "guid"     -- this game's list only listens to the GUID form
@@ -76,6 +82,8 @@ P(("after the reload: background %s top %s tab art %s/%s typing box art %s  butt
 P("  plate shown=" .. tostring(OwlHUDChatPlate._shown) .. " behind " .. tostring(OwlHUDChatPlate._on) .. "  tab 1 " .. tostring(ChatFrame1Tab.Text._col) .. "  tab 2 " .. tostring(ChatFrame2Tab.Text._col) .. "  typing plate=" .. tostring(ChatFrame1EditBox.owlPlate ~= nil))
 for i = 1, 12 do C.Tick() end
 P("  a second on: chat at " .. tostring(ChatFrame1._at) .. " size " .. tostring(ChatFrame1._size) .. "  letters: " .. table.concat(sized, ", "))
+for i = 1, 24 do C.Tick() end
+P("  tabs made: " .. table.concat(opened, ", ") .. "  Party hears " .. #groups.Party .. " kinds, Guild " .. #groups.Guild .. "  front again: " .. tostring(picked) .. "  noted: " .. tostring(OwlHUDDB.chat.tabs))
 P("  scale " .. tostring(ChatFrame1._scale) .. "  held=" .. tostring(C.Held()) .. "  MelloUI: " .. table.concat(mello, ", "))
 P("  diag: " .. tostring(OwlHUDDB.chat.diag))
 ChatFrame1._scale, ChatFrame1._l = 0.5, 308                       -- another interface halves and moves it again

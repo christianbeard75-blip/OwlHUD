@@ -72,7 +72,53 @@ local function UpdateXP(e)
   local n = HeartCountAt(level)
   local rows = n > 10 and 2 or 1
   xpBar:ClearAllPoints()
-  if OwlHUDDB.hearts == false then
+  -- (214) her own experience bar (OwlHUDDB.xpOwn, Settings): a thin night-blue bar with a gold line along the foot
+  -- of the screen under the chat box, the rested part in teal, and the level line just over it. MelloUI's bar is
+  -- clear as glass meanwhile (Owl.lua, the corners).
+  local own = OwlHUDDB.xpOwn == true
+  if own ~= xpBar.own then
+    xpBar.own = own
+    pcall(xpBar.SetParent, xpBar, own and UIParent or anchor)
+    if own and xpBar.SetFrameStrata then pcall(xpBar.SetFrameStrata, xpBar, "LOW") end
+    if own then xpBar.bg:SetColorTexture(0.05, 0.04, 0.13, 0.9) else xpBar.bg:SetColorTexture(0, 0, 0, 0.85) end
+    if own and not xpBar.edges then
+      xpBar.edges = {}
+      for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+        local t = xpBar:CreateTexture(nil, "BORDER")
+        t:SetPoint(spec[1], xpBar.bg, spec[1], 0, 0)
+        t:SetPoint(spec[2], xpBar.bg, spec[2], 0, 0)
+        if spec[3] then t:SetHeight(1) else t:SetWidth(1) end
+        t:SetColorTexture(1, 0.82, 0.35, 0.95)
+        xpBar.edges[i] = t
+      end
+      xpBar.rest = xpBar:CreateTexture(nil, "ARTWORK")
+      xpBar.rest:SetColorTexture(0.45, 0.9, 0.8, 0.45)
+    end
+    if xpBar.edges then for _, t in ipairs(xpBar.edges) do t:SetShown(own) end end
+    if xpBar.rest and not own then xpBar.rest:Hide() end
+    xpBar.text:ClearAllPoints()
+    if own then xpBar.text:SetPoint("BOTTOMLEFT", xpBar, "TOPLEFT", 1, 4) else xpBar.text:SetPoint("TOPLEFT", xpBar, "BOTTOMLEFT", 0, -2) end
+  end
+  if own then
+    xpBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 10, 12)
+    xpBar:SetSize(400, 7)
+    xpBar:SetStatusBarColor(0.62, 0.5, 1, 1)
+    xpBar.bg:SetAlpha(1)
+    -- the rested part: from where the bar ends, as far as it reaches
+    local rest = type(GetXPExhaustion) == "function" and Plain(GetXPExhaustion()) or nil
+    if xpBar.rest then
+      if type(rest) == "number" and rest > 0 and cur < max then
+        local from, wide = 400 * cur / max, 400 * math.min(rest, max - cur) / max
+        xpBar.rest:ClearAllPoints()
+        xpBar.rest:SetPoint("TOPLEFT", xpBar, "TOPLEFT", from, 0)
+        xpBar.rest:SetPoint("BOTTOMLEFT", xpBar, "BOTTOMLEFT", from, 0)
+        xpBar.rest:SetWidth(math.max(1, wide))
+        xpBar.rest:Show()
+      else
+        xpBar.rest:Hide()
+      end
+    end
+  elseif OwlHUDDB.hearts == false then
     -- hearts retired: only the words (your level, how far, kills to go); the game's own bar already draws the progress
     xpBar:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, 2)
     xpBar:SetSize(218, 1)

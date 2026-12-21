@@ -15,6 +15,8 @@ local function obj(name)
     if k == "IsShown" then return function(s) return s._shown end end
     if k == "SetSize" then return function(s, w, h) s._w, s._h = w, h end end
     if k == "SetText" then return function(s, v) s._text = v end end
+    if k == "GetText" then return function(s) return s._text end end
+    if k == "GetRegions" then return function(s) return unpack(s._regions or {}) end end
     if k == "SetScript" then return function(s, n, fn) s["_" .. n] = fn end end
     if k == "GetParent" then return function() return MinimapCluster end end
     if k == "GetFrameStrata" then return function() return "LOW" end end
@@ -42,6 +44,11 @@ Minimap._kids[5]._kind, Minimap._kids[5]._w = "Button", 17 AddonCompartmentFrame
 unpack = unpack or table.unpack
 MinimapCompassTexture = obj() TimeManagerClockButton = obj() GameTimeFrame = obj() Questie_BaseFrame = obj("Questie_BaseFrame") Questie_BaseFrame._right = 1436
 function Plain(v) return v end
+function hooksecurefunc(tb, name, fn) local orig = tb[name] rawset(tb, name, function(...) orig(...) fn(...) end) end
+Questie_HeaderFrame = obj("Questie_HeaderFrame")
+local title = obj() title._kind = "FontString" title._text = "|cffffd100Questie Tracker: 30/40|r"
+Questie_HeaderFrame._regions = { obj(), title }
+_G["linePool.expandQuest1"] = obj() _G["linePool.questFocus1"] = obj()
 function InCombatLockdown() return fight end
 function GetMinimapZoneText() return "Camp Kosh" end
 O = { commands = {}, Print = function(m) said[#said + 1] = m end, On = function(e, fn) hooks[e] = hooks[e] or {} table.insert(hooks[e], fn) end,
@@ -64,8 +71,14 @@ P("  addon button " .. Minimap._kids[1]._a .. "  the game's backdrop " .. Minima
 P(("  game's: compass %s border %s zone %s clock %s  tracking %s calendar %s  mask %s"):format(MinimapCompassTexture._a, MinimapCluster.BorderTop._a, MinimapCluster.ZoneTextButton._a, TimeManagerClockButton._a, MinimapCluster.Tracking._a, GameTimeFrame._a, tostring(Minimap._mask)))
 mouse = true M.Tick() P("  mouse over the map: tracking " .. MinimapCluster.Tracking._a .. " calendar " .. GameTimeFrame._a .. " compass " .. MinimapCompassTexture._a) mouse = false
 P("  quest plate made=" .. tostring(Questie_BaseFrame.owlPlate ~= nil) .. " shown=" .. tostring(Questie_BaseFrame.owlShown))
+for i = 1, 12 do M.Tick() end
+P("  title: " .. tostring(title._text) .. "   minus button " .. _G["linePool.expandQuest1"]._a)
+title:SetText("|cffffd100Questie Tracker: 31/40|r")
+P("  Questie writes it again: " .. tostring(title._text))
 fight = true O.commands.maptoggle() P("toggle in a fight: on=" .. tostring(OwlHUDDB.map.on) .. "  " .. st()) fight = false
 O.commands.maptoggle() M.Tick()
+for i = 1, 12 do M.Tick() end
+P("  off, title: " .. tostring(title._text) .. "   minus button " .. _G["linePool.expandQuest1"]._a)
 P("off: " .. st() .. "  took=" .. tostring(OwlHUDDB.map.took) .. "  hers shown=" .. tostring(M.ring._shown) .. "  compass " .. MinimapCompassTexture._a .. "  quest plate shown=" .. tostring(Questie_BaseFrame.owlShown))
 O.commands.maptoggle() M.Tick()
 P("on again: " .. st() .. "  hers shown=" .. tostring(M.ring._shown))
