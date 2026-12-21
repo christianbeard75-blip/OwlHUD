@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 222 (Claude): cleanse badges on her party plates: `ROWS.party1..4` (unit partyN, group "cure" HARMFUL|RAID, max 3,
+  size 24, teal glow), placed by `R.Apply()` TOPLEFT at each `OwlHUDPartyN`'s TOPRIGHT 6, -8 while `party.on`
+  (and `party.cure ~= false`); `P.Apply()` calls `Owl.rows.Apply()` once the plates stand; GROUP_ROSTER_UPDATE asks
+  each for its auras again. NOT seen (needs a group and a curable debuff). Enemy nameplates: NOT begun; a mock-up
+  (look/nameplate_options.png) and what would be lost from MelloUI's (health numbers, threat colours, plates hidden
+  at full health, its debuff/cc icons) were put to him first, since nameplates matter most in a fight.
 - 21 Dec, 00:54 (Claude): he confirms 220/221 in his game by word, not by my screenshot: the quest tag on the
   target plate, her tooltips, and the Party and Guild chat tabs are "all there", and he likes them. Standing as of
   build 221: hers are the minimap, quest plate and title, chat box and tabs, plates with level circles and quest tag,

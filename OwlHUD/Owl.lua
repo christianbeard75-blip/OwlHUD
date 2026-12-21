@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 221, 150
+local BUILD, MEDIA_BUILD = 222, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -29264,6 +29264,12 @@ local ROWS = {
     groups = { { key = "harm", filter = "HARMFUL", max = 7, look = { size = 22, col = GOLD } },
                { key = "help", filter = "HELPFUL", max = 7, look = { size = 20, col = VIOLET } } } },
 }
+-- (222) on her party plates: what your cure takes off of each of the four others, as teal badges beside the plate
+-- (the same filter as your own Cleanse row; the game draws them, so they hold in a fight)
+for i = 1, 4 do
+  ROWS["party" .. i] = { unit = "party" .. i, flow = { anchor = "TOPLEFT", gx = 1, gy = -1, line = 3 * 30, spacing = 4, lineSpacing = 4 },
+    groups = { { key = "cure", filter = "HARMFUL|RAID", max = 3, look = { size = 24, col = TEAL, glow = true } } } }
+end
 local function Make(key)
   if R.made[key] then return R.made[key] end
   local spec = ROWS[key]
@@ -29387,6 +29393,12 @@ function R.Apply()
   local okT = false
   if plate then okT = Put("target", on and plates, "TOPLEFT", plate, "BOTTOMLEFT", 10, -6) end
   R.targetOn = on and plates and okT and true or false
+  -- (222) beside each of her party plates, while those stand
+  local party = type(OwlHUDDB.party) == "table" and OwlHUDDB.party.on == true and (type(OwlHUDDB.party.cure) ~= "boolean" or OwlHUDDB.party.cure)
+  for i = 1, 4 do
+    local pp = rawget(_G, "OwlHUDParty" .. i)
+    if pp then Put("party" .. i, on and party and true or false, "TOPLEFT", pp, "TOPRIGHT", 6, -8) end
+  end
   if on and okB then
     -- only once hers are really there: the other row goes, and the game's own bars with it
     Theirs(false)
@@ -29405,6 +29417,13 @@ function R.Apply()
   return R.live
 end
 
+-- (222) the party changes: each plate's badges are asked for again (as the target's are when the target changes)
+O.On("GROUP_ROSTER_UPDATE", function()
+  for i = 1, 4 do
+    local c = R.made["party" .. i]
+    if c then Try(c.UpdateAllAuras, c) end
+  end
+end)
 -- with no target the target's row is made clear (the last target's badges were left hanging beside the character)
 function R.Target()
   local c = R.made.target
@@ -31247,6 +31266,8 @@ function P.Apply()
   Games(on)
   DB().seen = (on and "on" or "off") .. ", plates " .. #P.list .. (P.fault and (", fault: " .. P.fault:sub(1, 80)) or "")
   if on then for _, f in ipairs(P.list) do O.Try("party who", Who, f) end end
+  -- (222) the cleanse badges hang on these plates: laid now that the plates are there (or put away with them)
+  if Owl.rows and Owl.rows.Apply then O.Try("party badges", Owl.rows.Apply) end
   return true
 end
 P.driver = CreateFrame("Frame")

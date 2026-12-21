@@ -33,7 +33,7 @@ function Now() return T end
 function InCombatLockdown() return fight end
 function UnitExists() return false end
 function Plain(v) return v end
-O = { Print = function(m) said[#said + 1] = m end, commands = {}, unlockHooks = {},
+O = { Print = function(m) said[#said + 1] = m end, commands = {}, unlockHooks = {}, On = function() end,
   Try = function(label, fn, ...) local ok, err = pcall(fn, ...) if not ok then errors[#errors + 1] = label .. ": " .. tostring(err) end return ok end }
 OwlHUDDB = { frames = { takeover = true } }
 Owl = { moreSets = {}, look = { LK = "lk_", Ready = function() return true end },
