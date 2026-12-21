@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "remindtoggle", "maptoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "remindtoggle", "maptoggle", "chattoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 206, 150
+local BUILD, MEDIA_BUILD = 207, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30443,6 +30443,223 @@ O.commands.maptoggle = function() M.Switch(not Wanted()) end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Her map", {
     { "Her round minimap and quest plate", "maptoggle", function() return Wanted() end },
+  } }
+end
+end)() end
+
+-- ---- her chat box ----
+do (function()
+-- (207) "chat box oh yes ... i want our own, off them completely". The chat was Chattynator's (an addon that puts its
+-- own windows in place of the game's). With this on, Chattynator is switched off for this character (the addon
+-- list's own switch; it takes a /reload) and the game's own chat windows stand again, in her look: their grey
+-- backgrounds, tab art and typing-box art clear as glass, a night-blue plate with a gold line behind the messages and
+-- behind the typing box, the tab in use named in gold. The game's small chat buttons (menu, channels, voice, the
+-- scroll buttons) show while the mouse is over the chat. Everything the chat does is the game's own.
+local C = {}
+Owl.chat = C
+local function DB() OwlHUDDB.chat = type(OwlHUDDB.chat) == "table" and OwlHUDDB.chat or {} return OwlHUDDB.chat end
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+local NIGHT, GOLD = { 0.05, 0.04, 0.13 }, { 1, 0.82, 0.35 }
+local THEIRS = "Chattynator"
+local function Wanted() return DB().on == true end
+local function Loaded(name)
+  local A = rawget(_G, "C_AddOns")
+  local fn = type(A) == "table" and A.IsAddOnLoaded or rawget(_G, "IsAddOnLoaded")
+  if type(fn) ~= "function" then return false end
+  local ok, v = pcall(fn, name)
+  return ok and v and true or false
+end
+C.Loaded = Loaded
+-- the addon list's switch, for this character; true when the game took it
+local function Addon(name, on)
+  local A = rawget(_G, "C_AddOns")
+  local fn = type(A) == "table" and (on and A.EnableAddOn or A.DisableAddOn) or rawget(_G, on and "EnableAddOn" or "DisableAddOn")
+  if type(fn) ~= "function" then return false end
+  local who = type(UnitName) == "function" and Plain(UnitName("player")) or nil
+  local ok = pcall(fn, name, who)
+  if not ok then ok = pcall(fn, name) end
+  return ok
+end
+-- the suffixes of a chat window's own grey art (the game's list when it has one, and the names it has had)
+local ART = { "Background", "TopLeftTexture", "BottomLeftTexture", "TopRightTexture", "BottomRightTexture", "LeftTexture", "RightTexture", "BottomTexture", "TopTexture",
+  "ButtonFrameBackground", "ButtonFrameTopLeftTexture", "ButtonFrameBottomLeftTexture", "ButtonFrameTopRightTexture", "ButtonFrameBottomRightTexture",
+  "ButtonFrameLeftTexture", "ButtonFrameRightTexture", "ButtonFrameBottomTexture", "ButtonFrameTopTexture" }
+local TAB = { "Left", "Middle", "Right", "ActiveLeft", "ActiveMiddle", "ActiveRight", "HighlightLeft", "HighlightMiddle", "HighlightRight",
+  "SelectedLeft", "SelectedMiddle", "SelectedRight", "leftTexture", "middleTexture", "rightTexture", "leftSelectedTexture", "middleSelectedTexture", "rightSelectedTexture",
+  "leftHighlightTexture", "middleHighlightTexture", "rightHighlightTexture" }
+local EDIT = { "Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight", "focusLeft", "focusMid", "focusRight" }
+local BUTTONS = { "ChatFrameMenuButton", "ChatFrameChannelButton", "ChatFrameToggleVoiceDeafenButton", "ChatFrameToggleVoiceMuteButton", "QuickJoinToastButton", "TextToSpeechButtonFrame" }
+local function Alpha(o, a) if type(o) == "table" and type(o.SetAlpha) == "function" then pcall(o.SetAlpha, o, a) return true end return false end
+local function Lines(f, box, layer, sub)
+  local list = {}
+  for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+    local t = f:CreateTexture(nil, layer or "BORDER", nil, sub)
+    t:SetPoint(spec[1], box, spec[1], 0, 0)
+    t:SetPoint(spec[2], box, spec[2], 0, 0)
+    if spec[3] then t:SetHeight(1) else t:SetWidth(1) end
+    t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.95)
+    list[i] = t
+  end
+  return list
+end
+local function Windows()
+  local list, n = {}, tonumber(rawget(_G, "NUM_CHAT_WINDOWS")) or 10
+  for i = 1, n do
+    local f = rawget(_G, "ChatFrame" .. i)
+    if type(f) == "table" then list[#list + 1] = { f = f, name = "ChatFrame" .. i } end
+  end
+  return list
+end
+local function Part(owner, ownerName, key)
+  local p = type(owner) == "table" and rawget(owner, key) or nil
+  if type(p) ~= "table" then p = rawget(_G, ownerName .. key) end
+  return type(p) == "table" and p or nil
+end
+-- her plate behind the window that is in front
+function C.Plate()
+  if C.plate then return C.plate end
+  local p = CreateFrame("Frame", "OwlHUDChatPlate", UIParent)
+  p:SetFrameStrata("BACKGROUND")
+  p:EnableMouse(false)
+  p.bg = p:CreateTexture(nil, "BACKGROUND")
+  p.bg:SetAllPoints()
+  p.bg:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.8)
+  p.edges = Lines(p, p, "BORDER")
+  p:Hide()
+  C.plate = p
+  return p
+end
+local function Front(list)
+  local sel = rawget(_G, "SELECTED_DOCK_FRAME")
+  if type(sel) == "table" then local ok, v = pcall(sel.IsShown, sel) if ok and v then return sel end end
+  for _, w in ipairs(list) do
+    local ok, v = pcall(w.f.IsShown, w.f)
+    if ok and v then return w.f end
+  end
+  return nil
+end
+function C.Tick()
+  local on = Wanted() and not Loaded(THEIRS)
+  if not on then
+    if C.dressed then C.Undress() end
+    return
+  end
+  C.dressed = true
+  local list = Windows()
+  local front = Front(list)
+  local over = false
+  for _, w in ipairs(list) do
+    local f, name = w.f, w.name
+    for _, key in ipairs(ART) do Alpha(rawget(_G, name .. key), 0) end
+    local extra = rawget(_G, "CHAT_FRAME_TEXTURES")
+    if type(extra) == "table" then for _, key in ipairs(extra) do if type(key) == "string" then Alpha(rawget(_G, name .. key), 0) end end end
+    local tab = rawget(_G, name .. "Tab")
+    if type(tab) == "table" then
+      for _, key in ipairs(TAB) do Alpha(Part(tab, name .. "Tab", key), 0) end
+      local text = Part(tab, name .. "Tab", "Text")
+      if text and type(text.SetTextColor) == "function" then
+        if f == front then pcall(text.SetTextColor, text, GOLD[1], GOLD[2], GOLD[3]) else pcall(text.SetTextColor, text, 0.72, 0.74, 0.9) end
+      end
+    end
+    local box = rawget(_G, name .. "EditBox")
+    if type(box) == "table" then
+      for _, key in ipairs(EDIT) do Alpha(Part(box, name .. "EditBox", key), 0) end
+      if not box.owlPlate and type(box.CreateTexture) == "function" then
+        local t = box:CreateTexture(nil, "BACKGROUND", nil, 7)
+        t:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -3)
+        t:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -2, 3)
+        t:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.9)
+        box.owlPlate = t
+        box.owlEdges = Lines(box, t, "BORDER", 7)
+      end
+      if box.owlPlate and not box.owlShown then
+        box.owlShown = true
+        box.owlPlate:Show()
+        for _, e in ipairs(box.owlEdges) do e:Show() end
+      end
+    end
+    if f == front and type(f.IsMouseOver) == "function" then
+      local ok, v = pcall(f.IsMouseOver, f, 30, -10, -40, 10)
+      over = ok and Plain(v) and true or false
+    end
+  end
+  for _, w in ipairs(list) do Alpha(rawget(_G, w.name .. "ButtonFrame"), over and 1 or 0) end
+  for _, name in ipairs(BUTTONS) do Alpha(rawget(_G, name), over and 1 or 0) end
+  local p = C.Plate()
+  if front then
+    if C.front ~= front then
+      C.front = front
+      p:ClearAllPoints()
+      p:SetPoint("TOPLEFT", front, "TOPLEFT", -6, 6)
+      p:SetPoint("BOTTOMRIGHT", front, "BOTTOMRIGHT", 6, -8)
+    end
+    p:Show()
+  else
+    p:Hide()
+  end
+end
+function C.Undress()
+  C.dressed, C.front = nil, nil
+  if C.plate then C.plate:Hide() end
+  for _, w in ipairs(Windows()) do
+    Alpha(rawget(_G, w.name .. "ButtonFrame"), 1)
+    local tab = rawget(_G, w.name .. "Tab")
+    if type(tab) == "table" then for _, key in ipairs(TAB) do Alpha(Part(tab, w.name .. "Tab", key), 1) end end
+    local box = rawget(_G, w.name .. "EditBox")
+    if type(box) == "table" then
+      for _, key in ipairs(EDIT) do Alpha(Part(box, w.name .. "EditBox", key), 1) end
+      if box.owlPlate and box.owlShown then
+        box.owlShown = nil
+        box.owlPlate:Hide()
+        for _, e in ipairs(box.owlEdges) do e:Hide() end
+      end
+    end
+  end
+  for _, name in ipairs(BUTTONS) do Alpha(rawget(_G, name), 1) end
+end
+C.driver = CreateFrame("Frame")
+C.acc = 0
+C.driver:SetScript("OnUpdate", function(_, elapsed)
+  C.acc = C.acc + (tonumber(elapsed) or 0)
+  if C.acc < 0.1 then return end
+  C.acc = 0
+  if Wanted() or C.dressed then O.Try("her chat", C.Tick) end
+end)
+-- Chattynator off (true) or back on (false: only if she switched it off). The game takes it at the next /reload.
+function C.Theirs(off)
+  if off then
+    if Loaded(THEIRS) then
+      if Addon(THEIRS, false) then DB().took = true return true end
+      return false
+    end
+    return true
+  elseif DB().took then
+    Addon(THEIRS, true)
+    DB().took = nil
+  end
+  return true
+end
+function C.Switch(on)
+  DB().on = on and true or false
+  local ok = C.Theirs(on)
+  if on and not ok then O.Print("I could not switch Chattynator off. Esc, AddOns, untick Chattynator, then /reload.") return false end
+  O.Print(on and "my chat box is on and Chattynator is switched off. /reload once and the game's own chat stands in my colours."
+    or "Chattynator is switched back on. /reload once and its chat is back.")
+  return true
+end
+-- asked for on 20 Dec: once, on a tidy screen
+O.On("PLAYER_LOGIN", function()
+  if OwlHUDDB.tidy and DB().on == nil then
+    DB().on = true
+    if Loaded(THEIRS) then
+      if C.Theirs(true) then O.Print("Chattynator is switched off for my own chat box. |cffffd870/reload once more|r and it stands.") end
+    end
+  end
+end)
+O.commands.chattoggle = function() C.Switch(not Wanted()) end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Her chat", {
+    { "Her chat box (Chattynator off)", "chattoggle", function() return Wanted() end },
   } }
 end
 end)() end

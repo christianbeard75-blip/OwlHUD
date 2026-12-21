@@ -17,6 +17,14 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 207 (Claude): her own chat box (`Owl.chat`, "-- ---- her chat box ----"): "i want our own off them completley". The
+  chat was Chattynator's (addon, enabled; Prat-3.0 is installed but disabled; MelloUI has no chat module). On
+  (`OwlHUDDB.chat.on`, set once on a tidy screen; `/owl chattoggle`, Settings "Her chat box"): Chattynator is switched
+  off for the character with `C_AddOns.DisableAddOn` (`chat.took`; the same switch enables it again) and, once it is
+  not loaded, the game's own chat windows are dressed every 0.1 s: the art named by `ART`/`CHAT_FRAME_TEXTURES`, the
+  tab art and the typing box art at alpha 0; `OwlHUDChatPlate` (night-blue, gold lines) behind the window in front; a
+  plate on each EditBox; the front tab's name gold; `ChatFrameNButtonFrame` and the menu/channel/voice buttons alpha 0
+  until the mouse is over the chat. Test: tests/harness-chat.py. BLIND: the game's own chat in this client not yet seen.
 - 206 (Claude): 205 SEEN in his game (map picture back, ring, plates, corners). One button still peeked from under
   the ring: most likely `MelloUIServicesButton` (a Button child of Minimap, not LibDBIcon's). The mouse-over set now
   also takes any named Button child of Minimap 24 to 40 wide that is not a pin (Questie*, HereBeDragons*, Gather*,

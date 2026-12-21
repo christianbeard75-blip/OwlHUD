@@ -1,0 +1,62 @@
+# Her chat box (build 207). Reads the block from Owl.lua itself.
+from lupa import lua51
+src = open('/home/claude/owlhud/OwlHUD/Owl.lua', encoding='utf-8').read()
+a = src.index('-- ---- her chat box ----'); b = src.index('end)() end', a) + len('end)() end')
+lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+lua.globals().BLOCK = src[a:b]
+print(lua.execute(r'''
+local errs, said, hooks, mouse = {}, {}, {}, false
+local function obj(name)
+  local o = { _name = name, _a = 1, _shown = true }
+  return setmetatable(o, { __index = function(t, k)
+    if type(k) == "string" and (k:sub(1, 3) == "owl" or k:sub(1, 1) == "_" or k:match("^%u") and not k:match("^Set") and not k:match("^Get") and not k:match("^Is") and not k:match("^Create") and not k:match("^Clear") and not k:match("^Show") and not k:match("^Hide") and not k:match("^Enable")) then return nil end
+    if k == "SetAlpha" then return function(s, v) s._a = v end end
+    if k == "Show" then return function(s) s._shown = true end end
+    if k == "Hide" then return function(s) s._shown = false end end
+    if k == "IsShown" then return function(s) return s._shown end end
+    if k == "SetTextColor" then return function(s, r, g, b) s._col = ("%.2f %.2f %.2f"):format(r, g, b) end end
+    if k == "SetScript" then return function(s, n, fn) s["_" .. n] = fn end end
+    if k == "IsMouseOver" then return function() return mouse end end
+    if k == "SetPoint" then return function(s, p, rel) s._on = rel and rel._name end end
+    if k == "CreateTexture" or k == "CreateFontString" then return function() return obj() end end
+    return function() end
+  end })
+end
+function CreateFrame(kind, name) local f = obj(name) if name then _G[name] = f end return f end
+UIParent = obj("UIParent")
+NUM_CHAT_WINDOWS = 2
+for i = 1, 2 do
+  local n = "ChatFrame" .. i
+  _G[n] = obj(n) _G[n .. "Background"] = obj() _G[n .. "TopTexture"] = obj() _G[n .. "ButtonFrame"] = obj()
+  local tab = obj(n .. "Tab") rawset(tab, "Left", obj()) rawset(tab, "Text", obj()) _G[n .. "Tab"] = tab _G[n .. "TabMiddle"] = obj()
+  _G[n .. "EditBox"] = obj(n .. "EditBox") _G[n .. "EditBoxLeft"] = obj()
+end
+ChatFrame2._shown = false
+ChatFrameMenuButton = obj()
+function Plain(v) return v end
+function InCombatLockdown() return false end
+function UnitName() return "Owlishi" end
+loaded, switched = { Chattynator = true }, {}
+C_AddOns = { IsAddOnLoaded = function(n) return loaded[n] end, DisableAddOn = function(n, who) switched[#switched + 1] = "off " .. n .. " " .. tostring(who) end,
+  EnableAddOn = function(n, who) switched[#switched + 1] = "on " .. n end }
+O = { commands = {}, Print = function(m) said[#said + 1] = m end, On = function(e, fn) hooks[e] = hooks[e] or {} table.insert(hooks[e], fn) end,
+  Try = function(l, fn, ...) local ok, e = pcall(fn, ...) if not ok then errs[#errs + 1] = l .. ": " .. tostring(e) end end }
+Owl = { moreSets = {} }
+OwlHUDDB = { tidy = true }
+assert(loadstring(BLOCK))()
+local C, out = Owl.chat, {}
+local function P(s) out[#out + 1] = s end
+for _, fn in ipairs(hooks.PLAYER_LOGIN) do fn() end
+P("first login: on=" .. tostring(OwlHUDDB.chat.on) .. " took=" .. tostring(OwlHUDDB.chat.took) .. "  addon list: " .. table.concat(switched, "; "))
+C.Tick() P("  Chattynator still loaded: dressed=" .. tostring(C.dressed) .. "  background " .. ChatFrame1Background._a)
+loaded.Chattynator = nil                                   -- after the /reload
+for _, fn in ipairs(hooks.PLAYER_LOGIN) do fn() end
+C.Tick()
+P(("after the reload: background %s top %s tab art %s/%s typing box art %s  buttons %s menu %s"):format(ChatFrame1Background._a, ChatFrame1TopTexture._a, ChatFrame1Tab.Left._a, ChatFrame1TabMiddle._a, ChatFrame1EditBoxLeft._a, ChatFrame1ButtonFrame._a, ChatFrameMenuButton._a))
+P("  plate shown=" .. tostring(OwlHUDChatPlate._shown) .. " behind " .. tostring(OwlHUDChatPlate._on) .. "  tab 1 " .. tostring(ChatFrame1Tab.Text._col) .. "  tab 2 " .. tostring(ChatFrame2Tab.Text._col) .. "  typing plate=" .. tostring(ChatFrame1EditBox.owlPlate ~= nil))
+mouse = true C.Tick() P("  mouse over the chat: buttons " .. ChatFrame1ButtonFrame._a .. " menu " .. ChatFrameMenuButton._a .. " background " .. ChatFrame1Background._a) mouse = false
+O.commands.chattoggle() C.Tick()
+P("off: on=" .. tostring(OwlHUDDB.chat.on) .. " took=" .. tostring(OwlHUDDB.chat.took) .. "  addon list: " .. table.concat(switched, "; ") .. "  plate shown=" .. tostring(OwlHUDChatPlate._shown) .. "  tab art " .. ChatFrame1Tab.Left._a .. "  buttons " .. ChatFrame1ButtonFrame._a)
+P("errors: " .. #errs .. (errs[1] and ("  " .. errs[1]) or ""))
+return table.concat(out, "\n")
+'''))
