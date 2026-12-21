@@ -17,6 +17,14 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 185 (Claude): tooltips in fights, third pass. Seen in game with 184: a stale "Vengeance ... 29 seconds remaining" box
+  stuck at the bottom middle through a fight and after it, so the box is either not `GameTooltip` or cannot be closed
+  from the hooks. Now `Owl.auraTips.Fight` runs every frame over every frame of type GameTooltip (collected in the
+  45-second sweep, `T.tips`), closes or clears any that is up in a fight on the controller, closes a buff box left up
+  with a still pointer out of a fight, and writes what it found to `OwlHUDDB.tipLog` (box name, text, owner chain,
+  owner position, pointer, whether Hide and SetAlpha were allowed). READ THAT LOG after his next fight + reload.
+  Controller bar seen working in game (stars, RT gold, Mello's pictures gone); a few red squares of Mello's ignored
+  alpha, so its header is now also scaled to 0.001 while hers stands.
 - 184 (Claude): her controller bar, concept A "twin constellations" (`Owl.padbar`, `OwlHUDPadBar`, `/owl padbar on | off |
   move | size N | reset`, Settings: Your screen). Pictures only: it mirrors the game's own crossbar
   (`GamepadMainActionBarFrame.PageUnit.actionBars.{topBar,leftBar,rightBar,bottomBar}.actionButtons[k].action`, the

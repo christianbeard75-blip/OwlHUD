@@ -21516,11 +21516,12 @@ function Owl.auraTips.Buttons(force)
   T.rows = T.rows or {}
   if type(EnumerateFrames) == "function" and (not T.sweptAt or now - T.sweptAt > 45) then
     T.sweptAt = now
-    local seen, f, guard = {}, EnumerateFrames(), 0
+    local seen, tips, f, guard = {}, {}, EnumerateFrames(), 0
     while f and guard < 60000 do
       guard = guard + 1
       local okT, kind = pcall(f.GetObjectType, f)
       if okT and kind == "AuraContainer" then seen[#seen + 1] = f
+      elseif okT and kind == "GameTooltip" then tips[#tips + 1] = f       -- every box of that kind, whatever its name (see Fight)
       else
         local okF, has = pcall(function() return type(f.AddAuraGroup) == "function" end)
         if okF and has then seen[#seen + 1] = f end
@@ -21528,6 +21529,7 @@ function Owl.auraTips.Buttons(force)
       f = EnumerateFrames(f)
     end
     T.rows = seen
+    T.tips = tips
     T.looked = guard
   end
   T.done = T.done or setmetatable({}, { __mode = "k" })
@@ -21566,6 +21568,90 @@ function Owl.auraTips.Buttons(force)
 
   OwlHUDDB.buffTipSeen = "frames looked at: " .. tostring(T.looked or "?") .. "; " .. T.counts .. "; " .. tostring(T.how or "nothing set yet") .. "; its box: " .. tostring(T.box)
 end
+-- Build 185. The boxes kept coming in fights because of two things the earlier fixes missed: the box may be a frame
+-- other than the usual one (so nothing here ever looked at it), and a buff's button made under the resting pointer
+-- shows its box and is then told to ignore the pointer, so the box is never told to close and stays up, out of date.
+-- So: every frame, every box of the tooltip kind is looked at. In a fight with the controller in your hands, any
+-- that is up is closed, or made clear where the game will not let it be closed; out of a fight, one hanging from a
+-- buff with nobody pointing at it is closed. What was found is written down (OwlHUDDB.tipLog) so it can be read later.
+function Owl.auraTips.FromAura(tip)
+  local found = false
+  pcall(function()
+    local f = tip:GetOwner()
+    for _ = 1, 4 do
+      if type(f) ~= "table" then break end
+      local kind = f.GetObjectType and Plain(f:GetObjectType()) or ""
+      if kind == "AuraContainer" or kind == "AuraButton" or type(f.SetHideTooltipInCombat) == "function" then found = true break end
+      f = f.GetParent and f:GetParent() or nil
+    end
+  end)
+  return found
+end
+function Owl.auraTips.Note(tip, fight, okH, still, okA)
+  local T = Owl.auraTips
+  local now = Now()
+  if now - (T.notedAt or -9) < 1 then return false end
+  T.notedAt = now
+  local parts, where, cur, text, name = {}, "?", "?", "?", "?"
+  pcall(function() name = tostring(Plain(tip:GetName())) end)
+  pcall(function()
+    local f = tip:GetOwner()
+    for _ = 1, 4 do
+      if type(f) ~= "table" then break end
+      local kind = f.GetObjectType and Plain(f:GetObjectType()) or "?"
+      local nm = f.GetName and Plain(f:GetName()) or nil
+      local prot = f.IsProtected and Plain(f:IsProtected()) and "!" or ""
+      local vis = f.IsVisible and (Plain(f:IsVisible()) and "" or "(unseen)") or ""
+      parts[#parts + 1] = tostring(kind) .. ":" .. tostring(nm or "-") .. prot .. vis
+      f = f.GetParent and f:GetParent() or nil
+    end
+  end)
+  pcall(function() local o = tip:GetOwner() local x, y = o:GetCenter() local k = o:GetEffectiveScale() where = ("%d,%d"):format(x * k, y * k) end)
+  pcall(function() local x, y = GetCursorPosition() cur = ("%d,%d"):format(x, y) end)
+  pcall(function() local l = rawget(_G, name .. "TextLeft1") text = tostring(l and Plain(l:GetText())) end)
+  local stamp = ""
+  pcall(function() stamp = date("%H:%M:%S") end)
+  local line = stamp .. (fight and " fight" or " calm") .. " box " .. name .. " [" .. text .. "] owner " .. (#parts > 0 and table.concat(parts, " < ") or "none") .. " at " .. where .. ", pointer " .. cur
+    .. ", close " .. (okH and "ok" or "refused") .. (still and (", still up, clear " .. (okA and "ok" or "refused")) or ", gone")
+  if type(OwlHUDDB.tipLog) ~= "table" then OwlHUDDB.tipLog = {} end
+  local log = OwlHUDDB.tipLog
+  log[#log + 1] = line
+  while #log > 20 do table.remove(log, 1) end
+  return true
+end
+function Owl.auraTips.Fight()
+  local T = Owl.auraTips
+  if not T.Pointer() then return end
+  T.cleared = T.cleared or setmetatable({}, { __mode = "k" })
+  local list = T.tips
+  if type(list) ~= "table" or #list == 0 then list = { GameTooltip } end
+  local pad = T.OnPad()
+  local fight = pad and type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false
+  local idle = Now() - (T.movedAt or -99) > 2
+  local keep = rawget(_G, "ItemRefTooltip")                 -- a link you clicked in chat: yours to close
+  for _, tip in ipairs(list) do
+    if type(tip) == "table" and tip ~= keep then
+      local okS, shown = pcall(tip.IsShown, tip)
+      shown = okS and Plain(shown) and true or false
+      local act = shown and (fight or (pad and idle and T.FromAura(tip)))
+      if act then
+        local okH = pcall(tip.Hide, tip)
+        local okS2, still = pcall(tip.IsShown, tip)
+        still = okS2 and Plain(still) and true or false
+        local okA = true
+        if still then okA = pcall(tip.SetAlpha, tip, 0) T.cleared[tip] = true end
+        if T.cleared[tip] ~= "noted" and T.Note(tip, fight, okH, still, okA) and still then T.cleared[tip] = "noted" end
+        T.fightHid = (T.fightHid or 0) + 1
+        OwlHUDDB.tipsFight = T.fightHid
+      elseif T.cleared[tip] then
+        -- the fight is over (or it closed by itself): close what was only made clear, and let the next one be seen
+        if shown then pcall(tip.Hide, tip) end
+        T.cleared[tip] = nil
+        pcall(tip.SetAlpha, tip, 1)
+      end
+    end
+  end
+end
 function Owl.auraTips.Hook()
   local T = Owl.auraTips
   local own = rawget(_G, "AuraButtonTooltip")
@@ -21585,6 +21671,7 @@ function Owl.auraTips.Hook()
     T.watch = CreateFrame("Frame")
     T.watch.wait = 0
     T.watch:SetScript("OnUpdate", function(self, e)
+      O.Try("boxes in a fight", T.Fight)        -- every frame: a box shown again each frame must be closed each frame
       self.wait = self.wait + (e or 0)
       if self.wait < 0.1 then return end
       self.wait = 0
@@ -23230,7 +23317,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 184, 150
+local BUILD, MEDIA_BUILD = 185, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28976,7 +29063,13 @@ end
 local function TheirOn() return Field(Field(Field(rawget(_G, "MelloUI"), "OwnBars"), "Pad"), "on") == true end
 function B.Theirs(hide)
   local h = TheirHeader()
-  if h then pcall(h.SetAlpha, h, hide and 0 or 1) B.theirHidden = hide and true or false end
+  if h then
+    -- clear, and shrunk to a speck too: a few of their marks (the red "too far" squares) ignore brightness
+    if hide and not B.theirHidden then local okS, sc = pcall(h.GetScale, h) B.theirScale = okS and Num(Plain(sc)) or 1 end
+    pcall(h.SetAlpha, h, hide and 0 or 1)
+    if type(h.SetScale) == "function" then pcall(h.SetScale, h, hide and 0.001 or (B.theirScale or 1)) end
+    B.theirHidden = hide and true or false
+  end
   -- with no other interface drawing them, the game's own bar would show under hers: that goes see-through instead
   -- (never while it is showing some other bar of its own: then it is the one to look at)
   if not TheirOn() then
@@ -29193,6 +29286,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "The boxes in fights, again: this time every box of that kind is watched every frame, not only the usual one, and a buff box left hanging with nobody pointing at it is closed. What it finds is written down, so if one still gets through I can read exactly which it was.",
   "New: her controller bar. Two constellations: the left stars are what your buttons do with LT held, the right stars with RT. Hold a trigger and its stars turn gold; nothing moves. Settings, Your screen, second line switches it on (and the other bars off); the same line switches back. Your buttons themselves are not touched.",
   "The compass is smaller and, on the tidy screen, comes out only while she is leading you somewhere. The rest of the time your map numbers sit small beside the map. (Settings has a line to keep the strip out all the time.)",
   "New: the tidy screen. One switch in Settings (Your screen, top line) gives each thing one home: hearts and the clock retired, your level and kills-to-next line down by the experience bar, the compass up top, and hers the only buff row, low in the middle. The same switch puts it all back.",
