@@ -14083,6 +14083,10 @@ local function Rows(page, count, width, x0, y0, cols)
     b.panel.Color(0.0, 0.0, 0.0, 0.5)
     b.label = Text(b, "GameFontHighlightSmall")
     b.label:SetPoint("LEFT", b, "LEFT", 9, 0)
+    -- (200) a long line ran over its On/Off and into the next column: the label keeps to its own room
+    b.label:SetWidth(width - 66)
+    if b.label.SetJustifyH then b.label:SetJustifyH("LEFT") end
+    if b.label.SetWordWrap then b.label:SetWordWrap(false) end
     b.value = Text(b, "GameFontNormalSmall")
     b.value:SetPoint("RIGHT", b, "RIGHT", -9, 0)
     b:SetScript("OnEnter", function(self) self.panel.Color(0.31, 0.235, 0.11, 0.95) end)
@@ -23342,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 199, 150
+local BUILD, MEDIA_BUILD = 200, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -29079,8 +29083,8 @@ O.commands.framestake = function() F.TakeOver(not DB().takeover) end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Your frame and your target's", {
     { "Her plates for you and your target", "framestoggle", function() return DB().on ~= false end },
-    { "Hers are your only player and target frames", "framestake", function() return DB().takeover == true end },
-    { "Put the game's own player and target frames away", "framesgame", function() return DB().hideGame == true end },
+    { "Only her player and target plates", "framestake", function() return DB().takeover == true end },
+    { "Hide the game's own plates", "framesgame", function() return DB().hideGame == true end },
   } }
 end
 end)() end
@@ -29404,7 +29408,7 @@ O.commands.rowstoggle = function() O.commands.rows(DB().on == true and "off" or 
 O.commands.rowsall = function() O.commands.rows("all") end
 if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buff rows", {
   { "Her buff and debuff rows", "rowstoggle", function() return DB().on == true end },
-  { "Debuffs her cure cannot take off, too (small)", "rowsall", function() return DB().all == true end },
+  { "All debuffs, not only curable", "rowsall", function() return DB().all == true end },
 } } end
 end)() end
 
@@ -29848,7 +29852,7 @@ O.commands.padbar = function(arg)
   end
 end
 O.commands.padbartoggle = function() O.commands.padbar(DB().on == true and "off" or "on") end
-if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Controller bar", { { "Her controller bar: twin constellations", "padbartoggle", function() return DB().on == true end } } } end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Controller bar", { { "Her controller bar", "padbartoggle", function() return DB().on == true end } } } end
 end)() end
 
 -- ---- the tidy screen: one home for each thing ----
@@ -30003,10 +30007,10 @@ if Owl.moreSets then
     { "Tidy screen: one home for each thing", "tidytoggle", function() return OwlHUDDB.tidy == true end },
     { "Hearts and magic meter", "heartstoggle", function() return OwlHUDDB.hearts ~= false end },
     { "Clock and wallet by the hearts", "dialtoggle", function() return OwlHUDDB.dial ~= false end },
-    { "Boxes naming things in the world, on the controller", "worldtips", function() return OwlHUDDB.worldTips ~= false end },
-    { "Quiet in a fight (quest list faint, her small talk waits)", "quiet", function() return OwlHUDDB.quiet ~= false end },
-    { "Emote buttons on the screen (off: on her wheel)", "emofold", function() return not OwlHUDDB.emoFold end },
-    { "The game's square cooldown icons in a fight (off: her round row there)", "gamecds", function() return O.GameCDsOn and O.GameCDsOn() or false end },
+    { "World name boxes on controller", "worldtips", function() return OwlHUDDB.worldTips ~= false end },
+    { "Quiet in a fight", "quiet", function() return OwlHUDDB.quiet ~= false end },
+    { "Emote buttons on screen", "emofold", function() return not OwlHUDDB.emoFold end },
+    { "The game's square cooldown icons", "gamecds", function() return O.GameCDsOn and O.GameCDsOn() or false end },
   } }
 end
 end)() end

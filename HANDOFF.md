@@ -17,6 +17,11 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 200 (Claude): after he switched the game's squares off, her cue row stood where they had been, beside his head:
+  "too big and odd place other than that really good lookin". Now set once (`cuesSpot = 2`): scale 0.55, middle of
+  the screen 290 up, just over her buff row (`pos = { "LEFT", "BOTTOM", -122, 527 }`). `/owl gamecds` only switches
+  the CVar now and moves nothing. The row drags by its large icon with no unlock, out of a fight. Settings page:
+  labels keep to their own width (no wrap, cut with dots) and the longest ones were reworded shorter. NOT yet seen.
 - 199 (Claude): CORRECTION to 198's note. The six square icons by the seal in fights are NOT a MelloUI bar: they are
   the game's own Cooldown Manager (`EssentialCooldownViewer`; his config-cache.wtf has `cooldownViewerEnabled "1"`;
   MelloUI's Bars > Cooldowns tab and ForeverAuras only dress it). New Settings line "The game's square cooldown icons
