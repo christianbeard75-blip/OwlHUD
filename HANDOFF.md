@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 225 (Claude): after a second clean reload her nameplate line and circle are STILL one bar's height above the
+  visible bar, with her lower line hidden behind that bar: so the visible bar is another frame than
+  `HealthBarsContainer.healthBar`, drawn at a higher level. 224's `names.diag` was never written (one failing read
+  inside a single pcall lost it all). 225 reads each value on its own and PRINTS the measurements to chat ("np ..."
+  lines, once, for the target's plate): plate, uf, box, bar, hers, and every StatusBar under the unit frame with level
+  and whether shown. Read them from a screenshot of the chat, then anchor to the right frame.
 - 224 (Claude): 223 SEEN in a fight (after ONE reload): the level circles and rim are drawn, but one bar's height
   ABOVE the bar that is visible, and thinner than it; a faint second level number sits in that upper strip. Guess:
   MelloUI's own painted plate (its custom plate size) still stands until a second reload and the game's real bar is
