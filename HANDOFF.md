@@ -17,6 +17,16 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 194 (Claude): THE BAG, found: it is Questie's objective icon on the target frame (`QuestieNameplate.lua`
+  `GetTargetFrameIconFrame`: a nameless frame with `.Icon`, `SetParent(TargetFrame)`), a sibling of MelloUI's frame on
+  the game's TargetFrame, so it floated over her plate. `F.Strays` now clears nameless `.Icon` children of that parent.
+  (193's star move was a wrong guess but harmless; 190 blamed MelloUI, also wrong.) Also: quiet in a fight, first part:
+  on the tidy screen `Questie_BaseFrame` goes to alpha 0.25 in combat and back after (`/owl quiet`, Settings).
+  SEEN IN GAME 21:27: the game-drawn buff row (191/192) kept six round badges with timers up through an elite fight
+  that blinds Lua. Christian: "i love where its at and i like the look", "circle shape is nice". MelloUI's target cast
+  bar still shows under her plate (useful: her own cast line is blind in fights); left alone on purpose.
+  Still to do from his list: Nel calmer in hard fights, emotes into her menu, top-left cluster (MelloUIMeterBar,
+  LayerSwap's "Current layer" box), drag handles for the game-drawn rows, the Cleanse row and target row unconfirmed.
 - 193 (Claude): the "bag" over the target's name was HER OWN Hammer star (`f.star`, anchored above the 20% notch, right
   where the name is written), not a MelloUI mark as 190 assumed (his phone photo showed it sitting on the notch line).
   The star now hangs under the bar. 190's `F.Strays` stays (harmless, and right for real leftovers).

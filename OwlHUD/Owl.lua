@@ -14259,7 +14259,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23331,7 +23331,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 193, 150
+local BUILD, MEDIA_BUILD = 194, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28631,6 +28631,16 @@ function F.Strays()
   local out = {}
   for _, t in pairs(F.theirs) do
     Walk(t, 1, out)
+    -- (194, found at last: the bag over the target's name is the quest addon's objective icon. It makes a nameless
+    -- frame with an .Icon and hangs it from the game's own target frame, which theirs is built upon. Her side bar
+    -- already says QUEST: LOOT, so this one is made clear with the rest.)
+    pcall(function()
+      local g = t:GetParent()
+      if type(g) ~= "table" or g == UIParent then return end
+      for _, c in ipairs({ g:GetChildren() }) do
+        if c ~= t and type(c) == "table" and type(rawget(c, "Icon")) == "table" and (not c.GetName or c:GetName() == nil) then out[#out + 1] = c end
+      end
+    end)
     pcall(function()
       local g = t:GetParent()
       for _, a in ipairs({ "TargetFrameContent", "PlayerFrameContent" }) do
@@ -29717,6 +29727,34 @@ local function Tidy(on)
     or "tidy screen |cffff4040off|r: everything is back where it was.")
 end
 Owl.Tidy = Tidy
+-- Quiet in a fight (part of the tidy screen; /owl quiet switches it): the quest list at the side goes faint while you
+-- fight and comes back after, so the edge of the screen is not a wall of text when it matters least.
+do
+  local QUIET, was = { "Questie_BaseFrame" }, {}
+  local function Wanted() return OwlHUDDB.tidy == true and OwlHUDDB.quiet ~= false end
+  O.On("PLAYER_REGEN_DISABLED", function()
+    if not Wanted() then return end
+    for _, name in ipairs(QUIET) do
+      local f = rawget(_G, name)
+      if type(f) == "table" and type(f.SetAlpha) == "function" then
+        local ok, a = pcall(f.GetAlpha, f)
+        was[name] = ok and tonumber(Plain(a)) or 1
+        pcall(f.SetAlpha, f, 0.25)
+      end
+    end
+  end)
+  O.On("PLAYER_REGEN_ENABLED", function()
+    for name, a in pairs(was) do
+      local f = rawget(_G, name)
+      if type(f) == "table" and type(f.SetAlpha) == "function" then pcall(f.SetAlpha, f, a) end
+      was[name] = nil
+    end
+  end)
+  O.commands.quiet = function()
+    OwlHUDDB.quiet = OwlHUDDB.quiet == false
+    O.Print("the quest list in a fight: " .. (OwlHUDDB.quiet and "|cff40ff40faint|r, and back to full after." or "|cffffd870left as it is|r."))
+  end
+end
 -- a screen made tidy before a later step existed gets that step once, the next time the game loads
 O.On("PLAYER_LOGIN", function()
   local db = OwlHUDDB
@@ -29751,6 +29789,7 @@ if Owl.moreSets then
     { "Hearts and magic meter", "heartstoggle", function() return OwlHUDDB.hearts ~= false end },
     { "Clock and wallet by the hearts", "dialtoggle", function() return OwlHUDDB.dial ~= false end },
     { "Boxes naming things in the world, on the controller", "worldtips", function() return OwlHUDDB.worldTips ~= false end },
+    { "The quest list goes faint in a fight", "quiet", function() return OwlHUDDB.quiet ~= false end },
   } }
 end
 end)() end
