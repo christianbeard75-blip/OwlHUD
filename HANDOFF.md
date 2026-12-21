@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 212 (Claude): chat STILL small with 211 loaded (seen). `C.Place()` rewritten: every step its own pcall (one failing
+  step used to skip the rest), `MelloUI:ForgetPosition("ChatFrame1")` before and `MelloUI:SavePosition("ChatFrame1",
+  f, scale)` after (Core.lua 2875/2912: its layout had the window at scale 0.5 and put it back), a fallback when the
+  scale will not move (size, offsets and letters divided by the scale), and what each step answered in
+  `OwlHUDDB.chat.diag` (+ `chat.drift` when `C.Held()` finds it moved; at most 6 placings a session). READ THOSE TWO
+  from SavedVariables after his next two reloads before guessing again. NOT yet seen.
 - 211 (Claude): 209's level circle SEEN on his plate (44 in a gold ring, clear). Chat still small after 210: the
   size took but MelloUI's layout holds `ChatFrame1` at scale 0.5 (its saved UIModifications.positions for Owlishi:
   `ChatFrame1{relPoint:BOTTOMLEFT,scale:0.5,x:308.6,y:252.4}`). `C.Place()` sets scale 1 as well, and `C.Held()` looks

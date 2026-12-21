@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 211, 150
+local BUILD, MEDIA_BUILD = 212, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30659,44 +30659,80 @@ end
 -- (210) "chat worked super small": the game's own chat came back as a small box with tiny letters, standing loose
 -- in the lower left. Hers is put where Chattynator's stood: against the left edge over the experience bar, 400 by
 -- 280, the letters at 14, at full scale. Held there (C.Held, 211); /owl chat free lets it be dragged and stay.
+-- (212) 210 and 211 both left it small. Each step is now tried on its own (one that failed used to stop the ones
+-- after it), MelloUI's layout is asked to let this window go and then told its new place (its own ForgetPosition and
+-- SavePosition: it had ChatFrame1 saved at half scale and kept putting it back), what each step answered is written
+-- to OwlHUDDB.chat.diag for the next look, and if the scale still will not move the box and its letters are made
+-- twice as large instead, so at half scale they come out the size meant.
+local WANT = { x = 10, y = 80, w = 400, h = 280, font = 14 }
+local function Read(f)
+  local out = {}
+  for _, key in ipairs({ "GetScale", "GetLeft", "GetBottom", "GetWidth", "GetHeight" }) do
+    local ok, v = pcall(f[key], f)
+    v = ok and Plain(v) or nil
+    out[#out + 1] = type(v) == "number" and v or false
+  end
+  return out[1], out[2], out[3], out[4], out[5]
+end
+local function Fonts(size)
+  local set = rawget(_G, "FCF_SetChatWindowFontSize")
+  for _, w in ipairs(Windows()) do
+    local done = false
+    if type(set) == "function" then done = pcall(set, nil, w.f, size) end
+    if not done and type(w.f.GetFont) == "function" then
+      pcall(function() local font, _, flags = w.f:GetFont() if font then w.f:SetFont(font, size, flags) end end)
+    end
+  end
+end
 function C.Place()
   if DB().free or Fighting() then return false end
   local f = rawget(_G, "ChatFrame1")
   if type(f) ~= "table" or type(f.SetPoint) ~= "function" then return false end
-  pcall(function()
-    if f.SetMovable then f:SetMovable(true) end
-    if f.SetUserPlaced then f:SetUserPlaced(true) end
-    -- (211) the size took in 210 and the box was still small: MelloUI's layout keeps this window at half scale
-    -- (its saved place for ChatFrame1 says scale 0.5), so the letters and the box were both halved
-    if f.SetScale then f:SetScale(1) end
-    f:ClearAllPoints()
-    f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 10, 80)
-    f:SetSize(400, 280)
-  end)
-  local size = rawget(_G, "FCF_SetChatWindowFontSize")
-  for _, w in ipairs(Windows()) do
-    local done = false
-    if type(size) == "function" then done = pcall(size, nil, w.f, 14) end
-    if not done and type(w.f.GetFont) == "function" then
-      pcall(function() local font, _, flags = w.f:GetFont() if font then w.f:SetFont(font, 14, flags) end end)
-    end
+  local log = {}
+  local function step(name, fn, ...)
+    local ok, err = pcall(fn, ...)
+    log[#log + 1] = name .. (ok and "" or ("!" .. tostring(err):sub(1, 40)))
+    return ok
   end
+  local U = rawget(_G, "MelloUI")
+  if type(U) == "table" and type(U.ForgetPosition) == "function" then step("forget", U.ForgetPosition, U, "ChatFrame1") end
+  if f.SetMovable then step("movable", f.SetMovable, f, true) end
+  if f.SetUserPlaced then step("placed", f.SetUserPlaced, f, true) end
+  if f.SetScale then step("scale", f.SetScale, f, 1) end
+  step("clear", f.ClearAllPoints, f)
+  step("point", f.SetPoint, f, "BOTTOMLEFT", UIParent, "BOTTOMLEFT", WANT.x, WANT.y)
+  step("size", f.SetSize, f, WANT.w, WANT.h)
+  local s = Read(f)
+  local font = WANT.font
+  if s and math.abs(s - 1) > 0.01 and s > 0.05 then
+    -- the scale would not move: everything larger by as much, so it comes out the size meant
+    step("point/s", f.SetPoint, f, "BOTTOMLEFT", UIParent, "BOTTOMLEFT", WANT.x / s, WANT.y / s)
+    step("size/s", f.SetSize, f, WANT.w / s, WANT.h / s)
+    font = math.floor(WANT.font / s + 0.5)
+  end
+  Fonts(font)
+  if type(U) == "table" and type(U.SavePosition) == "function" then step("save", U.SavePosition, U, "ChatFrame1", f, s and s > 0.05 and s or 1) end
   local keep = rawget(_G, "FCF_SavePositionAndDimensions")
-  if type(keep) == "function" then pcall(keep, f) end
+  if type(keep) == "function" then step("fcf", keep, f) end
+  local s2, l, bt, w, h = Read(f)
+  C.placed = (C.placed or 0) + 1
+  DB().diag = ("placed %d: %s | now scale=%s left=%s bottom=%s w=%s h=%s font=%s"):format(C.placed, table.concat(log, " "), tostring(s2), tostring(l and math.floor(l)), tostring(bt and math.floor(bt)), tostring(w and math.floor(w)), tostring(h and math.floor(h)), tostring(font))
   C.front = nil
   return true
 end
--- (211) held there: looked at twice a second, and put back when something else has moved or shrunk it
+-- held there: looked at twice a second, and put back when something else has moved or shrunk it. Six times at most
+-- in one session: past that something stronger holds the window, and pulling at it twice a second helps nobody.
 function C.Held()
   if DB().free or Fighting() then return true end
+  if (C.placed or 0) >= 6 then return true end
   local f = rawget(_G, "ChatFrame1")
   if type(f) ~= "table" or type(f.GetScale) ~= "function" then return true end
-  local ok, good = pcall(function()
-    local s, l, b, w, h = Plain(f:GetScale()), Plain(f:GetLeft()), Plain(f:GetBottom()), Plain(f:GetWidth()), Plain(f:GetHeight())
-    if type(s) ~= "number" or type(l) ~= "number" or type(b) ~= "number" or type(w) ~= "number" or type(h) ~= "number" then return true end
-    return math.abs(s - 1) < 0.01 and math.abs(l - 10) < 2 and math.abs(b - 80) < 2 and math.abs(w - 400) < 2 and math.abs(h - 280) < 2
-  end)
-  return not ok or good
+  local s, l, b, w, h = Read(f)
+  if not (s and l and b and w and h) then return true end
+  -- measured on the screen, so a box left at another scale and made larger to match counts as right
+  local good = math.abs(l * s - WANT.x) < 3 and math.abs(b * s - WANT.y) < 3 and math.abs(w * s - WANT.w) < 4 and math.abs(h * s - WANT.h) < 4
+  if not good then DB().drift = ("scale=%.2f left=%d bottom=%d w=%d h=%d"):format(s, l, b, w, h) end
+  return good
 end
 function C.Undress()
   C.dressed, C.front = nil, nil

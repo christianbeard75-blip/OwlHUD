@@ -59,6 +59,8 @@ O = { commands = {}, Print = function(m) said[#said + 1] = m end, On = function(
   Try = function(l, fn, ...) local ok, e = pcall(fn, ...) if not ok then errs[#errs + 1] = l .. ": " .. tostring(e) end end }
 Owl = { moreSets = {} }
 OwlHUDDB = { tidy = true }
+mello = {}
+MelloUI = { ForgetPosition = function(_, k) mello[#mello + 1] = "forget " .. k end, SavePosition = function(_, k, f, sc) mello[#mello + 1] = "save " .. k .. " scale " .. tostring(sc) end }
 assert(loadstring(BLOCK))()
 local C, out = Owl.chat, {}
 local function P(s) out[#out + 1] = s end
@@ -74,7 +76,8 @@ P(("after the reload: background %s top %s tab art %s/%s typing box art %s  butt
 P("  plate shown=" .. tostring(OwlHUDChatPlate._shown) .. " behind " .. tostring(OwlHUDChatPlate._on) .. "  tab 1 " .. tostring(ChatFrame1Tab.Text._col) .. "  tab 2 " .. tostring(ChatFrame2Tab.Text._col) .. "  typing plate=" .. tostring(ChatFrame1EditBox.owlPlate ~= nil))
 for i = 1, 12 do C.Tick() end
 P("  a second on: chat at " .. tostring(ChatFrame1._at) .. " size " .. tostring(ChatFrame1._size) .. "  letters: " .. table.concat(sized, ", "))
-P("  scale " .. tostring(ChatFrame1._scale) .. "  held=" .. tostring(C.Held()))
+P("  scale " .. tostring(ChatFrame1._scale) .. "  held=" .. tostring(C.Held()) .. "  MelloUI: " .. table.concat(mello, ", "))
+P("  diag: " .. tostring(OwlHUDDB.chat.diag))
 ChatFrame1._scale, ChatFrame1._l = 0.5, 308                       -- another interface halves and moves it again
 for i = 1, 6 do C.Tick() end
 P("  halved and moved by another: half a second on scale " .. tostring(ChatFrame1._scale) .. " at " .. tostring(ChatFrame1._at) .. "  put back " .. tostring(C.moved) .. " time")
@@ -83,6 +86,13 @@ P("  set free and dragged: left " .. ChatFrame1._l .. "  put back " .. tostring(
 mouse = true C.Tick() P("  mouse over the chat: buttons " .. ChatFrame1ButtonFrame._a .. " menu " .. ChatFrameMenuButton._a .. " background " .. ChatFrame1Background._a) mouse = false
 O.commands.chattoggle() C.Tick()
 P("off: on=" .. tostring(OwlHUDDB.chat.on) .. " took=" .. tostring(OwlHUDDB.chat.took) .. "  addon list: " .. table.concat(switched, "; ") .. "  plate shown=" .. tostring(OwlHUDChatPlate._shown) .. "  tab art " .. ChatFrame1Tab.Left._a .. "  buttons " .. ChatFrame1ButtonFrame._a)
+OwlHUDDB.chat.on = true loaded.Chattynator = nil C.placed = 0
+local stuck = ChatFrame1
+local mt = getmetatable(stuck)
+local idx = mt.__index
+mt.__index = function(tb, k) if k == "SetScale" then return function() end end if k == "GetScale" then return function() return 0.5 end end return idx(tb, k) end
+C.Place()
+P("a scale that will not move: size " .. tostring(ChatFrame1._size) .. " at " .. tostring(ChatFrame1._at) .. " letters " .. tostring(sized[#sized]) .. "  held=" .. tostring(C.Held()))
 P("errors: " .. #errs .. (errs[1] and ("  " .. errs[1]) or ""))
 return table.concat(out, "\n")
 '''))
