@@ -26645,6 +26645,8 @@ do
     { "Map", "INV_Misc_Map_01", Window(true, G("ToggleWorldMap")) },
     { "Friends", "INV_Misc_GroupLooking", Window(false, G("ToggleFriendsFrame")) },
     { "Guild", "INV_Shirt_GuildTabard_01", Window(false, G("ToggleGuildFrame")) },
+    -- (221) the tucked corner, out for twenty seconds: the bag slots, for swapping a bag
+    { "Bag slots", "INV_Misc_Bag_10", function() if Owl.corner and Owl.corner.Reveal then Owl.corner.Reveal(20) end end },
   }
   -- her own small pictures are numbered in the order these first stood; a newcomer (raw) wears the game's picture
   do local n = 0 for _, item in ipairs(W.ITEMS) do if not item.raw then n = n + 1 item.slot = n end end end
@@ -30185,7 +30187,8 @@ function K.Tick(elapsed)
           elseif K.calmAt and Now() - K.calmAt < 20 then goal = 1
           else goal = 0 end
         else
-          goal = Over(f) and 1 or 0
+          -- (221) shown for a while when asked (her wheel, Menus, "Bag slots"): to swap a bag the strip must be seen
+          goal = (Over(f) or (K.revealUntil and Now() < K.revealUntil)) and 1 or 0
         end
         local a = K.now[name] or 1
         if goal > a then a = math.min(goal, a + elapsed * 6) elseif goal < a then a = math.max(goal, a - elapsed * 3) end
@@ -30207,6 +30210,12 @@ K.driver:SetScript("OnUpdate", function(_, elapsed)
   K.acc = 0
   O.Try("corner", K.Tick, dt)
 end)
+-- (221) "those bag icons are gone if i wanna switch out my bags": the bag strip, the menu strip and the aura
+-- buttons come out for a while (twenty seconds), without the mouse having to find the corner first
+function K.Reveal(seconds)
+  K.revealUntil = Now() + (tonumber(seconds) or 20)
+  O.Print("the corner buttons are out for " .. (tonumber(seconds) or 20) .. " seconds: your bag slots, the game's menu buttons, your aura buttons. Drag a bag onto a slot to swap it.")
+end
 -- MelloUI's reminder button: off (true) or back on (false). Its own switch, out of a fight.
 function K.Reminders(off)
   local M = rawget(_G, "MelloUI")

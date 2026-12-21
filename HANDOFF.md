@@ -19,7 +19,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 - 221 (Claude): "2nd dps meter gone plz": MelloUI's race bar ("Current DPS", its Meter module's setting `bar`) off
   once through `MelloUI:NotifySettingChanged("Meter", "bar", false)` (`raceStep`; Settings line / `/owl racebar` flips
-  it). Bags: he keeps MelloUI's bag window ("i need sorting so mello"); ours would need its own sorting. NOT seen.
+  it). Bags: he keeps MelloUI's bag window ("i need sorting so mello"); ours would need its own sorting. And "those bag icons are gone if i wanna switch out my bags": the tucked corner comes out for 20 s
+  from her wheel (Menus, "Bag slots": `Owl.corner.Reveal(20)`, `K.revealUntil`); pointing at the corner still works.
+  NOT seen.
 - 220 (Claude): 218/219 SEEN in his game mid-fight: three sample party plates down the left edge; the face
   buttons' letters on coloured discs clear of each other with RT's bracket gold; side bars out in the fight; level
   circle on the target plate; quest list and meter faint. Also seen: MelloUI's "Current DPS" bar top-left in a fight
