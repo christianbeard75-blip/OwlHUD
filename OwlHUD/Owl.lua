@@ -23331,7 +23331,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 194, 150
+local BUILD, MEDIA_BUILD = 195, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -25516,6 +25516,7 @@ do
   function A.Chip(what, big, full, eyes)
     local mode = A.ChipMode()
     if mode == "off" or A.pending then return false end
+    if O.OwlHard then local okH, hard = pcall(O.OwlHard) if okH and hard then return false end end      -- not in a hard fight
     local now = Now()
     if now < (A.chipQuiet or 0) then return false end
     if now - (A.chipAt or -9999) < GAP[mode] * (big and 0.35 or 1) then return false end
@@ -29190,7 +29191,15 @@ end)
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+ev:RegisterEvent("PLAYER_TARGET_CHANGED")
 ev:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_TARGET_CHANGED" then
+    -- A new target is still "target" to the row: it follows that unit's changes, not who the unit is, so the last
+    -- target's badges stayed up (seen 20 Dec: his own buff under an enemy's plate after targeting himself).
+    local c = R.made.target
+    if c and R.targetOn then Try(c.UpdateAllAuras, c) end
+    return
+  end
   if event == "PLAYER_LOGIN" then
     if DB().on == true then
       O.Try("buff rows", R.Apply)
@@ -29730,8 +29739,23 @@ Owl.Tidy = Tidy
 -- Quiet in a fight (part of the tidy screen; /owl quiet switches it): the quest list at the side goes faint while you
 -- fight and comes back after, so the edge of the screen is not a wall of text when it matters least.
 do
-  local QUIET, was = { "Questie_BaseFrame" }, {}
+  local QUIET, was = { "Questie_BaseFrame", "LayerSwapMini" }, {}
   local function Wanted() return OwlHUDDB.tidy == true and OwlHUDDB.quiet ~= false end
+  -- A hard fight: against an elite, a rare or a boss, or with your health under half. In one, she keeps to what is
+  -- urgent and what you ask her; her small talk and her own remarks wait (Journey.lua's Say and A.Chip ask here).
+  O.OwlHard = function()
+    if not Wanted() then return false end
+    if not (type(InCombatLockdown) == "function" and Plain(InCombatLockdown())) then return false end
+    local kind = type(UnitClassification) == "function" and Plain(UnitClassification("target")) or nil
+    if kind == "elite" or kind == "rareelite" or kind == "worldboss" then return true end
+    local hp, cc = rawget(_G, "UnitHealthPercent"), rawget(_G, "CurveConstants")
+    if type(hp) == "function" and type(cc) == "table" and cc.ScaleTo100 then
+      local ok, pct = pcall(hp, "player", true, cc.ScaleTo100)
+      pct = ok and tonumber(Plain(pct)) or nil
+      if pct and pct < 50 then return true end
+    end
+    return false
+  end
   O.On("PLAYER_REGEN_DISABLED", function()
     if not Wanted() then return end
     for _, name in ipairs(QUIET) do
@@ -29789,7 +29813,7 @@ if Owl.moreSets then
     { "Hearts and magic meter", "heartstoggle", function() return OwlHUDDB.hearts ~= false end },
     { "Clock and wallet by the hearts", "dialtoggle", function() return OwlHUDDB.dial ~= false end },
     { "Boxes naming things in the world, on the controller", "worldtips", function() return OwlHUDDB.worldTips ~= false end },
-    { "The quest list goes faint in a fight", "quiet", function() return OwlHUDDB.quiet ~= false end },
+    { "Quiet in a fight (quest list faint, her small talk waits)", "quiet", function() return OwlHUDDB.quiet ~= false end },
   } }
 end
 end)() end

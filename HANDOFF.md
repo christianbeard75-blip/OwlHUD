@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 195 (Claude): the target's game-drawn row is told `UpdateAllAuras()` on PLAYER_TARGET_CHANGED (it follows "target",
+  not who that is; his own buff stayed under an enemy's plate after he targeted himself; MelloUI does the same).
+  Nel in a hard fight (`O.OwlHard`: tidy + quiet, in combat, target elite/rare/boss or his health under half): Journey's
+  `Say` drops everything but urgent lines and "ask" answers, and `A.Chip` waits. `LayerSwapMini` dims in fights too.
+  SEEN IN GAME 21:39 (a level 48 Horde rogue jumped him): the Cleanse row works, two large teal badges with "Cleanse"
+  under them and five small red ones, left of his character; her star bar correctly stepped aside while the game
+  showed another bar (he was stunned).
 - 194 (Claude): THE BAG, found: it is Questie's objective icon on the target frame (`QuestieNameplate.lua`
   `GetTargetFrameIconFrame`: a nameless frame with `.Icon`, `SetParent(TargetFrame)`), a sibling of MelloUI's frame on
   the game's TargetFrame, so it floated over her plate. `F.Strays` now clears nameless `.Icon` children of that parent.

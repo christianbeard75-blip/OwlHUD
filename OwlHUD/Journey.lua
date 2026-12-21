@@ -1107,6 +1107,11 @@ local lastSmall = -1000
 O.OwlPace = { kept = 0, dropped = 0, loud = 0 }
 Say = function(key, lines, cooldown, flags)
   local urgent = flags and flags:find("u", 1, true) and true or false
+  -- in a hard fight (Owl.lua decides: an elite, or your health low) only what is urgent, and answers to what you asked
+  if not urgent and key ~= "hoot" and tostring(key):sub(1, 3) ~= "ask" and O.OwlHard then
+    local okH, hard = pcall(O.OwlHard)
+    if okH and hard then O.OwlPace.dropped = O.OwlPace.dropped + 1 return false end
+  end
   if GetTime() < hushUntil and not urgent and key ~= "hoot" and key:sub(1, 3) ~= "ask" then return false end
   local family = tostring(key):match("^%a+") or ""
   local level = OwlHUDDB.chatty or "normal"
