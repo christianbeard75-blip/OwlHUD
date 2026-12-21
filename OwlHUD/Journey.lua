@@ -103,6 +103,12 @@ local function UpdateXP(e)
     xpBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 10, 12)
     xpBar:SetSize(400, 7)
     xpBar:SetStatusBarColor(0.62, 0.5, 1, 1)
+    -- (235) with the Midnight pictures on, the filled part runs from their blue to their violet
+    local K = O.Owl and O.Owl.look
+    if K and K.Shade and K.Midnight and K.Midnight() then
+      local okT, fill = pcall(xpBar.GetStatusBarTexture, xpBar)
+      if okT and type(fill) == "table" then K.Shade(fill, "HORIZONTAL", K.CYAN, K.VIOLET_B, true) end
+    end
     xpBar.bg:SetAlpha(1)
     -- the rested part: from where the bar ends, as far as it reaches
     local rest = type(GetXPExhaustion) == "function" and Plain(GetXPExhaustion()) or nil

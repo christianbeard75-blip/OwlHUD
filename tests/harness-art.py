@@ -56,5 +56,34 @@ O.commands.art("force") P("/owl art force: remembered=" .. tostring(db.artSeen))
 O.commands.art("first") P("/owl art first: art=" .. tostring(db.art))
 O.commands.art("midnight") P("/owl art midnight: art=" .. tostring(db.art))
 local r, g, b = Owl.LevelColor(-1) P("level colours still there: ?? is " .. r .. "," .. g .. "," .. b)
+-- (235) Midnight's colours round a plain box: how many lines, and what happens where the game cannot shade
+local function widget(mode)
+  local w = { calls = {} }
+  function w:CreateTexture() local t = { pts = 0 }
+    function t:SetPoint() self.pts = self.pts + 1 end
+    function t:SetHeight(v) self.h = v end
+    function t:SetWidth(v) self.w = v end
+    function t:SetColorTexture(r, g, b, a) self.fill = { r, g, b, a } end
+    function t:SetVertexColor(r, g, b, a) self.vertex = { r, g, b, a } end
+    if mode == "new" then function t:SetGradient(o, c1, c2) assert(type(c1) == "table" and c1.r and c2.a, "colour objects wanted") self.grad = o end end
+    if mode == "old" then function t:SetGradientAlpha(o, r1, g1, b1, a1, r2, g2, b2, a2) assert(type(a2) == "number") self.grad = o .. " (old way)" end end
+    w.calls[#w.calls + 1] = t return t end
+  return w
+end
+function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+K = session({ lookSeen = true, artSeen = 1 }, {})
+K.Ready()
+for _, mode in ipairs({ "new", "old", "none" }) do
+  local w = widget(mode)
+  local full, small = K.Border(w, w, "BORDER", 7), K.Border(widget(mode), w, "BORDER", 7, true)
+  local shaded, flat = 0, 0
+  for _, t in ipairs(full) do if t.grad then shaded = shaded + 1 elseif t.fill and t.fill[1] ~= 1 then flat = flat + 1 end end
+  P(("a box's lines, shading %-4s: %d pieces (a one-line box: %d), shaded %d, one colour %d, gold line %s thick, first shade %s"):format(mode, #full, #small, shaded, flat, tostring(full[1].h), tostring(full[1].grad)))
+end
+local bar = { }
+function bar:SetGradient(o, c1, c2) self.grad = o end
+function bar:SetColorTexture() self.wiped = true end
+K.Shade(bar, "HORIZONTAL", K.CYAN, K.VIOLET_B, true)
+P("the experience bar's fill: shaded " .. tostring(bar.grad) .. ", its own picture kept: " .. tostring(not bar.wiped))
 return table.concat(out, "\n")
 '''))

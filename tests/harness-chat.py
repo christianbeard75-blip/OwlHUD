@@ -63,7 +63,7 @@ C_AddOns = { IsAddOnLoaded = function(n) return loaded[n] end,
   GetAddOnEnableState = function(n, who) return listed and 2 or 0 end }
 O = { commands = {}, Print = function(m) said[#said + 1] = m end, On = function(e, fn) hooks[e] = hooks[e] or {} table.insert(hooks[e], fn) end,
   Try = function(l, fn, ...) local ok, e = pcall(fn, ...) if not ok then errs[#errs + 1] = l .. ": " .. tostring(e) end end }
-Owl = { moreSets = {} }
+Owl = { moreSets = {}, look = { LK = "lk_" } }
 OwlHUDDB = { tidy = true }
 mello = {}
 MelloUI = { ForgetPosition = function(_, k) mello[#mello + 1] = "forget " .. k end, SavePosition = function(_, k, f, sc) mello[#mello + 1] = "save " .. k .. " scale " .. tostring(sc) end }
@@ -101,6 +101,7 @@ local idx = mt.__index
 mt.__index = function(tb, k) if k == "SetScale" then return function() end end if k == "GetScale" then return function() return 0.5 end end return idx(tb, k) end
 C.Place()
 P("a scale that will not move: size " .. tostring(ChatFrame1._size) .. " at " .. tostring(ChatFrame1._at) .. " letters " .. tostring(sized[#sized]) .. "  held=" .. tostring(C.Held()))
+P("midnight art: " .. tostring(Owl.look.mn == true) .. "   boxes in Midnight's colours: " .. tostring(rawget(_G, "BORDERS") or 0))
 P("errors: " .. #errs .. (errs[1] and ("  " .. errs[1]) or ""))
 return table.concat(out, "\n")
 '''))

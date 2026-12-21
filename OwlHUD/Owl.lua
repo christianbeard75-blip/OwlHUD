@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 234, 234
+local BUILD, MEDIA_BUILD = 235, 234
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26351,6 +26351,59 @@ do
     return K.mn == true
   end
   function K.Midnight() return K.Ready() and K.mn == true end
+  -- (235) "try to match the color scheme on some elements like chat box": the Midnight pictures are gold rims over
+  -- feathers that run from an electric blue through violet to magenta, and her plain boxes (the chat box and its
+  -- typing line, the quest list, the zone plate under the map) had one thin gold line. With Midnight on they wear
+  -- its colours, drawn by code (no new pictures, so a /reload is enough): a gold line twice as thick that deepens
+  -- from corner to corner, inside it a fine line running blue to violet (magenta down the right side), and a soft
+  -- glow just inside the top (violet) and the foot (blue). A small box (one line of text) gets the two lines only.
+  K.GOLD_A, K.GOLD_B = { 1, 0.72, 0.25 }, { 1, 0.88, 0.5 }
+  K.CYAN, K.VIOLET_B, K.MAGENTA = { 0.15, 0.75, 1 }, { 0.6, 0.32, 1 }, { 0.88, 0.38, 1 }
+  -- one texture shaded from colour a to colour b: left to right ("HORIZONTAL"), or foot to top ("VERTICAL")
+  function K.Shade(t, orient, a, b, keep)
+    if not keep then t:SetColorTexture(1, 1, 1, 1) end
+    local make, ok = rawget(_G, "CreateColor"), false
+    if type(t.SetGradient) == "function" and type(make) == "function" then
+      ok = pcall(function() t:SetGradient(orient, make(a[1], a[2], a[3], a[4] or 1), make(b[1], b[2], b[3], b[4] or 1)) end)
+    end
+    if not ok and type(t.SetGradientAlpha) == "function" then
+      ok = pcall(t.SetGradientAlpha, t, orient, a[1], a[2], a[3], a[4] or 1, b[1], b[2], b[3], b[4] or 1)
+    end
+    if not ok then          -- this game shades nothing: one colour, the middle of the two
+      local r, g, bl, al = (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (a[3] + b[3]) / 2, ((a[4] or 1) + (b[4] or 1)) / 2
+      if keep then if t.SetVertexColor then t:SetVertexColor(r, g, bl, al) end else t:SetColorTexture(r, g, bl, al) end
+    end
+    return ok
+  end
+  -- the lines round a box in Midnight's colours: a list of textures (shown and hidden together by whoever asked)
+  function K.Border(f, box, layer, sub, small)
+    local list = {}
+    local function piece(p1, x1, y1, p2, x2, y2, flat, thick, orient, a, b)
+      local t = f:CreateTexture(nil, layer or "BORDER", nil, sub)
+      t:SetPoint(p1, box, p1, x1, y1)
+      t:SetPoint(p2, box, p2, x2, y2)
+      if flat then t:SetHeight(thick) else t:SetWidth(thick) end
+      K.Shade(t, orient, a, b)
+      list[#list + 1] = t
+      return t
+    end
+    local A, B, g = K.GOLD_A, K.GOLD_B, small and 1.5 or 2
+    piece("TOPLEFT", 0, 0, "TOPRIGHT", 0, 0, true, g, "HORIZONTAL", A, B)
+    piece("BOTTOMLEFT", 0, 0, "BOTTOMRIGHT", 0, 0, true, g, "HORIZONTAL", B, A)
+    piece("TOPLEFT", 0, 0, "BOTTOMLEFT", 0, 0, false, g, "VERTICAL", B, A)
+    piece("TOPRIGHT", 0, 0, "BOTTOMRIGHT", 0, 0, false, g, "VERTICAL", A, B)
+    local i, n = small and 3 or 4, small and 1 or 1.5
+    local C, V, M = K.CYAN, K.VIOLET_B, K.MAGENTA
+    piece("TOPLEFT", i, -i, "TOPRIGHT", -i, -i, true, n, "HORIZONTAL", C, V)
+    piece("BOTTOMLEFT", i, i, "BOTTOMRIGHT", -i, i, true, n, "HORIZONTAL", C, M)
+    piece("TOPLEFT", i, -i, "BOTTOMLEFT", i, i, false, n, "VERTICAL", C, C)
+    piece("TOPRIGHT", -i, -i, "BOTTOMRIGHT", -i, i, false, n, "VERTICAL", M, V)
+    if not small then
+      local top = piece("TOPLEFT", i + n, -(i + n), "TOPRIGHT", -(i + n), -(i + n), true, 8, "VERTICAL", { V[1], V[2], V[3], 0 }, { V[1], V[2], V[3], 0.32 })
+      local foot = piece("BOTTOMLEFT", i + n, i + n, "BOTTOMRIGHT", -(i + n), i + n, true, 8, "VERTICAL", { C[1], C[2], C[3], 0.28 }, { C[1], C[2], C[3], 0 })
+    end
+    return list
+  end
   function K.Tex(parent, file, layer, add, sub)
     local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub)
     t:SetTexture(K.LK .. file .. ".tga")
@@ -30515,7 +30568,10 @@ function M.Theirs(off)
 end
 local function Wanted() return DB().on == true end
 -- four thin lines round a box
-local function Lines(f, box, layer, sub)
+local function Lines(f, box, layer, sub, small)
+  -- (235) with the Midnight pictures on, the box wears their colours (the look's Border): see there
+  local K = Owl.look
+  if K and K.Border and K.Midnight and K.Midnight() then return K.Border(f, box, layer, sub, small) end
   local list = {}
   for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
     local t = f:CreateTexture(nil, layer or "BORDER", nil, sub)
@@ -30576,7 +30632,7 @@ function M.Make()
   plate.bg = plate:CreateTexture(nil, "BACKGROUND")
   plate.bg:SetAllPoints()
   plate.bg:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.9)
-  plate.edges = Lines(plate, plate, "BORDER")
+  plate.edges = Lines(plate, plate, "BORDER", nil, true)
   plate.zone = plate:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   pcall(plate.zone.SetFont, plate.zone, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
   plate.zone:SetPoint("LEFT", plate, "LEFT", 8, 0)
@@ -30891,7 +30947,10 @@ local TAB = { "Left", "Middle", "Right", "ActiveLeft", "ActiveMiddle", "ActiveRi
 local EDIT = { "Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight", "focusLeft", "focusMid", "focusRight" }
 local BUTTONS = { "ChatFrameMenuButton", "ChatFrameChannelButton", "ChatFrameToggleVoiceDeafenButton", "ChatFrameToggleVoiceMuteButton", "QuickJoinToastButton", "TextToSpeechButtonFrame" }
 local function Alpha(o, a) if type(o) == "table" and type(o.SetAlpha) == "function" then pcall(o.SetAlpha, o, a) return true end return false end
-local function Lines(f, box, layer, sub)
+local function Lines(f, box, layer, sub, small)
+  -- (235) with the Midnight pictures on, the box wears their colours (the look's Border): see there
+  local K = Owl.look
+  if K and K.Border and K.Midnight and K.Midnight() then return K.Border(f, box, layer, sub, small) end
   local list = {}
   for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
     local t = f:CreateTexture(nil, layer or "BORDER", nil, sub)
@@ -31023,7 +31082,7 @@ function C.Tick()
         t:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -2, 3)
         t:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.9)
         box.owlPlate = t
-        box.owlEdges = Lines(box, t, "BORDER", 7)
+        box.owlEdges = Lines(box, t, "BORDER", 7, true)
       end
       if box.owlPlate and not box.owlShown then
         box.owlShown = true

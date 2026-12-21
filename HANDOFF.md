@@ -17,6 +17,16 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 235 (Claude): "for now try to match the color scheme on some elements like chat box". 234 was SEEN first (he had
+  restarted): the feathered plate, the ornate minimap ring with its N, the star sockets and the sky behind chat and
+  quests all stand where the mock put them. The plain boxes still had one thin gold line, so with Midnight on they
+  wear its colours, by code only: `K.Border(f, box, layer, sub, small)` (a 2-thick gold line shaded corner to corner,
+  inside it a fine blue-to-violet line with magenta down the right, a soft glow inside top and foot; `small` for a
+  one-line box: the two lines only) and `K.Shade(texture, orient, a, b, keep)` (SetGradient with colour objects, else
+  SetGradientAlpha, else one middle colour). Both modules' `Lines()` hand over to it: chat box, its typing line (small),
+  quest list, the zone plate under the map (small). Journey.lua: her XP bar's fill is shaded blue to violet.
+  NOT yet seen. Whether this game shades at all is unproven: if the lines come out one flat colour, that is the
+  fallback speaking.
 - 234 (Claude, art by ChatGPT): the **Midnight** art set. Christian sent `Midnight.zip` (13 PNGs drawn to the brief of
   20 Dec; sources kept in `art/midnight/`, converted by `tools/convert-midnight.py`, to-scale mock by
   `tools/mock-midnight.py`). All 13 were the right size, transparent, and white where they are tinted. They are a
