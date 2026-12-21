@@ -38,7 +38,7 @@ function InCombatLockdown() return false end
 function UnitName() return "Owlishi" end
 loaded, switched = { Chattynator = true }, {}
 C_AddOns = { IsAddOnLoaded = function(n) return loaded[n] end, DisableAddOn = function(n, who) switched[#switched + 1] = "off " .. n .. " " .. tostring(who) end,
-  EnableAddOn = function(n, who) switched[#switched + 1] = "on " .. n end }
+  EnableAddOn = function(n, who) switched[#switched + 1] = "on " .. n end, SaveAddOns = function() switched[#switched + 1] = "saved" end }
 O = { commands = {}, Print = function(m) said[#said + 1] = m end, On = function(e, fn) hooks[e] = hooks[e] or {} table.insert(hooks[e], fn) end,
   Try = function(l, fn, ...) local ok, e = pcall(fn, ...) if not ok then errs[#errs + 1] = l .. ": " .. tostring(e) end end }
 Owl = { moreSets = {} }
@@ -49,6 +49,8 @@ local function P(s) out[#out + 1] = s end
 for _, fn in ipairs(hooks.PLAYER_LOGIN) do fn() end
 P("first login: on=" .. tostring(OwlHUDDB.chat.on) .. " took=" .. tostring(OwlHUDDB.chat.took) .. "  addon list: " .. table.concat(switched, "; "))
 C.Tick() P("  Chattynator still loaded: dressed=" .. tostring(C.dressed) .. "  background " .. ChatFrame1Background._a)
+for _, fn in ipairs(hooks.PLAYER_LOGIN) do fn() end
+P("a login with it still standing: addon list: " .. table.concat(switched, "; ") .. "  told: " .. tostring(said[#said]):sub(1, 40))
 loaded.Chattynator = nil                                   -- after the /reload
 for _, fn in ipairs(hooks.PLAYER_LOGIN) do fn() end
 C.Tick()

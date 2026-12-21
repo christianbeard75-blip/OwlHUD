@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 207, 150
+local BUILD, MEDIA_BUILD = 208, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30478,6 +30478,10 @@ local function Addon(name, on)
   local who = type(UnitName) == "function" and Plain(UnitName("player")) or nil
   local ok = pcall(fn, name, who)
   if not ok then ok = pcall(fn, name) end
+  -- (208) 207 flipped the switch and the game forgot it at the /reload: the addon list is only kept once it is
+  -- saved (what the Okay button of the game's AddOns window does)
+  local keep = type(A) == "table" and A.SaveAddOns or rawget(_G, "SaveAddOns")
+  if ok and type(keep) == "function" then pcall(keep) end
   return ok
 end
 -- the suffixes of a chat window's own grey art (the game's list when it has one, and the names it has had)
@@ -30649,11 +30653,11 @@ function C.Switch(on)
 end
 -- asked for on 20 Dec: once, on a tidy screen
 O.On("PLAYER_LOGIN", function()
-  if OwlHUDDB.tidy and DB().on == nil then
-    DB().on = true
-    if Loaded(THEIRS) then
-      if C.Theirs(true) then O.Print("Chattynator is switched off for my own chat box. |cffffd870/reload once more|r and it stands.") end
-    end
+  if OwlHUDDB.tidy and DB().on == nil then DB().on = true end
+  -- (208) every login while hers is on and theirs still stands: switched off again, and said
+  if DB().on and Loaded(THEIRS) then
+    if C.Theirs(true) then O.Print("Chattynator is switched off for my own chat box. |cffffd870/reload once more|r and it stands.")
+    else O.Print("I could not switch Chattynator off. Esc, AddOns, untick Chattynator, then /reload.") end
   end
 end)
 O.commands.chattoggle = function() C.Switch(not Wanted()) end

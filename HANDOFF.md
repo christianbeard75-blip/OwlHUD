@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 208 (Claude): 207 did nothing in the game ("i did two reloads nothing"): `chat.on`/`chat.took` were set but
+  AddOns.txt still said `Chattynator: enabled` and was last written 10 Dec. `DisableAddOn` alone is forgotten at the
+  /reload; `C_AddOns.SaveAddOns()` is called after it now, and each login with hers on and Chattynator still loaded
+  switches it off again and says so. NOT yet seen.
 - 207 (Claude): her own chat box (`Owl.chat`, "-- ---- her chat box ----"): "i want our own off them completley". The
   chat was Chattynator's (addon, enabled; Prat-3.0 is installed but disabled; MelloUI has no chat module). On
   (`OwlHUDDB.chat.on`, set once on a tidy screen; `/owl chattoggle`, Settings "Her chat box"): Chattynator is switched
