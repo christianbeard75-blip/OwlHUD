@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 223, 150
+local BUILD, MEDIA_BUILD = 224, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31528,6 +31528,33 @@ function N.Fill(unit, deep)
   end
   o.unit = unit
   local mine = Ask("UnitIsUnit", unit, "target") == true
+  -- (224) seen 21 Dec: her line and circle stood one bar's height ABOVE the bar that is drawn. Where each piece of the
+  -- plate really is gets written down once (the target's, else the first) for reading out of SavedVariables.
+  if (mine and not N.diagTarget) or not N.diagAny then
+    N.diagAny = true
+    if mine then N.diagTarget = true end
+    pcall(function()
+      local function R(f)
+        if type(f) ~= "table" or type(f.GetLeft) ~= "function" then return "none" end
+        local l, b, w, h, sc = Plain(f:GetLeft()), Plain(f:GetBottom()), Plain(f:GetWidth()), Plain(f:GetHeight()), Plain(f:GetEffectiveScale())
+        if type(l) ~= "number" or type(b) ~= "number" or type(sc) ~= "number" then return "hidden" end
+        return ("%d,%d %dx%d s%.2f"):format(l * sc, b * sc, (w or 0) * sc, (h or 0) * sc, sc)
+      end
+      local uf = rawget(plate, "UnitFrame")
+      local box = uf and uf.HealthBarsContainer
+      local bar = box and box.healthBar
+      local parts = { "plate " .. R(plate), "uf " .. R(uf), "box " .. R(box), "bar " .. R(bar), "hers " .. R(o) }
+      if type(bar) == "table" and type(bar.GetStatusBarTexture) == "function" then parts[#parts + 1] = "fill " .. R(bar:GetStatusBarTexture()) end
+      local kids = {}
+      if type(uf) == "table" and type(uf.GetChildren) == "function" then
+        for _, kid in ipairs({ uf:GetChildren() }) do
+          local shown = kid.IsShown and kid:IsShown()
+          if shown and #kids < 8 then kids[#kids + 1] = tostring(kid.GetDebugName and kid:GetDebugName() or kid:GetName() or "?"):match("[^%.]*$") .. " " .. R(kid) end
+        end
+      end
+      DB().diag = (mine and "target: " or "first: ") .. table.concat(parts, " | ") .. " || kids: " .. table.concat(kids, " ; ")
+    end)
+  end
   local threat = Ask("UnitThreatSituation", "player", unit)
   local c = (threat == 3 and RED) or ((threat == 2 or threat == 1) and ORANGE) or GOLD
   local wide = mine and 2 or 1

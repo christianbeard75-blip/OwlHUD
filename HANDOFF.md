@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 224 (Claude): 223 SEEN in a fight (after ONE reload): the level circles and rim are drawn, but one bar's height
+  ABOVE the bar that is visible, and thinner than it; a faint second level number sits in that upper strip. Guess:
+  MelloUI's own painted plate (its custom plate size) still stands until a second reload and the game's real bar is
+  the thin strip. Asked him to reload again. 224 writes each piece's screen rect to `OwlHUDDB.names.diag` (plate, uf,
+  box, bar, hers, fill, shown children) for the target's plate. Also SEEN in that shot: the target's game-drawn badge
+  row under her target plate (three badges) for the first time, the party sample gone after reload, MelloUI's race bar
+  gone, the brackets on the controller bar at rest.
 - 223 (Claude): her nameplates ("ours of course"), `Owl.names`, "-- ---- her nameplates ----", `OwlHUDDB.names.on`
   (once on a tidy screen), `/owl namestoggle`. Learned from MelloUI's Nameplates.lua: Forever's own nameplate already
   draws the health numbers and percent, the cast bar and crowd-control icons; MelloUI only adds to it. So hers is a
