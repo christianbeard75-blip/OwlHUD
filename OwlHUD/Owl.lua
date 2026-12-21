@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 225, 150
+local BUILD, MEDIA_BUILD = 226, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31469,9 +31469,15 @@ local function Over(plate)
   if not bar then return nil end
   local K = Owl.look
   local art = K and K.Ready and K.Ready() and true or false
-  o = CreateFrame("Frame", nil, plate)
+  -- (226) Hers was a child of the PLATE, laid on the bar's place, and stood one bar's height above the bar that is
+  -- drawn. The measurements said in the chat by 225 (read off his screen, 21 Dec): plate 140x28 at level 100, unit
+  -- frame 140x28 at level 2, the box and the bar 116x13 at level 2, hers 116x13, and every POSITION "refused": the
+  -- game does not tell an addon where a nameplate stands. So the game draws the unit frame and all in it somewhere
+  -- other than where a frame outside it is told the bar is. Hers is now a child of the BAR ITSELF: whatever the game
+  -- does to the bar (moves it, scales it, fades it) it does to hers with it.
+  o = CreateFrame("Frame", nil, bar)
   o:SetAllPoints(bar)
-  pcall(function() o:SetFrameLevel((tonumber(Plain(bar:GetFrameLevel())) or 1) + 3) end)
+  pcall(function() o:SetFrameLevel((tonumber(Plain(bar:GetFrameLevel())) or 1) + 2) end)
   o:EnableMouse(false)
   o.edges = {}
   for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true, 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", true, 0, -1 }, { "TOPLEFT", "BOTTOMLEFT", false, -1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", false, 1, 0 } }) do
@@ -31528,53 +31534,6 @@ function N.Fill(unit, deep)
   end
   o.unit = unit
   local mine = Ask("UnitIsUnit", unit, "target") == true
-  -- (225) Her line and circle stand one bar's height ABOVE the bar that is drawn, and her line's lower edge is hidden
-  -- behind that bar: so the bar that is drawn is some other frame than the one she holds to, and one drawn over hers.
-  -- 224 tried to write the plate's measurements to SavedVariables and nothing was written (one failing read lost them
-  -- all). Now every read is tried on its own and the answers are SAID IN THE CHAT, once, for your target's plate, where
-  -- a picture of the screen can read them at once: the plate, its unit frame, the box of bars, the bar she holds to,
-  -- hers, and every bar-like frame found under the unit frame with its level.
-  if mine and not N.dumped then
-    N.dumped = true
-    local lines = {}
-    local function R(f)
-      if type(f) ~= "table" then return "none" end
-      local out = {}
-      for _, key in ipairs({ "GetLeft", "GetBottom", "GetWidth", "GetHeight" }) do
-        local ok, v = pcall(function() return f[key](f) end)
-        v = ok and Plain(v) or nil
-        local okS, sc = pcall(function() return f:GetEffectiveScale() end)
-        sc = okS and Plain(sc) or nil
-        out[#out + 1] = (type(v) == "number" and type(sc) == "number") and tostring(math.floor(v * sc + 0.5)) or (ok and "secret" or "refused")
-      end
-      local okL, lv = pcall(function() return f:GetFrameLevel() end)
-      return out[1] .. "," .. out[2] .. " " .. out[3] .. "x" .. out[4] .. (okL and type(Plain(lv)) == "number" and (" L" .. Plain(lv)) or "")
-    end
-    local uf = rawget(plate, "UnitFrame")
-    local box = type(uf) == "table" and uf.HealthBarsContainer or nil
-    local bar = type(box) == "table" and box.healthBar or nil
-    lines[#lines + 1] = "plate " .. R(plate) .. " | uf " .. R(uf)
-    lines[#lines + 1] = "box " .. R(box) .. " | bar " .. R(bar) .. " | hers " .. R(o)
-    local found = 0
-    local function Walk(f, depth, path)
-      if type(f) ~= "table" or depth > 3 or found >= 6 then return end
-      local okK, kids = pcall(function() return { f:GetChildren() } end)
-      if not okK then return end
-      for i, kid in ipairs(kids) do
-        local okT, kind = pcall(function() return kid:GetObjectType() end)
-        local okS, shown = pcall(function() return kid:IsShown() end)
-        local here = path .. i
-        if okT and kind == "StatusBar" and found < 6 then
-          found = found + 1
-          lines[#lines + 1] = "sb " .. here .. (kid == bar and "*" or "") .. " " .. (okS and Plain(shown) and "shown" or "hid") .. " " .. R(kid)
-        end
-        Walk(kid, depth + 1, here .. ".")
-      end
-    end
-    pcall(Walk, uf, 1, "")
-    DB().diag = table.concat(lines, " || ")
-    for _, line in ipairs(lines) do O.Print("|cff8cccffnp|r " .. line) end
-  end
   local threat = Ask("UnitThreatSituation", "player", unit)
   local c = (threat == 3 and RED) or ((threat == 2 or threat == 1) and ORANGE) or GOLD
   local wide = mine and 2 or 1

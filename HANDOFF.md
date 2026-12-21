@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 226 (Claude): 225's chat lines READ off his screen: `plate refused,refused 140x28 L100 | uf ... 140x28 L2`,
+  `box ... 116x13 L2 | bar ... 116x13 L2 | hers ... 116x13 L5`, `sb 1.1* shown 116x13 L2`, `sb 2.1 hid 116x6 L102`
+  (the cast bar). Every GetLeft/GetBottom on a nameplate piece is refused: nameplate POSITIONS cannot be read by an
+  addon in this client, and a frame parented to the plate and anchored to the bar is drawn somewhere else than the
+  bar. Her overlay is now a child of the bar itself (`CreateFrame("Frame", nil, bar)`). The measuring print is gone.
+  Also SEEN in that shot: the "!" quest disc on a nameplate and "! QUEST: LOOT" over her target plate. 226 NOT seen.
 - 225 (Claude): after a second clean reload her nameplate line and circle are STILL one bar's height above the
   visible bar, with her lower line hidden behind that bar: so the visible bar is another frame than
   `HealthBarsContainer.healthBar`, drawn at a higher level. 224's `names.diag` was never written (one failing read
