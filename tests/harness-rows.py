@@ -31,8 +31,9 @@ AuraContainerSortMethod = { Default = 0 } AuraContainerSortDirection = { Normal 
 function GetTime() return T end
 function Now() return T end
 function InCombatLockdown() return fight end
+function UnitExists() return false end
 function Plain(v) return v end
-O = { Print = function(m) said[#said + 1] = m end, commands = {},
+O = { Print = function(m) said[#said + 1] = m end, commands = {}, unlockHooks = {},
   Try = function(label, fn, ...) local ok, err = pcall(fn, ...) if not ok then errors[#errors + 1] = label .. ": " .. tostring(err) end return ok end }
 OwlHUDDB = { frames = { takeover = true } }
 Owl = { moreSets = {}, look = { LK = "lk_", Ready = function() return true end },
@@ -68,6 +69,17 @@ OwlHUDDB.frames.takeover = false R.Apply()
 P("her plates handed back: target row shown=" .. tostring(R.made.target._shown) .. " targetOn=" .. tostring(R.targetOn)) log = {}
 O.commands.rows("off") flush("OFF")
 P("   buffs shown=" .. tostring(R.made.buffs._shown) .. " enabled=" .. tostring(R.made.buffs._enabled))
+-- drag handles: shown while unlocked, a drop lays the row from there
+O.commands.rows("on") O.unlocked = true for _, fn in ipairs(O.unlockHooks) do fn(true) end
+local h = OwlHUDRowHandlebuffs
+P("unlocked: buffs handle shown=" .. tostring(rawget(h, "_shown")) .. " at " .. tostring(h._point[1]) .. " " .. tostring(h._point[4]) .. "," .. tostring(h._point[5]))
+rawset(h, "GetLeft", function() return 900 end) rawset(h, "GetBottom", function() return 300 end)
+h._scripts.OnDragStop(h)
+P("dropped at 900,300: row at " .. tostring(R.made.buffs._point[1]) .. "/" .. tostring(R.made.buffs._point[3]) .. " " .. tostring(R.made.buffs._point[4]) .. "," .. tostring(R.made.buffs._point[5]))
+O.commands.rows("reset")
+P("reset: row at " .. tostring(R.made.buffs._point[3]) .. " " .. tostring(R.made.buffs._point[4]) .. "," .. tostring(R.made.buffs._point[5]))
+O.unlocked = false for _, fn in ipairs(O.unlockHooks) do fn(false) end
+P("locked: handle shown=" .. tostring(rawget(h, "_shown")))
 O.commands.rows("")
 P("chat: " .. said[#said]:sub(1, 260))
 P("errors: " .. #errors .. (errors[1] and ("  " .. errors[1]) or ""))

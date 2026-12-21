@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 196 (Claude): "do all" of the remaining list. (1) Emotes on her wheel: `W.ITEMS` gained "Emotes" (raw icon, `stay`),
+  the wheel now lays out whichever list is in use (`W.list`, `W.Lay`, `W.Page("emotes")`; sprite pictures keep their
+  numbers through `item.slot`), the emote ring is built from the emotes he switched on plus "Back"; on the tidy
+  screen the on-screen emote buttons are folded away (`OwlHUDDB.emoFold`, `/owl emofold`, Settings). (2) Drag handles
+  for the game-drawn rows: a dark box at each row's first badge while unlocked (hold Shift), drop lays the row from
+  there (`OwlHUDDB.rows.pos`, `/owl rows reset`). (3) The target's row is made clear whenever there is no target
+  (`R.Target`, alpha, allowed in a fight). `tests/harness-wheel.py`. NOT yet seen in game: 195 and 196.
 - 195 (Claude): the target's game-drawn row is told `UpdateAllAuras()` on PLAYER_TARGET_CHANGED (it follows "target",
   not who that is; his own buff stayed under an enemy's plate after he targeted himself; MelloUI does the same).
   Nel in a hard fight (`O.OwlHard`: tidy + quiet, in combat, target elite/rare/boss or his health under half): Journey's

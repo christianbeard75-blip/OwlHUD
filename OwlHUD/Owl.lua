@@ -14259,7 +14259,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -21305,7 +21305,8 @@ function Owl.emo.Button(name)
 end
 function Owl.emo.Refresh()
   for _, name in ipairs(Owl.emo.order) do
-    if Owl.emo.On(name) then
+    -- folded away (the tidy screen, /owl emote fold): they are a ring on her wheel, not buttons on the screen
+    if Owl.emo.On(name) and not OwlHUDDB.emoFold then
       local ok, b = pcall(Owl.emo.Button, name)
       if ok and b then b:Show() else Owl.Oops("emote button", b) end
     elseif Owl.emo.buttons[name] then Owl.emo.buttons[name]:Hide() end
@@ -23331,7 +23332,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 195, 150
+local BUILD, MEDIA_BUILD = 196, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26588,9 +26589,13 @@ do
     { "Open mic", ICON .. "INV_Misc_Horn_01", function() O.commands.openmic("") end, function() return onoff(OwlHUDDB.aiOpenMic) end },
     { "Her remarks", ICON .. "INV_Misc_Bell_01", function() O.commands.chipin("") end, function() return "now " .. A.ChipMode() .. ": this moves to the next of off, rare, some, often" end },
     { "Her voice", ICON .. "INV_Misc_Drum_01", function() O.commands.ai("voice", "voice") end, function() return onoff(OwlHUDDB.aiVoice ~= false) end },
+    { "Emotes", ICON .. "INV_Misc_Drum_01", function() W.Page("emotes") end, function() return "a ring of your emotes" end, raw = true, stay = true },
     { "Settings", ICON .. "INV_Misc_Gear_01", function() Owl.aiSet.Toggle() end, function() return "all her switches on one page" end },
     { "Close", ICON .. "INV_Misc_QuestionMark", nil, function() return "nothing is done" end },
   }
+  -- her own small pictures are numbered in the order these first stood; a newcomer (raw) wears the game's picture
+  do local n = 0 for _, item in ipairs(W.ITEMS) do if not item.raw then n = n + 1 item.slot = n end end end
+  W.list = W.ITEMS
   local RADIUS, SIZE, WAIT = 118, 46, 1.25
   function W.Frame()
     if W.f then return W.f end
@@ -26631,18 +26636,16 @@ do
       end
     end
     f.spots = {}
-    for i, item in ipairs(W.ITEMS) do
+    for i = 1, 14 do          -- as many places as any ring needs; W.Lay sets out the ones in use
       local b = CreateFrame("Button", nil, f)
-      local angle = math.pi / 2 - (i - 1) * 2 * math.pi / #W.ITEMS          -- the first at the top, then clockwise
       b:SetSize(SIZE, SIZE)
-      b:SetPoint("CENTER", f, "CENTER", math.cos(angle) * RADIUS, math.sin(angle) * RADIUS)
+      b:SetPoint("CENTER", f, "CENTER", 0, 0)
       b.rim = b:CreateTexture(nil, "BACKGROUND")
       b.rim:SetPoint("CENTER", b, "CENTER", 0, 0)
       b.rim:SetSize(SIZE + 4, SIZE + 4)
       b.rim:SetColorTexture(0, 0, 0, 0.85)
       b.icon = b:CreateTexture(nil, "ARTWORK")
       b.icon:SetAllPoints()
-      b.icon:SetTexture(item[2])
       if b.icon.SetTexCoord then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
       if W.sky then          -- a round badge, her own small pictures, a ring, and a glow for the lit one
         b.glow = Owl.look.Tex(b, "glow", "BACKGROUND", true, -1)
@@ -26651,18 +26654,21 @@ do
         Owl.look.Tint(b.glow, Owl.look.teal, 0.8)
         b.rim:SetTexture(Owl.look.LK .. "badge.tga")
         b.rim:SetSize(SIZE + 14, SIZE + 14)
-        b.icon:SetTexture(Owl.look.LK .. "icons.tga")
-        if b.icon.SetTexCoord then b.icon:SetTexCoord((i - 1) * 0.0625, i * 0.0625, 0, 1) end
         b.icon:ClearAllPoints()
         b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
         b.icon:SetSize(SIZE - 6, SIZE - 6)
+        pcall(function()          -- cut round, so one of the game's square pictures sits in the badge as hers do
+          local mask = b:CreateMaskTexture()
+          mask:SetTexture(Owl.look.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+          mask:SetPoint("CENTER", b.icon, "CENTER", 0, 0) mask:SetSize(SIZE + 2, SIZE + 2)
+          b.icon:AddMaskTexture(mask)
+        end)
         b.ring = Owl.look.Tex(b, "ring", "OVERLAY")
         b.ring:SetSize(SIZE + 14, SIZE + 14)
         b.ring:SetPoint("CENTER", b, "CENTER", 0, 0)
       end
       b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       b.label:SetPoint("TOP", b, "BOTTOM", 0, W.sky and -9 or -3)
-      b.label:SetText(item[1])
       b:SetScript("OnClick", function() W.sel = i W.Do() end)
       b:SetScript("OnEnter", function() if W.sel ~= i then W.sel = i W.till = Now() + 4 W.span = 4 W.Draw() end end)
       f.spots[i] = b
@@ -26682,8 +26688,56 @@ do
     f:Hide()
     return f
   end
+  -- sets the ring out for the list in use: its places round the circle, each with its picture and name
+  function W.Lay()
+    local f = W.Frame()
+    local list = W.list or W.ITEMS
+    for i, b in ipairs(f.spots) do
+      local item = list[i]
+      if item then
+        local angle = math.pi / 2 - (i - 1) * 2 * math.pi / #list          -- the first at the top, then clockwise
+        b:ClearAllPoints()
+        b:SetPoint("CENTER", f, "CENTER", math.cos(angle) * RADIUS, math.sin(angle) * RADIUS)
+        if W.sky and item.slot then
+          b.icon:SetTexture(Owl.look.LK .. "icons.tga")
+          if b.icon.SetTexCoord then b.icon:SetTexCoord((item.slot - 1) * 0.0625, item.slot * 0.0625, 0, 1) end
+        else
+          b.icon:SetTexture(item[2])
+          if b.icon.SetTexCoord then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        end
+        b.label:SetText(item[1])
+        b:Show()
+      else
+        b:Hide()
+      end
+    end
+    W.laid = list
+  end
+  -- another ring on the same wheel: "emotes" (the ones you switched on), or back to her own
+  function W.Page(name)
+    if name == "emotes" then
+      local E, list = Owl.emo, {}
+      for _, n in ipairs(E.order) do
+        if #list < 13 and E.On(n) then
+          local def = E.list[n]
+          list[#list + 1] = { def[2], ICON .. def[3], function() if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, def[1]) end end, function() return "/" .. n end, raw = true }
+        end
+      end
+      list[#list + 1] = { "Back", ICON .. "INV_Misc_QuestionMark", function() W.Page("main") end, function() return "to her wheel" end, raw = true, stay = true }
+      W.list = list
+    else
+      W.list = W.ITEMS
+    end
+    W.sel = 1
+    W.span = W.hold and 10 or (WAIT + 0.6)
+    W.till = Now() + W.span
+    W.Lay()
+    W.Draw()
+    W.Frame():Show()
+  end
   function W.Draw()
     local f = W.Frame()
+    if W.laid ~= (W.list or W.ITEMS) then W.Lay() end
     for i, b in ipairs(f.spots) do
       local on = i == W.sel
       if W.sky then
@@ -26698,16 +26752,19 @@ do
         b:SetAlpha(on and 1 or 0.72)
       end
     end
-    local item = W.ITEMS[W.sel]
+    local item = (W.list or W.ITEMS)[W.sel]
     f.name:SetText(item[1])
     local okN, note = pcall(item[4])
     f.note:SetText(okN and tostring(note) or "")
   end
   -- do the lit choice, and put the wheel away
   function W.Do()
-    local item = W.ITEMS[W.sel]
-    if W.f then W.f:Hide() end
-    W.till, W.hold = nil, nil
+    local item = (W.list or W.ITEMS)[W.sel]
+    -- a choice that opens another ring keeps the wheel up (and the way it was opened: by the button or by the pointer)
+    if not (item and item.stay) then
+      if W.f then W.f:Hide() end
+      W.till, W.hold = nil, nil
+    end
     if item and item[3] then O.Try("wheel " .. item[1], item[3]) end
   end
   -- the one button: open on the first choice, or move on to the next
@@ -26715,7 +26772,7 @@ do
     local f = W.Frame()
     local shown = false
     pcall(function() shown = f:IsShown() and true or false end)
-    if shown then W.sel = W.sel % #W.ITEMS + 1 else W.sel = 1 end
+    if shown then W.sel = W.sel % #(W.list or W.ITEMS) + 1 else W.sel, W.list = 1, W.ITEMS end
     W.hold = nil
     W.span = WAIT + (shown and 0 or 0.35)          -- a little longer on the first, to take in the wheel
     W.till = Now() + W.span
@@ -26742,6 +26799,7 @@ do
     local shown = false
     pcall(function() shown = f:IsShown() and true or false end)
     if shown then W.hold, W.till = nil, nil f:Hide() return end
+    W.list = W.ITEMS
     W.sel, W.hold, W.span = 1, true, 10
     W.till = Now() + W.span
     W.Draw()
@@ -29145,13 +29203,68 @@ local function Theirs(on)
   local M = rawget(_G, "MelloUI")
   if type(M) == "table" and type(M.NotifySettingChanged) == "function" then pcall(M.NotifySettingChanged, M, "Auras", "player", on and true or false) end
 end
+-- Where each row starts: where you dragged its handle, else its home. The rows themselves are protected and cannot be
+-- dragged, so each has a handle, a small dark box at the row's first badge that shows while the pieces are unlocked
+-- (hold Shift, or /owl unlock). Drop the handle and the row is laid again from there. Not in a fight.
+local HOME = { buffs = { "BOTTOMLEFT", "BOTTOM", -114, 204, "your buffs" }, debuffs = { "TOPLEFT", "CENTER", -360, 70, "your debuffs" } }
+local function Where(key)
+  local home = HOME[key]
+  local p = type(DB().pos) == "table" and DB().pos[key] or nil
+  if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number" then return home[1], "BOTTOMLEFT", p[1], p[2] end
+  return home[1], home[2], home[3], home[4]
+end
+R.handles = {}
+local function Handle(key)
+  local h = R.handles[key]
+  if not h then
+    h = CreateFrame("Frame", "OwlHUDRowHandle" .. key, UIParent)
+    h:SetSize(120, 30)
+    if h.SetFrameStrata then h:SetFrameStrata("HIGH") end
+    if h.SetClampedToScreen then h:SetClampedToScreen(true) end
+    h.back = h:CreateTexture(nil, "BACKGROUND")
+    h.back:SetAllPoints()
+    h.back:SetColorTexture(0.03, 0.03, 0.10, 0.75)
+    h.label = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    h.label:SetPoint("CENTER", h, "CENTER", 0, 0)
+    h.label:SetText(HOME[key][5])
+    h:SetMovable(true)
+    h:EnableMouse(true)
+    h:RegisterForDrag("LeftButton")
+    h:SetScript("OnDragStart", function(self) if not Fighting() then self:StartMoving() end end)
+    h:SetScript("OnDragStop", function(self)
+      self:StopMovingOrSizing()
+      local x = self:GetLeft()
+      local y = HOME[key][1] == "BOTTOMLEFT" and self:GetBottom() or self:GetTop()
+      if x and y then
+        if type(DB().pos) ~= "table" then DB().pos = {} end
+        DB().pos[key] = { x, y }
+      end
+      O.Try("buff rows", R.Apply)
+    end)
+    h:Hide()
+    R.handles[key] = h
+  end
+  local point, rel, x, y = Where(key)
+  h:ClearAllPoints()
+  h:SetPoint(point, UIParent, rel, x, y)
+  return h
+end
+function R.Handles()
+  local show = DB().on == true and O.unlocked and not Fighting()
+  for key in pairs(HOME) do
+    if show then Handle(key):Show() elseif R.handles[key] then R.handles[key]:Hide() end
+  end
+end
+if type(O.unlockHooks) == "table" then table.insert(O.unlockHooks, function() O.Try("buff rows", R.Handles) end) end
 function R.Apply()
   if Fighting() then R.pending = true return false end
   R.pending = nil
   R.stats.err = nil
   local on = DB().on == true
-  local okB = Put("buffs", on, "BOTTOMLEFT", UIParent, "BOTTOM", -114, 204)
-  local okD = Put("debuffs", on, "TOPLEFT", UIParent, "CENTER", -360, 70)
+  local bp, br, bx, by = Where("buffs")
+  local dp, dr, dx, dy = Where("debuffs")
+  local okB = Put("buffs", on, bp, UIParent, br, bx, by)
+  local okD = Put("debuffs", on, dp, UIParent, dr, dx, dy)
   -- under her target plate, while her plates are the ones standing
   local plate = rawget(_G, "OwlHUDTargetPlate")
   local plates = type(OwlHUDDB.frames) == "table" and OwlHUDDB.frames.takeover == true and OwlHUDDB.frames.on ~= false
@@ -29176,12 +29289,20 @@ function R.Apply()
   return R.live
 end
 
+-- with no target the target's row is made clear (the last target's badges were left hanging beside the character)
+function R.Target()
+  local c = R.made.target
+  if not c then return end
+  local has = type(UnitExists) == "function" and Plain(UnitExists("target")) and true or false
+  if R.targetSeen ~= has then R.targetSeen = has pcall(c.SetAlpha, c, has and 1 or 0) end
+end
 local slow = 0
 local driver = CreateFrame("Frame")
 driver:SetScript("OnUpdate", function(_, e)
   slow = slow + e
   if slow < 0.5 then return end
   slow = 0
+  R.Target()
   if R.again and Now() > R.again and not Fighting() then
     R.again = nil
     if DB().on == true and R.live and Owl.auras and Owl.auras.GameRows then Owl.auras.GameRows(true) end
@@ -29198,6 +29319,7 @@ ev:SetScript("OnEvent", function(_, event)
     -- target's badges stayed up (seen 20 Dec: his own buff under an enemy's plate after targeting himself).
     local c = R.made.target
     if c and R.targetOn then Try(c.UpdateAllAuras, c) end
+    R.Target()
     return
   end
   if event == "PLAYER_LOGIN" then
@@ -29213,7 +29335,13 @@ end)
 
 O.commands.rows = function(arg)
   local cmd = tostring(arg or ""):lower():match("^%s*(%S*)")
-  if cmd == "on" or cmd == "off" then
+  if cmd == "reset" then
+    if Fighting() then Print("not in a fight. Try again when it is over.") return end
+    DB().pos = nil
+    R.Apply()
+    R.Handles()
+    Print("both rows are back where they started.")
+  elseif cmd == "on" or cmd == "off" then
     if Fighting() then Print("not in a fight. Try again when it is over.") return end
     DB().on = cmd == "on"
     local live = R.Apply()
@@ -29225,7 +29353,7 @@ O.commands.rows = function(arg)
       Print(cmd == "on" and "on. Your buffs sit low in the middle, your debuffs left of your character (teal with Cleanse under them when your cure takes them off), and they keep working in every fight." or "off. The other buff row is back.")
     end
   else
-    Print((DB().on == true and "on" or "off") .. ".  " .. tostring(DB().seen or "not made yet") .. ".  Under the target plate: " .. (R.targetOn and "yes" or "no") .. ".  /owl rows on | off")
+    Print((DB().on == true and "on" or "off") .. ".  " .. tostring(DB().seen or "not made yet") .. ".  Under the target plate: " .. (R.targetOn and "yes" or "no") .. ".  To move them: hold Shift and drag the dark box at each row's first badge.  /owl rows on | off | reset")
   end
 end
 O.commands.rowstoggle = function() O.commands.rows(DB().on == true and "off" or "on") end
@@ -29729,7 +29857,9 @@ local function Tidy(on)
     if type(db.auras) == "table" then db.auras.on = false end
     db.rows = type(db.rows) == "table" and db.rows or {}
     db.rows.on = on and true or false
-    db.tidyStep = on and 3 or nil
+    db.tidyStep = on and 4 or nil
+    db.emoFold = on and true or nil
+    if Owl.emo and Owl.emo.Refresh then O.Try("tidy emotes", Owl.emo.Refresh) end
     O.Try("tidy rows", Owl.rows.Apply)
   elseif Owl.auras and Owl.auras.TakeOver and not (on and handed) then O.Try("tidy buffs", Owl.auras.TakeOver, on, true) end
   O.Print(on and "tidy screen |cff40ff40on|r: hearts and the clock retired, your level line by the experience bar, compass up top, hers the only buff row. The same switch puts it all back."
@@ -29786,6 +29916,11 @@ O.On("PLAYER_LOGIN", function()
     Step2()
     if Owl.compass and Owl.compass.Place then O.Try("tidy compass", Owl.compass.Place) end
   end
+  -- step 4 (build 196): the emote buttons leave the screen; they are a ring on her wheel now
+  if db.tidy and (tonumber(db.tidyStep) or 1) < 4 and db.emoFold == nil then
+    db.emoFold = true
+    if Owl.emo and Owl.emo.Refresh then O.Try("tidy emotes", Owl.emo.Refresh) end
+  end
   -- step 3 (build 192): the buff rows are the ones the game draws; the rows an addon draws are put away for good
   if db.tidy and (tonumber(db.tidyStep) or 1) < 3 then
     db.tidyStep = 3
@@ -29801,6 +29936,11 @@ O.commands.tidy = function(arg)
   if cmd == "on" then Tidy(true) elseif cmd == "off" then Tidy(false) else Tidy(not OwlHUDDB.tidy) end
 end
 O.commands.tidytoggle = function() Tidy(not OwlHUDDB.tidy) end
+O.commands.emofold = function()
+  OwlHUDDB.emoFold = not OwlHUDDB.emoFold
+  if Owl.emo and Owl.emo.Refresh then O.Try("emotes", Owl.emo.Refresh) end
+  O.Print(OwlHUDDB.emoFold and "the emote buttons are off the screen. They are on my wheel: pick Emotes there." or "the emote buttons are back on the screen.")
+end
 O.commands.heartstoggle = function() O.commands.hearts() end
 O.commands.dialtoggle = function() O.commands.dial() end
 O.commands.worldtips = function()
@@ -29814,6 +29954,7 @@ if Owl.moreSets then
     { "Clock and wallet by the hearts", "dialtoggle", function() return OwlHUDDB.dial ~= false end },
     { "Boxes naming things in the world, on the controller", "worldtips", function() return OwlHUDDB.worldTips ~= false end },
     { "Quiet in a fight (quest list faint, her small talk waits)", "quiet", function() return OwlHUDDB.quiet ~= false end },
+    { "Emote buttons on the screen (off: on her wheel)", "emofold", function() return not OwlHUDDB.emoFold end },
   } }
 end
 end)() end
@@ -29821,6 +29962,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "Your emotes moved onto her wheel: pick Emotes there and a ring of them opens. The buttons left the screen (Settings can bring them back). In a hard fight she keeps her small talk to herself, and the quest list goes faint.",
   "New: her buff rows, drawn by the game itself, so they keep working in fights where addons are told nothing. Round badges with the draining ring; debuffs your cure takes off stand large and teal with Cleanse under them. Settings, Your screen, fourth line.",
   "Your plate now sits small at the top middle with your mana as a number too, and the plate of your target stands beside your character, so neither needs a look down. The buff box that cycled by itself out of a fight is closed as well.",
   "New switch: her plates can be your only player and target frames (Settings, Your screen, third line). They sit low, either side of your buffs; the other frames are left working but made see-through, and the same line brings them back.",
