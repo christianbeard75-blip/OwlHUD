@@ -17,6 +17,8 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 219 (Claude): Paul left the group before 218 could be looked at. Settings line "Party plates: show a sample of
+  you" (`/owl partysample`, `P.Sample`): the first three plates take unit "player" until switched off or reloaded.
 - 218 (Claude): his picks "1 2 then 4" (party frames, health twice, then bags/tooltips). (1) Her party plates
   (`Owl.party`, "-- ---- her party plates ----", `OwlHUDDB.party.on` set once on a tidy screen, `/owl partytoggle`):
   four `SecureUnitButtonTemplate` buttons `OwlHUDParty1..4` (unit partyN, left click target, right click menu,

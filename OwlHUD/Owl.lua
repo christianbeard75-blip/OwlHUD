@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "sidesfight", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 218, 150
+local BUILD, MEDIA_BUILD = 219, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31229,6 +31229,26 @@ O.On("PLAYER_LOGIN", function()
     if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(1.5, go) else go() end
   end
 end)
+-- (219) a sample, for looking at the plates with nobody in the party ("he just left damn"): the first three plates
+-- show YOU until it is switched off again (or the game is reloaded). Out of a fight, as every change to them.
+function P.Sample(on)
+  if Fighting() then return false end
+  if #P.list == 0 then return false end
+  P.sample = on and true or nil
+  for i, f in ipairs(P.list) do
+    local unit = (on and i <= 3) and "player" or ("party" .. i)
+    f.unit = unit
+    pcall(f.SetAttribute, f, "unit", unit)
+    O.Try("party who", Who, f)
+  end
+  return true
+end
+O.commands.partysample = function()
+  if Fighting() then O.Print("not in a fight. Try again when it is over.") return end
+  if not Wanted() then O.Print("my party plates are off. Switch them on first.") return end
+  if not P.Sample(not P.sample) then O.Print("the plates are not made yet. Try again in a moment.") return end
+  O.Print(P.sample and "a sample: three party plates showing you, down the left edge. The same line puts them away." or "the sample is put away.")
+end
 O.commands.partytoggle = function()
   if Fighting() then O.Print("not in a fight. Try again when it is over.") return end
   DB().on = not Wanted()
@@ -31243,6 +31263,7 @@ end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Her party", {
     { "Her party plates", "partytoggle", function() return Wanted() end },
+    { "Party plates: show a sample of you", "partysample", function() return P.sample == true end },
     { "Side bars only in a fight", "sidesfight", function() return OwlHUDDB.sidesFight == true end },
   } }
 end

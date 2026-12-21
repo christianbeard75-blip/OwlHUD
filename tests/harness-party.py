@@ -78,6 +78,11 @@ S("  health bar " .. tostring(f.hp._val) .. "/" .. tostring(f.hp._max) .. " '" .
 units.party1.near = false P.driver._OnUpdate(nil, 0.2) S("  too far: alpha " .. f._a)
 units.party1.near = true units.party1.dead = true P.driver._OnUpdate(nil, 0.2) S("  dead: '" .. tostring(f.hp.text._text) .. "' bar " .. tostring(f.hp._bar))
 units.party1.dead = false units.party1.on = false P.driver._OnUpdate(nil, 0.2) S("  offline: '" .. tostring(f.hp.text._text) .. "'")
+units.party1 = nil units.player = { name = "Owlishi", class = "DRUID", level = 44, hp = 500, max = 1000, power = 1, pmax = 2, near = true, on = true }
+O.commands.partysample()
+S("sample: plate 1 unit=" .. tostring(OwlHUDParty1._attr.unit) .. " name '" .. tostring(OwlHUDParty1.name._text) .. "'  plate 4 unit=" .. tostring(OwlHUDParty4._attr.unit))
+O.commands.partysample()
+S("sample away: plate 1 unit=" .. tostring(OwlHUDParty1._attr.unit))
 fight = true O.commands.partytoggle() S("toggle in a fight: on=" .. tostring(OwlHUDDB.party.on)) fight = false
 O.commands.partytoggle()
 S("off: watched=" .. tostring(watched.OwlHUDParty1) .. " shown=" .. tostring(f._shown) .. "  MelloUI's on=" .. tostring(mods.GroupFrames) .. "  the game's driven: " .. tostring(driven.PartyFrame))
