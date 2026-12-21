@@ -21531,6 +21531,14 @@ function Owl.auraTips.Buttons(force)
     T.rows = seen
     T.tips = tips
     T.looked = guard
+    -- each such box also says so the instant it opens, so one that should not be seen is closed before it is drawn
+    -- (found by the log of build 185: the one in fights is BuffFrameTooltip, the game's own buff bar's box)
+    T.tipHooked = T.tipHooked or setmetatable({}, { __mode = "k" })
+    for _, tip in ipairs(tips) do
+      if not T.tipHooked[tip] and type(tip.HookScript) == "function" then
+        T.tipHooked[tip] = pcall(tip.HookScript, tip, "OnShow", function() O.Try("boxes in a fight", T.Fight) end) and true or "refused"
+      end
+    end
   end
   T.done = T.done or setmetatable({}, { __mode = "k" })
   -- want: the buttons take no notice of the pointer. Always, with the buff boxes switched off; otherwise only while
@@ -23317,7 +23325,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 185, 150
+local BUILD, MEDIA_BUILD = 186, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end

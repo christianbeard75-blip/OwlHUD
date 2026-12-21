@@ -17,6 +17,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 186 (Claude): the fight tooltip's culprit, from 185's log: `BuffFrameTooltip` (the game's own buff bar's box, owner nil),
+  shown each time a buff lands, even with the bar hidden. Hide is allowed in a fight; 185 closed all five within a frame.
+  186 also hooks OnShow on every tooltip-type frame so it is closed before it is drawn.
 - 185 (Claude): tooltips in fights, third pass. Seen in game with 184: a stale "Vengeance ... 29 seconds remaining" box
   stuck at the bottom middle through a fight and after it, so the box is either not `GameTooltip` or cannot be closed
   from the hooks. Now `Owl.auraTips.Fight` runs every frame over every frame of type GameTooltip (collected in the
