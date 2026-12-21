@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 229 (Claude): 226's child-of-the-bar overlay SEEN on a close target's plate: NOTHING of hers showed (no line, no
+  circle, no quest disc), and no error was printed. So: child of the plate = drawn but a bar's height off; child of
+  the bar = not drawn. 229 copies what MelloUI's Nameplates.lua does for its quest icon (lines ~2795-2815): a layer
+  frame child of `plate.UnitFrame`, SetAllPoints(unitFrame), frame level = the health bar's + 5, pieces anchored to the
+  bar. Also: Hammer of Justice joins the bubble and Lay on Hands off the cooldown row (his "yes"); the row is
+  Judgement, Holy Strike, Consecration. SEEN in the same shot: a real party member on her party plate (Castironpan,
+  36, 100%, class-coloured name), the first real one. 229 NOT seen.
 - 228 (Claude): 227 SEEN: the cooldown row where he put it, Judgement and three larger circles; their rings just
   touched, so the step is 54 (was 46). The nameplate fix of 226 could NOT be judged: the only enemies in view were far
   off and showed a name only, no bar. Needs a look with an enemy close.

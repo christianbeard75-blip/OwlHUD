@@ -9,7 +9,7 @@ local SMALL = { "Holy Strike", "Consecration", "Hammer of Justice", "Divine Prot
 -- (227) "i just need the cool down bar to show my main cool down not healing or bubble just my rotation ... circles
 -- can be just a tad bit bigger": the bubble and the heal are off this row unless asked back (OwlHUDDB.cuesExtra,
 -- Settings), and with fewer on it the small circles are 38 wide (they were 30), so the eyes go to one place.
-local EXTRA = { ["Divine Protection"] = true, ["Lay on Hands"] = true }
+local EXTRA = { ["Divine Protection"] = true, ["Lay on Hands"] = true, ["Hammer of Justice"] = true }   -- (229) the stun too: "yes"
 local SS, STEP = 38, 54   -- (228) 46 let the rings touch: a ring is a third wider than its picture
 local SEAL_TIME = 30
 O.defaults.cues = false
@@ -407,7 +407,7 @@ O.On("SPELLS_CHANGED", function() LayoutSmall() end)
 O.commands.cuesextra = function()
   OwlHUDDB.cuesExtra = not (OwlHUDDB.cuesExtra == true)
   LayoutSmall()
-  O.Print(OwlHUDDB.cuesExtra and "the bubble and Lay on Hands are back on the cooldown row." or "the cooldown row shows your rotation only: no bubble, no Lay on Hands.")
+  O.Print(OwlHUDDB.cuesExtra and "the bubble, Lay on Hands and Hammer of Justice are back on the cooldown row." or "the cooldown row shows your rotation only: Judgement, Holy Strike, Consecration.")
 end
 
 table.insert(O.unlockHooks, function(unlocked)

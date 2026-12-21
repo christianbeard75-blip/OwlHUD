@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 228, 150
+local BUILD, MEDIA_BUILD = 229, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30323,7 +30323,7 @@ if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Corners", {
     { "Corners tucked away (point to show)", "tucktoggle", function() return OwlHUDDB.tuck ~= false end },
     { "Her experience bar", "xptoggle", function() return OwlHUDDB.xpOwn == true end },
-    { "Bubble and Lay on Hands on the cooldown row", "cuesextra", function() return OwlHUDDB.cuesExtra == true end },
+    { "Bubble, heal and stun on the cooldown row", "cuesextra", function() return OwlHUDDB.cuesExtra == true end },
     { "MelloUI's \"Current DPS\" bar in a fight", "racebar", function() return K.RaceBar() == true end },
     { "MelloUI's round reminder button", "remindtoggle", function() return K.RemindersOn() end },
   } }
@@ -31476,9 +31476,14 @@ local function Over(plate)
   -- game does not tell an addon where a nameplate stands. So the game draws the unit frame and all in it somewhere
   -- other than where a frame outside it is told the bar is. Hers is now a child of the BAR ITSELF: whatever the game
   -- does to the bar (moves it, scales it, fades it) it does to hers with it.
-  o = CreateFrame("Frame", nil, bar)
-  o:SetAllPoints(bar)
-  pcall(function() o:SetFrameLevel((tonumber(Plain(bar:GetFrameLevel())) or 1) + 2) end)
+  -- (229) As a child of the bar (226) hers did not show at all: nothing of it, on a plate close enough to see
+  -- (the bar cuts off whatever of its children stands outside it, and her line and circle stand outside it). What is
+  -- known to show in this game is MelloUI's own way, read from its Nameplates.lua: a layer frame that is a child of
+  -- the plate's UNIT FRAME, laid over the unit frame, five levels above the bar, its pieces anchored to the bar.
+  local uf = rawget(plate, "UnitFrame")
+  o = CreateFrame("Frame", nil, uf)
+  o:SetAllPoints(uf)
+  pcall(function() o:SetFrameLevel((tonumber(Plain(bar:GetFrameLevel())) or 1) + 5) end)
   o:EnableMouse(false)
   o.edges = {}
   for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true, 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", true, 0, -1 }, { "TOPLEFT", "BOTTOMLEFT", false, -1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", false, 1, 0 } }) do
