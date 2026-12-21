@@ -17,6 +17,16 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 191 (Claude): her buff rows drawn by the game (`Owl.rows`, `/owl rows on | off`, Settings: Your screen), the answer to
+  blind fights. Three `AuraContainer`s from `CustomAuraContainerTemplate` (calls learned from MelloUI's NewContainer):
+  `OwlHUDRowbuffs` (player HELPFUL, bottom middle), `OwlHUDRowdebuffs` (player: group "cure" = HARMFUL|RAID large teal
+  with "Cleanse", then "all" = HARMFUL small red; left of the character), `OwlHUDRowtarget` (HARMFUL then HELPFUL, anchored
+  under her target plate while frames.takeover). Each button is dressed in `Init` (round mask, ring cooldown through
+  `SetDurationCooldown`, `SetDurationText`, `SetApplicationCount`, `SetHideTooltipInCombat`). Protected frames: made,
+  placed, shown, hidden out of combat only (`R.pending`). MelloUI's player row is switched off only once hers were
+  made; a game that refuses the container changes nothing. Off by default. `OwlHUDDB.rows.seen` says what was made.
+  The plate's old Lua badge rows stand down while `Owl.rows.targetOn`. `tests/harness-rows.py`. NOT yet seen in game.
+  No drag handles yet (protected); the old Lua rows (`Owl.auras`) stay off (handedBack).
 - 190 (Claude): the quest bag floating over her target plate ("weird position covering the name") is one of the marks
   on MelloUI's see-through target frame; `F.Strays` now clears alpha-ignoring descendants and the game frame's
   `...ContentContextual` pieces a few times a second and restores them on hand-back. NOT yet seen in game.

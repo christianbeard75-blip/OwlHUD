@@ -14259,7 +14259,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23331,7 +23331,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 190, 150
+local BUILD, MEDIA_BUILD = 191, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28684,6 +28684,7 @@ function F.TakeOver(on, quiet)
   end
   Place()
   F.dirty = true
+  if Owl.rows and Owl.rows.Apply then O.Try("buff rows", Owl.rows.Apply) end
   if Owl.compass and Owl.compass.Place then O.Try("compass place", Owl.compass.Place) end
   if not quiet then Print(on and "hers are now your only player and target frames, low on the screen either side of your buffs. The same switch hands it back." or "handed back: the other interface's two frames are showing again.") end
   return true
@@ -28844,6 +28845,10 @@ end
 local function Marks(f)
   local U = Owl.auras
   if not (U and U.Read and U.Badge and U.Fill) then return end
+  if Owl.rows and Owl.rows.targetOn then          -- the game draws them now (her buff rows): these would only double them
+    for _, key in ipairs({ "mine", "buffs", "harms" }) do Row(f, key, nil, 22, 0, 0) end
+    return
+  end
   local buffs = U.Read("HELPFUL", "target")
   if Ask("UnitCanAttack", "player", "target") then
     Row(f, "mine", U.Read("HARMFUL|PLAYER", "target"), 22, 10, 7, function() return GOLD, false end)
@@ -28973,6 +28978,239 @@ if Owl.moreSets then
     { "Put the game's own player and target frames away", "framesgame", function() return DB().hideGame == true end },
   } }
 end
+end)() end
+
+-- ---- her buff rows, drawn by the game ----
+do (function()
+-- In a fight this game tells an addon nothing about buffs (the log of 20 Dec: every way of asking answers nothing while
+-- C_Secrets.ShouldAurasBeSecret is true), so rows an addon draws by reading them go blind. The game will draw them
+-- itself, though, in a frame an addon may set up beforehand: an AuraContainer. These rows are that: hers in look (round,
+-- with the ring that drains), the game's in the doing, so they keep working in every fight.
+--   your buffs     low in the middle
+--   your debuffs   left of your character: the ones your cure takes off first, large and teal with "Cleanse" under
+--                  each, then all of them, small and red
+--   your target's  under her target plate (while her plates stand): its debuffs, then its buffs
+-- They are protected frames: made, placed, shown and hidden out of a fight only. /owl rows on | off.
+local GOLD, RED, TEAL, VIOLET = { 1, 0.82, 0.32 }, { 1, 0.36, 0.32 }, { 0.45, 0.9, 0.8 }, { 0.72, 0.6, 1 }
+local R = { made = {}, stats = { buttons = 0 } }
+Owl.rows = R
+local function DB() if type(OwlHUDDB.rows) ~= "table" then OwlHUDDB.rows = {} end return OwlHUDDB.rows end
+local function Print(msg) O.Print("buff rows: " .. msg) end
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+local function Try(fn, ...) if type(fn) ~= "function" then return false end return pcall(fn, ...) end
+
+-- one button, as the game hands it over the first time it is needed: dressed once, here
+local function Init(button, look)
+  local size = look.size
+  Try(button.SetSize, button, size, size)
+  local K = Owl.look
+  local art = K and K.Ready and K.Ready() and true or false
+  local col = look.col
+  local back = button:CreateTexture(nil, "BACKGROUND")
+  back:SetAllPoints(button)
+  if art then back:SetTexture(K.LK .. "badge.tga") else back:SetColorTexture(col[1] * 0.3, col[2] * 0.3, col[3] * 0.3, 0.95) end
+  if look.glow and art then
+    local glow = button:CreateTexture(nil, "BACKGROUND")
+    glow:SetPoint("CENTER", button, "CENTER", 0, 0)
+    glow:SetSize(size * 2.1, size * 2.1)
+    glow:SetTexture(K.LK .. "glow.tga")
+    if glow.SetBlendMode then glow:SetBlendMode("ADD") end
+    if glow.SetVertexColor then glow:SetVertexColor(col[1], col[2], col[3], 0.7) end
+  end
+  local icon = button:CreateTexture(nil, "BORDER")
+  icon:SetPoint("CENTER", button, "CENTER", 0, 0)
+  icon:SetSize(size * 0.8, size * 0.8)
+  if icon.SetTexCoord then icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+  if art then
+    pcall(function()
+      local mask = button:CreateMaskTexture()
+      mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      mask:SetPoint("CENTER", icon, "CENTER", 0, 0) mask:SetSize(size * 0.92, size * 0.92)
+      icon:AddMaskTexture(mask)
+    end)
+  end
+  Try(button.SetIcon, button, icon)
+  -- the ring: dim all the way round, bright for the time that is left (the game's own clock turns it)
+  local level = 1
+  pcall(function() level = button:GetFrameLevel() end)
+  local okC, cd = pcall(CreateFrame, "Cooldown", nil, button, "CooldownFrameTemplate")
+  if okC and type(cd) == "table" then
+    cd:SetAllPoints(button)
+    Try(cd.SetDrawEdge, cd, false) Try(cd.SetDrawBling, cd, false) Try(cd.SetHideCountdownNumbers, cd, true)
+    cd.noCooldownCount = true
+    if art then Try(cd.SetSwipeTexture, cd, K.LK .. "ring.tga") Try(cd.SetUseCircularEdge, cd, true) end
+    Try(cd.SetSwipeColor, cd, col[1], col[2], col[3], 1)
+    Try(button.SetDurationCooldown, button, cd)
+    pcall(function() level = cd:GetFrameLevel() end)
+  end
+  local over = CreateFrame("Frame", nil, button)
+  over:SetAllPoints(button)
+  pcall(over.SetFrameLevel, over, level + 1)
+  if art then
+    local rim = over:CreateTexture(nil, "ARTWORK")
+    rim:SetAllPoints(button)
+    rim:SetTexture(K.LK .. "ring.tga")
+    if rim.SetVertexColor then rim:SetVertexColor(col[1] * 0.45, col[2] * 0.45, col[3] * 0.45, 0.55) end
+  end
+  local count = over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -1)
+  Try(button.SetApplicationCount, button, count, {})
+  if look.time then
+    local time = over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    pcall(time.SetFont, time, "Fonts\\FRIZQT__.TTF", look.time, "OUTLINE")
+    time:SetPoint("TOP", button, "BOTTOM", 0, -1)
+    Try(button.SetDurationText, button, time, {})
+  end
+  if look.note then
+    local note = over:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    note:SetPoint("TOP", button, "BOTTOM", 0, -2)
+    note:SetText(look.note)
+    note:SetTextColor(col[1], col[2], col[3])
+  end
+  -- no box in a fight, whatever the pointer rests on
+  Try(button.SetHideTooltipInCombat, button, true)
+  Try(button.SetTooltipAnchorPoint, button, "ANCHOR_TOP", 0, 6)
+end
+
+local ROWS = {
+  buffs = { unit = "player", flow = { anchor = "BOTTOMLEFT", gx = 1, gy = 1, line = 8 * 38, spacing = 8, lineSpacing = 18 },
+    groups = { { key = "buffs", filter = "HELPFUL", max = 16, look = { size = 30, col = GOLD, time = 9 } } } },
+  debuffs = { unit = "player", flow = { anchor = "TOPLEFT", gx = 1, gy = -1, line = 4 * 48, spacing = 10, lineSpacing = 22 },
+    groups = { { key = "cure", filter = "HARMFUL|RAID", max = 4, look = { size = 38, col = TEAL, glow = true, note = "Cleanse" } },
+               { key = "all", filter = "HARMFUL", max = 8, look = { size = 26, col = RED } } } },
+  target = { unit = "target", flow = { anchor = "TOPLEFT", gx = 1, gy = -1, line = 7 * 27, spacing = 5, lineSpacing = 8 },
+    groups = { { key = "harm", filter = "HARMFUL", max = 7, look = { size = 22, col = GOLD } },
+               { key = "help", filter = "HELPFUL", max = 7, look = { size = 20, col = VIOLET } } } },
+}
+local function Make(key)
+  if R.made[key] then return R.made[key] end
+  local spec = ROWS[key]
+  local AU, SM, SD = rawget(_G, "AnchorUtil"), rawget(_G, "AuraContainerSortMethod"), rawget(_G, "AuraContainerSortDirection")
+  local axis = type(AU) == "table" and type(AU.FlowLayoutAxis) == "table" and AU.FlowLayoutAxis.Horizontal or nil
+  local ok, c = pcall(CreateFrame, "AuraContainer", "OwlHUDRow" .. key, UIParent, "CustomAuraContainerTemplate")
+  if not ok or type(c) ~= "table" then R.stats.err = key .. ": " .. tostring(c) return nil end
+  local flow = spec.flow
+  local okAll, err = pcall(function()
+    c:SetSize(1, 1)
+    c:SetFlowLayoutAnchorPoint(flow.anchor)
+    if axis ~= nil then c:SetFlowLayoutAxis(axis) end
+    c:SetFlowLayoutMaximumLineSize(flow.line)
+    c:SetFlowLayoutGrowthDirection(flow.gx, flow.gy)
+    c:SetFlowLayoutPadding(0, 0, 0, 0)
+    for _, g in ipairs(spec.groups) do
+      c:AddAuraGroup(g.key, g.filter, {
+        maxFrameCount = g.max,
+        sortMethod = type(SM) == "table" and SM.Default or nil,
+        sortDirection = type(SD) == "table" and SD.Normal or nil,
+        layout = { elementSpacing = flow.spacing, lineSpacing = flow.lineSpacing, groupSpacing = flow.spacing, groupLineSpacing = flow.lineSpacing, forceNewLine = true },
+        initializeFrame = function(button)
+          local okI, e = pcall(Init, button, g.look)
+          if not okI then R.stats.initErr = tostring(e) end
+          R.stats.buttons = R.stats.buttons + 1
+        end,
+      })
+    end
+    c:SetUnit(spec.unit)
+    if c.SetFrameStrata then c:SetFrameStrata("LOW") end
+  end)
+  if not okAll then R.stats.err = key .. ": " .. tostring(err) pcall(c.Hide, c) return nil end
+  R.made[key] = c
+  return c
+end
+local function Put(key, on, point, to, toPoint, x, y)
+  local c = on and Make(key) or R.made[key]
+  if not c then return false end
+  if on then
+    c:ClearAllPoints()
+    c:SetPoint(point, to, toPoint, x, y)
+  end
+  Try(c.SetEnabled, c, on and true or false)
+  pcall(c.SetShown, c, on and true or false)
+  if on then Try(c.UpdateAllAuras, c) end
+  return true
+end
+-- the other interface's row of your buffs, and the game's own two bars: away while hers stand, back when they go
+local function Theirs(on)
+  local M = rawget(_G, "MelloUI")
+  if type(M) == "table" and type(M.NotifySettingChanged) == "function" then pcall(M.NotifySettingChanged, M, "Auras", "player", on and true or false) end
+end
+function R.Apply()
+  if Fighting() then R.pending = true return false end
+  R.pending = nil
+  R.stats.err = nil
+  local on = DB().on == true
+  local okB = Put("buffs", on, "BOTTOMLEFT", UIParent, "BOTTOM", -114, 204)
+  local okD = Put("debuffs", on, "TOPLEFT", UIParent, "CENTER", -360, 70)
+  -- under her target plate, while her plates are the ones standing
+  local plate = rawget(_G, "OwlHUDTargetPlate")
+  local plates = type(OwlHUDDB.frames) == "table" and OwlHUDDB.frames.takeover == true and OwlHUDDB.frames.on ~= false
+  local okT = false
+  if plate then okT = Put("target", on and plates, "TOPLEFT", plate, "BOTTOMLEFT", 10, -6) end
+  R.targetOn = on and plates and okT and true or false
+  if on and okB then
+    -- only once hers are really there: the other row goes, and the game's own bars with it
+    Theirs(false)
+    if Owl.auras and Owl.auras.GameRows then Owl.auras.GameRows(true) end
+    DB().tookTheirs = true
+    R.again = Now() + 2            -- the other interface brings the game's bars back as it lets go: put away again shortly
+  elseif DB().tookTheirs and not on then
+    if Owl.auras and Owl.auras.GameRows then Owl.auras.GameRows(false) end
+    Theirs(true)
+    DB().tookTheirs = nil
+  end
+  R.live = on and okB and true or false
+  local seen = {}
+  for _, key in ipairs({ "buffs", "debuffs", "target" }) do seen[#seen + 1] = key .. "=" .. (R.made[key] and "made" or "no") end
+  DB().seen = table.concat(seen, " ") .. "; buttons dressed " .. R.stats.buttons .. (R.stats.err and ("; could not make " .. R.stats.err) or "") .. (R.stats.initErr and ("; a button would not dress: " .. R.stats.initErr) or "")
+  return R.live
+end
+
+local slow = 0
+local driver = CreateFrame("Frame")
+driver:SetScript("OnUpdate", function(_, e)
+  slow = slow + e
+  if slow < 0.5 then return end
+  slow = 0
+  if R.again and Now() > R.again and not Fighting() then
+    R.again = nil
+    if DB().on == true and R.live and Owl.auras and Owl.auras.GameRows then Owl.auras.GameRows(true) end
+  end
+  if DB().on == true then DB().seenNow = "buttons dressed " .. R.stats.buttons .. (R.stats.initErr and ("; a button would not dress: " .. R.stats.initErr) or "") end
+end)
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+ev:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_LOGIN" then
+    if DB().on == true then
+      O.Try("buff rows", R.Apply)
+      -- once more when the other interface has settled (it lays its own rows around now)
+      if C_Timer and C_Timer.After then C_Timer.After(4, function() if DB().on == true and not Fighting() then O.Try("buff rows", R.Apply) end end) end
+    end
+  elseif R.pending then
+    O.Try("buff rows", R.Apply)
+  end
+end)
+
+O.commands.rows = function(arg)
+  local cmd = tostring(arg or ""):lower():match("^%s*(%S*)")
+  if cmd == "on" or cmd == "off" then
+    if Fighting() then Print("not in a fight. Try again when it is over.") return end
+    DB().on = cmd == "on"
+    local live = R.Apply()
+    if cmd == "on" and not live then
+      DB().on = false
+      R.Apply()
+      Print("this game would not make them (" .. tostring(R.stats.err or "no reason given") .. "), so nothing was changed.")
+    else
+      Print(cmd == "on" and "on. Your buffs sit low in the middle, your debuffs left of your character (teal with Cleanse under them when your cure takes them off), and they keep working in every fight." or "off. The other buff row is back.")
+    end
+  else
+    Print((DB().on == true and "on" or "off") .. ".  " .. tostring(DB().seen or "not made yet") .. ".  Under the target plate: " .. (R.targetOn and "yes" or "no") .. ".  /owl rows on | off")
+  end
+end
+O.commands.rowstoggle = function() O.commands.rows(DB().on == true and "off" or "on") end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buff rows", { { "Her buff rows, drawn by the game (work in every fight)", "rowstoggle", function() return DB().on == true end } } } end
 end)() end
 
 -- ---- her controller bar: twin constellations ----
@@ -29503,6 +29741,7 @@ end)() end
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "New: her buff rows, drawn by the game itself, so they keep working in fights where addons are told nothing. Round badges with the draining ring; debuffs your cure takes off stand large and teal with Cleanse under them. Settings, Your screen, fourth line.",
   "Your plate now sits small at the top middle with your mana as a number too, and the plate of your target stands beside your character, so neither needs a look down. The buff box that cycled by itself out of a fight is closed as well.",
   "New switch: her plates can be your only player and target frames (Settings, Your screen, third line). They sit low, either side of your buffs; the other frames are left working but made see-through, and the same line brings them back.",
   "The boxes in fights, again: this time every box of that kind is watched every frame, not only the usual one, and a buff box left hanging with nobody pointing at it is closed. What it finds is written down, so if one still gets through I can read exactly which it was.",
