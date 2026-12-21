@@ -17,6 +17,25 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 234 (Claude, art by ChatGPT): the **Midnight** art set. Christian sent `Midnight.zip` (13 PNGs drawn to the brief of
+  20 Dec; sources kept in `art/midnight/`, converted by `tools/convert-midnight.py`, to-scale mock by
+  `tools/mock-midnight.py`). All 13 were the right size, transparent, and white where they are tinted. They are a
+  SECOND set beside the first: `Media\mn_*.tga` where the first set has `lk_*.tga` (mn_icons, mn_tail, mn_pill, mn_plate
+  are copies of the lk_ ones, so `K.LK .. name` works for either). `K.Pick()` (called by `K.Ready()`) switches
+  `K.LK` to `mn_` and sets `K.mn` once the silent `Media\marks\art1.ogg` plays (the game was started with the files
+  there), remembered in `OwlHUDDB.artSeen`; `OwlHUDDB.art == "first"` keeps the first set. `K.Midnight()` asks.
+  `/owl art midnight | first | force`, Settings line `arttoggle` under Your screen (reloads by itself).
+  MEDIA_BUILD is 234 (`m234.ogg`): the restart notice shows until the game is started again.
+  Fitted in with Midnight on: ring/dot/glow/badge everywhere (same proportions as the first set: ring 0.86-0.96, dot
+  0.81); `mn_frame` as the player and target plate (0.66 scale, ring window centred 58.6,69 of 512x128 on the portrait;
+  target's turned round by tex coords; the plain box and lines hidden; the tinted ring only shown when not gold);
+  `mn_party` on party plates (0.372; cleanse rows start 24 out, not 6); `mn_mapring` round the minimap ((w+1.7)/0.84, a
+  gold N on its top disc, zone plate 26 below); `mn_elite` as the elite ring (plate PORT+30, nameplate 36);
+  `mn_quest` as the nameplate quest disc; `mn_star` as the controller buttons' socket (S*1.236); `mn_sky` behind the
+  chat box and the quest list. NOT wired: `mn_xp` and `mn_bracket` (plain white shapes, the same as what the code
+  draws already). Rig fixes: harness-frames and harness-padbar answered `f.dressed` with a function, so their dress
+  code had never run in the rigs; it does now. `tests/run-both-art.py <rig>` runs a rig with each set;
+  `tests/harness-art.py` checks the choice. NOT yet seen in the game (needs a full restart).
 - 233 (Claude): "the chat thing look when i hover ... it takes a lil for it to appear": in two shots of the chat
   (mouse away, then hovering) no tab was in sight at all; the game shows chat tabs only after the mouse rests on the
   chat. `C.Tabs2(true)` raises the game's `CHAT_FRAME_TAB_SELECTED/NORMAL/ALERTING_NOMOUSE_ALPHA` (1 / 0.8 / 1), calls

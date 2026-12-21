@@ -22,7 +22,7 @@ local function obj(name)
     if k == "SetColorTexture" then return function(self, r, g, b, a) self._fill = { r, g, b, a } end end
     if k == "CreateTexture" or k == "CreateFontString" or k == "CreateMaskTexture" or k == "CreateLine" then return function() return obj() end end
     if k == "GetCenter" then return function() return 10, 10 end end
-    if k == "PageUnit" or k == "activeBar" or k == "actionBars" or k == "action" or k == "header" or k == "on" then return nil end
+    if k == "PageUnit" or k == "activeBar" or k == "actionBars" or k == "action" or k == "header" or k == "on" or k == "dressed" then return nil end
     return function() end
   end })
 end
@@ -111,6 +111,7 @@ O.commands.padbar("off") run(2)
 P("  and off again: the game's own bar alpha=" .. GamepadMainActionBarFrame._alpha)
 O.commands.padbar("")
 for _, m in ipairs(said) do P("chat: " .. m:sub(1, 400)) end
+P("midnight art: " .. tostring(Owl.look.mn == true) .. "   a button's rim picture: " .. tostring(rawget(B.sets[2].stars[5].rim, "_tex")))
 P("errors: " .. #errors .. (errors[1] and ("  " .. errors[1]) or ""))
 return table.concat(out, "\n")
 '''))

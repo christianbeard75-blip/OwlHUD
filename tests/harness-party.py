@@ -86,6 +86,7 @@ S("sample away: plate 1 unit=" .. tostring(OwlHUDParty1._attr.unit))
 fight = true O.commands.partytoggle() S("toggle in a fight: on=" .. tostring(OwlHUDDB.party.on)) fight = false
 O.commands.partytoggle()
 S("off: watched=" .. tostring(watched.OwlHUDParty1) .. " shown=" .. tostring(f._shown) .. "  MelloUI's on=" .. tostring(mods.GroupFrames) .. "  the game's driven: " .. tostring(driven.PartyFrame))
+S("midnight art: " .. tostring(Owl.look.mn == true) .. "   plate picture on plate 1: " .. tostring(rawget(OwlHUDParty1, "art") ~= nil) .. "  on plate 4: " .. tostring(rawget(OwlHUDParty4, "art") ~= nil))
 S("errors: " .. #errs .. (errs[1] and ("  " .. errs[1]) or ""))
 return table.concat(out, "\n")
 '''))

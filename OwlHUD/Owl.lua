@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "racebar", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "tipstoggle", "namestoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "racebar", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "tipstoggle", "namestoggle", "arttoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 233, 150
+local BUILD, MEDIA_BUILD = 234, 234
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26327,8 +26327,30 @@ do
         if h and type(StopSound) == "function" then pcall(StopSound, h, 0) end
       end
     end
+    if K.ready then K.Pick() end
     return K.ready
   end
+  -- (234) A second set of pictures, "Midnight": drawn by ChatGPT to Claude's brief and sent by Christian on 21 Dec
+  -- (ring, dot, glow, badge, night sky, plate frames with feathers and an owl's face, a minimap ring, a spiked ring
+  -- for elites, a gold quest disc, star sockets). It lives beside the first set under its own names (mn_ where the
+  -- first set has lk_), and is found the same way: a silent sound that only plays once the game has been started
+  -- with the files in place. Until then, and with /owl art first, the first set stays. K.mn: Midnight is in use.
+  function K.Pick()
+    if K.picked then return K.mn == true end
+    K.picked = true
+    if OwlHUDDB.art == "first" then return false end
+    local seen = OwlHUDDB.artSeen == 1
+    if not seen and type(PlaySoundFile) == "function" then
+      local ok, played, h = pcall(PlaySoundFile, "Interface\\AddOns\\OwlHUD\\Media\\marks\\art1.ogg", "SFX")
+      if ok and played then
+        seen, OwlHUDDB.artSeen = true, 1
+        if h and type(StopSound) == "function" then pcall(StopSound, h, 0) end
+      end
+    end
+    if seen then K.LK, K.mn = "Interface\\AddOns\\OwlHUD\\Media\\mn_", true end
+    return K.mn == true
+  end
+  function K.Midnight() return K.Ready() and K.mn == true end
   function K.Tex(parent, file, layer, add, sub)
     local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub)
     t:SetTexture(K.LK .. file .. ".tga")
@@ -26364,6 +26386,32 @@ do
     if w == "plain" or w == "off" then OwlHUDDB.look = "plain" elseif w == "sky" or w == "on" or w == "night" then OwlHUDDB.look = nil end
     O.Print("my look: " .. (OwlHUDDB.look == "plain" and "plain" or "night sky") .. ".  /owl look sky | plain, then /reload."
       .. ((OwlHUDDB.look ~= "plain" and not K.Ready()) and "  |cffffd870Its pictures are not found yet: exit the game fully and start it again.|r" or ""))
+  end
+  -- (234) /owl art midnight | first  (and the same as a switch on the Settings page, which reloads by itself)
+  local function ArtSay()
+    local want = OwlHUDDB.art ~= "first"
+    O.Print("my pictures: " .. (want and "the Midnight set" or "the first set") .. "."
+      .. ((want and not K.Midnight()) and "  |cffffd870Midnight's pictures are not found yet: exit the game fully and start it again.|r" or ""))
+  end
+  O.commands.art = function(arg)
+    local w = tostring(arg or ""):lower():gsub("%s+", "")
+    if w == "first" or w == "old" or w == "off" then OwlHUDDB.art = "first"
+    elseif w == "midnight" or w == "new" or w == "on" then OwlHUDDB.art = nil
+    elseif w == "force" then OwlHUDDB.art, OwlHUDDB.artSeen = nil, 1 end        -- the sound test refused: take the files on trust
+    ArtSay()
+    if w ~= "" then O.Print("/reload for it to show.") end
+  end
+  O.commands.arttoggle = function()
+    if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("not in a fight. Try again when it is over.") return end
+    OwlHUDDB.art = OwlHUDDB.art ~= "first" and "first" or nil
+    O.Print("my pictures: " .. (OwlHUDDB.art == "first" and "back to the first set" or "the Midnight set") .. ". The screen reloads now; if it does not, type /reload.")
+    local again = rawget(_G, "ReloadUI")
+    if type(again) == "function" then pcall(again) end
+  end
+  if Owl.moreSets then
+    Owl.moreSets[#Owl.moreSets + 1] = { "Her pictures", {
+      { "Midnight art (off: the first set)", "arttoggle", function() return OwlHUDDB.art ~= "first" end },
+    } }
   end
 end
 -- ---- the answer panel: what she last said, in a small box by the owl, in place of lines in the chat window ----
@@ -28897,10 +28945,12 @@ local function Dress(f)
   if not f.dressed then return end
   f.disc:SetTexture(K.LK .. "badge.tga")
   if f.disc.SetVertexColor then f.disc:SetVertexColor(1, 1, 1, 1) end
+  -- (234) Midnight: the face fills the picture's round window (a little larger than the first set's ring left it)
+  if K.mn then f.port:SetSize(PORT, PORT) end
   pcall(function()
     local mask = f:CreateMaskTexture()
     mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    mask:SetPoint("CENTER", f.port, "CENTER", 0, 0) mask:SetSize(PORT - 4, PORT - 4)
+    mask:SetPoint("CENTER", f.port, "CENTER", 0, 0) mask:SetSize(PORT + (K.mn and 4 or -4), PORT + (K.mn and 4 or -4))
     f.port:AddMaskTexture(mask)
   end)
   f.ring:SetTexture(K.LK .. "ring.tga")
@@ -28909,10 +28959,38 @@ local function Dress(f)
   f.lvlRing:SetTexture(K.LK .. "ring.tga")
   if f.eliteRing then f.eliteRing:SetTexture(K.LK .. "ring.tga") end
   if f.star then f.star:SetTexture(K.STAR) end
+  -- (234) Midnight: the plate is one picture (mn_frame, 512 x 128: a gold ring for the face, a night-blue body with
+  -- feathers along it, an owl's face at the far end), laid so its ring's middle is the portrait's middle. Measured on
+  -- the picture: the ring's window is centred 58.6 across and 69 down, 47 in radius; at 0.66 that is the 31 the
+  -- portrait needs, and the body then runs from 71 to 259 across: the bars' own ground (84 to 254). The target's is the
+  -- same picture turned round. The plain night-blue box and its four lines stand down (Tone keeps them clear).
+  if K.mn then
+    local s = 0.66
+    f.art = f:CreateTexture(nil, "ARTWORK", nil, 3)
+    f.art:SetTexture(K.LK .. "frame.tga")
+    f.art:SetSize(512 * s, 128 * s)
+    if f.flip then
+      if f.art.SetTexCoord then f.art:SetTexCoord(1, 0, 0, 1) end
+      f.art:SetPoint("TOPRIGHT", f.disc, "CENTER", 58.6 * s, 69 * s)
+    else
+      f.art:SetPoint("TOPLEFT", f.disc, "CENTER", -58.6 * s, 69 * s)
+    end
+    f.plate:SetAlpha(0)
+    -- an elite's ring: the spiked one, its line just outside the gold ring (0.77 of its half-width is 38.5)
+    if f.eliteRing then f.eliteRing:SetTexture(K.LK .. "elite.tga") f.eliteRing:SetSize(PORT + 30, PORT + 30) end
+    -- the tag over the far corner (ELITE, QUEST: KILL) clears the owl's horns
+    if f.quest then
+      local far = f.flip and "LEFT" or "RIGHT"
+      f.quest:ClearAllPoints()
+      f.quest:SetPoint("BOTTOM" .. far, f.plate, "TOP" .. far, 0, 12)
+    end
+  end
 end
 local function Tone(f, col)
-  for _, t in ipairs(f.edges) do t:SetColorTexture(col[1], col[2], col[3], 0.85) end
-  if f.dressed and f.ring.SetVertexColor then f.ring:SetVertexColor(col[1], col[2], col[3], 1) end
+  -- (234) with the Midnight picture the box's lines are out of sight, and the gold ring is the picture's own: the
+  -- tinted ring only lies over it when it has something to say (red: hostile, violet: friendly)
+  for _, t in ipairs(f.edges) do t:SetColorTexture(col[1], col[2], col[3], f.art and 0 or 0.85) end
+  if f.dressed and f.ring.SetVertexColor then f.ring:SetVertexColor(col[1], col[2], col[3], (f.art and col == GOLD) and 0 or 1) end
   if f.dressed and f.lvlRing and f.lvlRing.SetVertexColor then f.lvlRing:SetVertexColor(col[1], col[2], col[3], 1) end
 end
 
@@ -29445,7 +29523,8 @@ function R.Apply()
   local party = type(OwlHUDDB.party) == "table" and OwlHUDDB.party.on == true and (type(OwlHUDDB.party.cure) ~= "boolean" or OwlHUDDB.party.cure)
   for i = 1, 4 do
     local pp = rawget(_G, "OwlHUDParty" .. i)
-    if pp then Put("party" .. i, on and party and true or false, "TOPLEFT", pp, "TOPRIGHT", 6, -8) end
+    -- (234) past the pointed end of the Midnight party plate, which runs 20 beyond the plate's own edge
+    if pp then Put("party" .. i, on and party and true or false, "TOPLEFT", pp, "TOPRIGHT", (Owl.look and Owl.look.Midnight and Owl.look.Midnight()) and 24 or 6, -8) end
   end
   if on and okB then
     -- only once hers are really there: the other row goes, and the game's own bars with it
@@ -29709,6 +29788,15 @@ local function Dress(b)
   b.back:SetTexture(K.LK .. "badge.tga")
   if b.back.SetVertexColor then b.back:SetVertexColor(1, 1, 1, 1) end
   b.rim:SetTexture(K.LK .. "ring.tga")
+  -- (234) Midnight: each button sits in a star socket (mn_star: a ring with four points and four small lights). Its
+  -- ring is 0.695 of its half-width where the plain ring's is 0.859, so it is drawn 1.236 as large to lie where the
+  -- plain one lay; the points then reach 22 from the middle, short of the next star (42 away, its ring at 18).
+  if K.mn then
+    b.rim:SetTexture(K.LK .. "star.tga")
+    b.rim:ClearAllPoints()
+    b.rim:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b.rim:SetSize(S * 1.236, S * 1.236)
+  end
   b.keyDot:SetTexture(K.LK .. "dot.tga")
   b.push:SetTexture(K.LK .. "glow.tga")
   if b.push.SetBlendMode then b.push:SetBlendMode("ADD") end
@@ -30446,6 +30534,9 @@ function M.Make()
   if type(map) ~= "table" or type(map.GetParent) ~= "function" then return false end
   local K = Owl.look
   if not (K and K.LK) then return false end
+  -- (234) Midnight: one ornate ring (mn_mapring: gold and feathers, a stone at each side, an owl at the foot, a small
+  -- dark disc at the top that takes a gold N) in place of the two plain rings
+  local mn = K.Midnight and K.Midnight() or false
   local parent = map:GetParent() or UIParent
   local strata, level = map:GetFrameStrata(), tonumber(Plain(map:GetFrameLevel())) or 1
   -- (205) The rim was a filled night-blue dot behind the map, and the map's own picture was gone in the game (a flat
@@ -30459,20 +30550,29 @@ function M.Make()
   back.rim = back:CreateTexture(nil, "ARTWORK")
   back.rim:SetTexture(K.LK .. "ring.tga")
   back.rim:SetAllPoints()
-  back.rim:SetVertexColor(NIGHT[1], NIGHT[2], NIGHT[3], 0.96)
+  back.rim:SetVertexColor(NIGHT[1], NIGHT[2], NIGHT[3], mn and 0 or 0.96)
   local ring = CreateFrame("Frame", "OwlHUDMapRing", parent)
   ring:SetFrameStrata(strata)
   ring:SetFrameLevel(level + 2)
   ring:SetPoint("CENTER", map, "CENTER", 0, 0)
   ring:EnableMouse(false)
   ring.tex = ring:CreateTexture(nil, "OVERLAY")
-  ring.tex:SetTexture(K.LK .. "ring.tga")
+  ring.tex:SetTexture(K.LK .. (mn and "mapring.tga" or "ring.tga"))
   ring.tex:SetAllPoints()
-  ring.tex:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+  if mn then
+    ring.tex:SetVertexColor(1, 1, 1, 1)
+    ring.north = ring:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    pcall(ring.north.SetFont, ring.north, "Fonts\\FRIZQT__.TTF", 9, "")
+    ring.north:SetText("N")
+    ring.north:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    M.art = true
+  else
+    ring.tex:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+  end
   local plate = CreateFrame("Frame", "OwlHUDMapPlate", parent)
   plate:SetFrameStrata(strata)
   plate:SetFrameLevel(level + 1)
-  plate:SetPoint("TOP", map, "BOTTOM", 0, -18)
+  plate:SetPoint("TOP", map, "BOTTOM", 0, mn and -26 or -18)       -- clear of the owl at the ring's foot
   plate.bg = plate:CreateTexture(nil, "BACKGROUND")
   plate.bg:SetAllPoints()
   plate.bg:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.9)
@@ -30499,6 +30599,13 @@ function M.Size()
   M.w = w
   M.back:SetSize(w * 1.255, w * 1.255)     -- the night-blue ring just outside the gold one
   M.ring:SetSize(w * 1.164 + 2, w * 1.164 + 2)   -- the ring's inside edge just past the map's
+  if M.art then
+    -- the Midnight ring's window is 0.84 of its width; its top disc's middle is 234 of 512 above the ring's middle
+    local size = (w + 1.7) / 0.84
+    M.ring:SetSize(size, size)
+    M.ring.north:ClearAllPoints()
+    M.ring.north:SetPoint("CENTER", M.ring, "CENTER", 0, size * 234 / 512)
+  end
   M.plate:SetSize(math.max(120, w * 0.92), 24)
   M.plate.zone:SetWidth(math.max(60, w * 0.92 - 62))
 end
@@ -30561,6 +30668,13 @@ function M.Quest(show)
     t:SetPoint("TOPLEFT", q, "TOPLEFT", -6, 6)
     t:SetPoint("BOTTOMRIGHT", q, "BOTTOMRIGHT", 6, -6)
     t:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.88)
+    -- (234) Midnight: the night sky behind the quest list (the list is tall and narrow: the picture's middle half)
+    local K = Owl.look
+    if K and K.Midnight and K.Midnight() then
+      t:SetTexture(K.LK .. "sky.tga")
+      if t.SetTexCoord then t:SetTexCoord(0.25, 0.75, 0, 1) end
+      if t.SetVertexColor then t:SetVertexColor(1, 1, 1, 0.9) end
+    end
     q.owlPlate = t
     q.owlEdges = Lines(q, t, "BORDER", 7)
   end
@@ -30811,6 +30925,13 @@ function C.Plate()
   p.bg = p:CreateTexture(nil, "BACKGROUND")
   p.bg:SetAllPoints()
   p.bg:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.8)
+  -- (234) Midnight: the night sky itself behind the chat (mn_sky, a square: its middle band, so the stars stay round)
+  local K = Owl.look
+  if K and K.Midnight and K.Midnight() then
+    p.bg:SetTexture(K.LK .. "sky.tga")
+    if p.bg.SetTexCoord then p.bg:SetTexCoord(0, 1, 0.15, 0.85) end
+    if p.bg.SetVertexColor then p.bg:SetVertexColor(1, 1, 1, 0.84) end
+  end
   p.edges = Lines(p, p, "BORDER")
   p:Hide()
   C.plate = p
@@ -31246,6 +31367,19 @@ local function Dress(f)
   if f.lvlDot.SetVertexColor then f.lvlDot:SetVertexColor(NIGHT[1], NIGHT[2], NIGHT[3], 1) end
   f.lvlRing:SetTexture(K.LK .. "ring.tga")
   if f.lvlRing.SetVertexColor then f.lvlRing:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1) end
+  -- (234) Midnight: the plate is one picture (mn_party, 512 x 128), its ring's middle on the portrait's middle. At
+  -- 0.372 its window is the 17.6 the portrait needs, and it stands 191 x 48: 20 past the plate's right end (the
+  -- pointed end with the teal stone), which is why the cleanse badges beside it start 18 further out (see the rows).
+  if K.mn then
+    local s = 0.372
+    f.art = f:CreateTexture(nil, "ARTWORK", nil, 3)
+    f.art:SetTexture(K.LK .. "party.tga")
+    f.art:SetSize(512 * s, 128 * s)
+    f.art:SetPoint("TOPLEFT", f.disc, "CENTER", -58.7 * s, 69 * s)
+    f.plate:SetAlpha(0)
+    for _, t in ipairs(f.edges) do t:SetAlpha(0) end
+    f.ring:SetAlpha(0)
+  end
 end
 -- who it is: the picture, the name in the class's colour, the level
 local function Who(f)
@@ -31594,7 +31728,10 @@ local function Over(plate)
   o.questDot = o:CreateTexture(nil, "OVERLAY", nil, 2)
   o.questDot:SetSize(22, 22)
   o.questDot:SetPoint("CENTER", bar, "RIGHT", 6, 0)
-  if art then o.questDot:SetTexture(K.LK .. "dot.tga") o.questDot:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+  -- (234) Midnight: the quest disc is its own gold picture, and an elite's ring is the spiked one
+  local mn = art and K.mn == true
+  if mn then o.questDot:SetTexture(K.LK .. "quest.tga") o.questDot:SetVertexColor(1, 1, 1, 1)
+  elseif art then o.questDot:SetTexture(K.LK .. "dot.tga") o.questDot:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
   else o.questDot:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) end
   o.quest = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   pcall(o.quest.SetFont, o.quest, "Fonts\\FRIZQT__.TTF", 13, "")
@@ -31604,9 +31741,9 @@ local function Over(plate)
   o.questDot:Hide() o.quest:Hide()
   -- (230) an elite, a rare or a boss: a second, wider ring round the level, in that kind's colour
   o.kindRing = o:CreateTexture(nil, "OVERLAY", nil, 1)
-  o.kindRing:SetSize(33, 33)
+  o.kindRing:SetSize(mn and 36 or 33, mn and 36 or 33)
   o.kindRing:SetPoint("CENTER", o.lvlDot, "CENTER", 0, 0)
-  if art then o.kindRing:SetTexture(K.LK .. "ring.tga") else o.kindRing:SetColorTexture(0, 0, 0, 0) end
+  if art then o.kindRing:SetTexture(K.LK .. (mn and "elite.tga" or "ring.tga")) else o.kindRing:SetColorTexture(0, 0, 0, 0) end
   o.kindRing:Hide()
   N.over[plate] = o
   N.made = N.made + 1
