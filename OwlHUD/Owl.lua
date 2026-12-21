@@ -23331,7 +23331,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 189, 150
+local BUILD, MEDIA_BUILD = 190, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28612,8 +28612,45 @@ function F.Clamp()
     end
   end
 end
+-- A few marks on their frames take no notice of the frame's brightness, or belong to the game's own frame theirs is
+-- built upon (the quest bag, the raid mark, the boss sign): left alone they float over her plate. Those are found a few
+-- times a second and made clear one by one, and all put back when the frames are handed back.
+F.strays = setmetatable({}, { __mode = "k" })
+local function Ignoring(o)
+  local ok, ig = pcall(function() return o.IsIgnoringParentAlpha and o:IsIgnoringParentAlpha() end)
+  return ok and Plain(ig) and true or false
+end
+local function Walk(t, depth, out)
+  local okR, regs = pcall(function() return { t:GetRegions() } end)
+  for _, r in ipairs(okR and regs or {}) do if Ignoring(r) then out[#out + 1] = r end end
+  if depth >= 4 then return end
+  local okC, kids = pcall(function() return { t:GetChildren() } end)
+  for _, c in ipairs(okC and kids or {}) do if Ignoring(c) then out[#out + 1] = c else Walk(c, depth + 1, out) end end
+end
+function F.Strays()
+  local out = {}
+  for _, t in pairs(F.theirs) do
+    Walk(t, 1, out)
+    pcall(function()
+      local g = t:GetParent()
+      for _, a in ipairs({ "TargetFrameContent", "PlayerFrameContent" }) do
+        local content = type(g) == "table" and rawget(g, a) or nil
+        for _, b in ipairs({ "TargetFrameContentContextual", "PlayerFrameContentContextual" }) do
+          local ctx = type(content) == "table" and rawget(content, b) or nil
+          if type(ctx) == "table" then
+            for _, r in ipairs({ ctx:GetRegions() }) do out[#out + 1] = r end
+            for _, c in ipairs({ ctx:GetChildren() }) do out[#out + 1] = c end
+          end
+        end
+      end
+    end)
+  end
+  for _, o in ipairs(out) do F.strays[o] = true pcall(o.SetAlpha, o, 0) end
+  F.stats.strays = #out
+end
 function F.Release()
   for unit, t in pairs(F.theirs) do pcall(t.SetAlpha, t, 1) F.theirs[unit] = nil end
+  for o in pairs(F.strays) do pcall(o.SetAlpha, o, 1) F.strays[o] = nil end
 end
 local function TheirRows(on)
   local M = rawget(_G, "MelloUI")
@@ -28866,6 +28903,7 @@ driver:SetScript("OnUpdate", function(_, e)
   if marks >= 0.3 then
     marks = 0
     if have then O.Try("frames", Marks, it) end
+    if DB().takeover and on then O.Try("frames", F.Strays) end
   end
 end)
 local ev = CreateFrame("Frame")
@@ -28921,7 +28959,7 @@ O.commands.frames = function(arg)
     local s = F.stats
     Print((DB().on == false and "off" or "on") .. ".  The game's own frames: " .. (DB().hideGame and "put away" or "left alone")
       .. ".  Hidden so far: health text " .. s.hiddenText .. ", casts " .. s.hiddenCast .. ", bars refused " .. s.barRefused
-      .. ".  Standing in for the other interface's two frames: " .. (DB().takeover and ("yes (made clear " .. tostring(s.clamped or 0) .. " times)") or "no")
+      .. ".  Standing in for the other interface's two frames: " .. (DB().takeover and ("yes (made clear " .. tostring(s.clamped or 0) .. " times, " .. tostring(s.strays or 0) .. " loose marks)") or "no")
       .. ".  /owl frames on | off | takeover | move | size 0.8 | reset | game off | game on")
   end
 end

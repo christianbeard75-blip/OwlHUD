@@ -17,6 +17,15 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 190 (Claude): the quest bag floating over her target plate ("weird position covering the name") is one of the marks
+  on MelloUI's see-through target frame; `F.Strays` now clears alpha-ignoring descendants and the game frame's
+  `...ContentContextual` pieces a few times a second and restores them on hand-back. NOT yet seen in game.
+  THE AURA LOG (read 21:12): out of a fight every API answers (byIndex = buffData = slots = list = 6); in EVERY fight
+  logged, elite or normal, `C_Secrets.ShouldAurasBeSecret()` is true and GetAuraDataByIndex / GetBuffDataByIndex return
+  nothing, GetAuraSlots and GetUnitAuras error, UnitAura does not exist. So Lua cannot read auras in those fights at
+  all. NEXT BIG JOB: rebuild her buff/debuff rows (and the target plate's rows) on the game-drawn widget, as MelloUI does:
+  `CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")`, see MelloUI Modules/Auras.lua
+  NewContainer (line ~812) for the calls. Until then MelloUI's buff row stays (auras.handedBack = true, on = false).
 - 189 (Claude): target plate's long name no longer runs over "Elite" (name width limited, cut with dots). Seen in game
   with 188: his plate small at the top middle with 84% / 99%; target plate beside the character; the Hammer of Wrath
   pop-up ("HAMMER!") showing at 14% in a real fight; MelloUI's buff row back at the bottom middle, so the blind-fight
