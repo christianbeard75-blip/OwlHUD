@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 229, 150
+local BUILD, MEDIA_BUILD = 230, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28622,6 +28622,7 @@ local function Build(unit, name, flip)
     t:SetPoint(spec[1], f.plate, spec[1], 0, 0)
     t:SetPoint(spec[2], f.plate, spec[2], 0, 0)
     if spec[3] then t:SetHeight(1) else t:SetWidth(1) end
+    t.flat = spec[3]
     f.edges[i] = t
   end
   -- portrait, cut round once her pictures are there
@@ -28703,6 +28704,14 @@ local function Build(unit, name, flip)
     f.quest:SetPoint("BOTTOM" .. far, f.plate, "TOP" .. far, 0, 4)
     f.quest:SetTextColor(1, 0.82, 0.32)
     f.quest:SetText("")
+    -- (230) "a quick design for elite enemies and stuff cus i didnt notice i fought one": on an elite, a rare or a
+    -- boss the portrait wears a second, wider ring in that kind's colour (orange, silver-blue, red), the plate's line
+    -- is twice as thick, and the kind is written large over the plate beside the quest tag: ELITE, RARE, BOSS.
+    f.eliteRing = f:CreateTexture(nil, "OVERLAY", nil, 1)
+    f.eliteRing:SetSize(PORT + 22, PORT + 22)
+    f.eliteRing:SetPoint("CENTER", f.disc, "CENTER", 0, 0)
+    f.eliteRing:SetColorTexture(0, 0, 0, 0)
+    f.eliteRing:Hide()
   end
   f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   f.label:SetPoint("BOTTOM", f, "BOTTOM", 0, 0)
@@ -28880,6 +28889,7 @@ local function Dress(f)
   f.lvlDot:SetTexture(K.LK .. "dot.tga")
   if f.lvlDot.SetVertexColor then f.lvlDot:SetVertexColor(0.05, 0.04, 0.13, 1) end
   f.lvlRing:SetTexture(K.LK .. "ring.tga")
+  if f.eliteRing then f.eliteRing:SetTexture(K.LK .. "ring.tga") end
   if f.star then f.star:SetTexture(K.STAR) end
 end
 local function Tone(f, col)
@@ -28910,11 +28920,24 @@ local function Who(f)
     f.hp:SetStatusBarColor(col[1], col[2], col[3])
     Tone(f, hostile and RED or VIOLET)
     f.lvl:SetTextColor(hostile and 1 or 1, hostile and 0.5 or 0.82, hostile and 0.45 or 0.32)
+    local kind = Ask("UnitClassification", "target")
+    -- (230) the kind that hits harder, made plain
+    local KIND = { elite = { "ELITE", "ff9a33", 1, 0.6, 0.2 }, rareelite = { "RARE ELITE", "ff9a33", 1, 0.6, 0.2 },
+      rare = { "RARE", "c0d8ff", 0.75, 0.85, 1 }, worldboss = { "BOSS", "ff4040", 1, 0.25, 0.25 } }
+    local k = hostile and type(kind) == "string" and KIND[kind] or nil
+    if f.eliteRing then
+      f.eliteRing:SetShown(k ~= nil and f.dressed == true)
+      if k and f.eliteRing.SetVertexColor then f.eliteRing:SetVertexColor(k[3], k[4], k[5], 1) end
+    end
+    for _, t in ipairs(f.edges) do
+      if t.flat then t:SetHeight(k and 2 or 1) else t:SetWidth(k and 2 or 1) end
+    end
     if f.quest then
       local q = OwlHUDDB.questMark ~= false and type(O.QuestKind) == "function" and O.QuestKind("target") or nil
-      f.quest:SetText(q == "kill" and "!  QUEST: KILL" or (q == "loot" and "!  QUEST: LOOT" or (q == "quest" and "!  QUEST" or "")))
+      local quest = q == "kill" and "!  QUEST: KILL" or (q == "loot" and "!  QUEST: LOOT" or (q == "quest" and "!  QUEST" or ""))
+      local tag = k and ("|cff" .. k[2] .. k[1] .. "|r") or ""
+      f.quest:SetText(tag .. ((tag ~= "" and quest ~= "") and "     " or "") .. quest)
     end
-    local kind = Ask("UnitClassification", "target")
     f.kind:SetText((kind == "elite" or kind == "rareelite") and "Elite" or ((kind == "rare") and "Rare" or ((kind == "worldboss") and "Boss" or "")))
   end
   -- the name gets whatever room the far word leaves
@@ -31519,6 +31542,12 @@ local function Over(plate)
   o.quest:SetTextColor(0.16, 0.1, 0)
   o.quest:SetText("!")
   o.questDot:Hide() o.quest:Hide()
+  -- (230) an elite, a rare or a boss: a second, wider ring round the level, in that kind's colour
+  o.kindRing = o:CreateTexture(nil, "OVERLAY", nil, 1)
+  o.kindRing:SetSize(33, 33)
+  o.kindRing:SetPoint("CENTER", o.lvlDot, "CENTER", 0, 0)
+  if art then o.kindRing:SetTexture(K.LK .. "ring.tga") else o.kindRing:SetColorTexture(0, 0, 0, 0) end
+  o.kindRing:Hide()
   N.over[plate] = o
   N.made = N.made + 1
   return o
@@ -31548,6 +31577,12 @@ function N.Fill(unit, deep)
     if t.flat then t:SetHeight(wide) else t:SetWidth(wide) end
   end
   if o.lvlRing.SetVertexColor then o.lvlRing:SetVertexColor(c[1], c[2], c[3], 1) end
+  local kind = Ask("UnitClassification", unit)
+  local kc = (kind == "elite" or kind == "rareelite") and ORANGE or (kind == "rare" and { 0.75, 0.85, 1 }) or (kind == "worldboss" and RED) or nil
+  if o.kindRing then
+    o.kindRing:SetShown(kc ~= nil)
+    if kc and o.kindRing.SetVertexColor then o.kindRing:SetVertexColor(kc[1], kc[2], kc[3], 1) end
+  end
 end
 local function Each(fn)
   local C = rawget(_G, "C_NamePlate")

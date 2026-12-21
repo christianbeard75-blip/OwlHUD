@@ -17,6 +17,11 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 230 (Claude): "a quick design for elite enemies and stuff cus i didnt notice i fought one". Target plate: on an
+  elite / rare elite / rare / world boss the portrait wears a second wider ring (`f.eliteRing`, orange / silver-blue /
+  red), the plate's line is 2 thick, and ELITE / RARE ELITE / RARE / BOSS is written in that colour over the plate
+  beside the quest tag. Nameplates: a second ring round the level circle in the same colours (`o.kindRing`), if the
+  229 layer shows at all (still unseen). NOT yet seen.
 - 229 (Claude): 226's child-of-the-bar overlay SEEN on a close target's plate: NOTHING of hers showed (no line, no
   circle, no quest disc), and no error was printed. So: child of the plate = drawn but a bar's height off; child of
   the bar = not drawn. 229 copies what MelloUI's Nameplates.lua does for its quest icon (lines ~2795-2815): a layer
