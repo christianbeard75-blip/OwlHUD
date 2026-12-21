@@ -23331,7 +23331,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 192, 150
+local BUILD, MEDIA_BUILD = 193, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28551,12 +28551,14 @@ local function Build(unit, name, flip)
   if unit == "target" then
     -- the 20% line (the health bar fills from the right on this plate, so 20% is a fifth in from the right)
     f.notch = f.hp:CreateTexture(nil, "OVERLAY")
-    f.notch:SetSize(2, 24)
+    f.notch:SetSize(2, 20)
     f.notch:SetPoint("CENTER", f.hp, flip and "RIGHT" or "LEFT", (flip and -1 or 1) * WIDE * 0.2, 0)
     f.notch:SetColorTexture(1, 0.82, 0.32, 1)
     f.star = f.hp:CreateTexture(nil, "OVERLAY")
     f.star:SetSize(14, 14)
-    f.star:SetPoint("BOTTOM", f.notch, "TOP", 0, -2)
+    -- under the bar, not over it: above the bar is where the name is written, and the star sat on top of the name
+    -- (his photo, 20 Dec: "the bag icon on the enemy plate ... covering the name" was this star)
+    f.star:SetPoint("TOP", f.notch, "BOTTOM", 0, 1)
     f.star:SetColorTexture(1, 0.82, 0.32, 1)
     f.rows = {}
   end

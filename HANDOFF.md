@@ -17,6 +17,9 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 193 (Claude): the "bag" over the target's name was HER OWN Hammer star (`f.star`, anchored above the 20% notch, right
+  where the name is written), not a MelloUI mark as 190 assumed (his phone photo showed it sitting on the notch line).
+  The star now hangs under the bar. 190's `F.Strays` stays (harmless, and right for real leftovers).
 - 192 (Claude): he tapped the old "Her tidy buffs and debuffs" line instead of the new rows' line (three buff lines in
   Settings). Now there is one ("Her buff and debuff rows" = `rowstoggle`); the old two left the page (commands kept).
   The tidy screen means the game-drawn rows: step 3 at login turns `rows.on` on once and the old Lua rows off; Tidy
