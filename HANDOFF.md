@@ -17,6 +17,16 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 182 (Claude): the tidy screen. `/owl tidy` (Settings: Your screen, first row; `Owl.Tidy`) is one switch that retires the
+  hearts (`OwlHUDDB.hearts == false`, Classic.lua; the level and kills-to-next line stays, text only, Journey.lua) and the
+  clock-and-wallet dial (`OwlHUDDB.dial == false`), moves the level line to the bottom left, clears the compass's saved
+  spot, hides world tooltips on the controller (`OwlHUDDB.worldTips == false`) and makes hers the only buff row
+  (`Owl.auras.TakeOver`: MelloUI's `NotifySettingChanged("Auras", "player", false)`, the same call its settings page
+  makes, then BuffFrame/DebuffFrame put away with a visibility state driver; works with no MelloUI too). Off restores
+  everything from `OwlHUDDB.tidyWas`. Nothing is forced on anyone: it is a switch, off until tapped. The compass's default
+  place is the top of the screen, or just under MelloUI's player frame while that sits there (`C.Top`).
+  `tests/harness-tidy.py`. Layout plan agreed with Christian: compass top, plates low either side of one buff row,
+  controller bar (concept A) under them, seal/bars/pop-ups round the character in fights only.
 - 181 (Claude): tooltips cycling in fights (seen in four screenshots: MelloUI's buff row sits where the hidden pointer
   rests, and each buff sliding under it showed its box). In a fight with the controller active (`Owl.auraTips.OnPad`,
   GAME_PAD_ACTIVE_CHANGED or the GamePadEnable setting) every GameTooltip is hidden. `OwlHUDDB.tipsFight` counts them.

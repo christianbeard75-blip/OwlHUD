@@ -72,8 +72,18 @@ local function UpdateXP(e)
   local n = HeartCountAt(level)
   local rows = n > 10 and 2 or 1
   xpBar:ClearAllPoints()
-  xpBar:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, -(rows * 22) - 13)
-  xpBar:SetSize(math.min(n, 10) * 22 - 2, 4)
+  if OwlHUDDB.hearts == false then
+    -- hearts retired: only the words (your level, how far, kills to go); the game's own bar already draws the progress
+    xpBar:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, 2)
+    xpBar:SetSize(218, 1)
+    xpBar:SetStatusBarColor(0.95, 0.78, 0.25, 0)
+    xpBar.bg:SetAlpha(0)
+  else
+    xpBar:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, -(rows * 22) - 13)
+    xpBar:SetSize(math.min(n, 10) * 22 - 2, 4)
+    xpBar:SetStatusBarColor(0.95, 0.78, 0.25, 1)
+    xpBar.bg:SetAlpha(1)
+  end
   xpBar:SetMinMaxValues(0, max)
   xpBar:SetValue(cur)
   local text = "Lv " .. level .. "  " .. math.floor(cur / max * 100) .. "%"
@@ -224,7 +234,7 @@ end
 O.On("PLAYER_LEVEL_UP", function(level)
   if not OwlHUDDB.classic then return end
   level = Plain(level) or (Plain(UnitLevel("player")) or 1)
-  local newHeart = HeartCountAt(level) > HeartCountAt(level - 1)
+  local newHeart = OwlHUDDB.hearts ~= false and HeartCountAt(level) > HeartCountAt(level - 1)
   Card("Level Up", "Level " .. level .. (newHeart and "   -   a new heart!" or ""))
   if newHeart then Sound("IG_QUEST_LIST_COMPLETE", 878) end
   if level % 2 == 0 then OwlHUDDB.trainerDue = true end

@@ -14259,13 +14259,13 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
     { "Market and coins", { "marketbutton", "marketsize", "coinzoom", "coinhome", "tileglow", "coins", "flip", "fortunereport" } },
     { "Done for you", { "sell", "repair", "loot", "grindtoggle", "bagstoggle", "rt", "whistle" } },
-    { "Paladin", { "cues", "ding" }, class = "PALADIN" },
+    { "Paladin", { "cues", "ding", "sealstoggle", "hammertoggle" }, class = "PALADIN" },
   }
   local function KeyOf(opt)
     local st = opt.step or opt.textStep
@@ -21391,7 +21391,7 @@ Owl.auraTips = { hooked = {} }
 -- fight, by whatever is under the hidden pointer (/owl bartips)
 function Owl.auraTips.Buffs() return OwlHUDDB.buffTips == false end
 function Owl.auraTips.Bars() return OwlHUDDB.barTips == false end
-function Owl.auraTips.Off() return OwlHUDDB.buffTips == false or OwlHUDDB.barTips == false or OwlHUDDB.tipsPointer ~= false end
+function Owl.auraTips.Off() return OwlHUDDB.buffTips == false or OwlHUDDB.barTips == false or OwlHUDDB.tipsPointer ~= false or OwlHUDDB.worldTips == false end
 -- The real trouble on a controller: the pointer is hidden but still rests somewhere, and whatever is under it (a buff
 -- that has just come up, a bar button) throws its box up as if you had pointed at it. So, by default, these boxes
 -- only show when the pointer has really been moved there (/owl tips). Pointing with the mouse works as it always did.
@@ -21435,6 +21435,19 @@ function Owl.auraTips.IsAura(tip)
     T.fightHid = (T.fightHid or 0) + 1
     OwlHUDDB.tipsFight = T.fightHid
     return true, "came up in a fight, with the controller in your hands"
+  end
+  -- out of a fight too, if asked (/owl worldtips, or the tidy screen): the box naming whatever creature or thing the
+  -- controller's hidden pointer drifts across. It hangs from the screen itself, not from a button.
+  if tip == GameTooltip and OwlHUDDB.worldTips == false and T.OnPad() then
+    local world = false
+    pcall(function()
+      local owner = tip:GetOwner()
+      world = owner == nil or owner == UIParent or owner == rawget(_G, "WorldFrame")
+    end)
+    if world then
+      OwlHUDDB.tipsWorld = (tonumber(OwlHUDDB.tipsWorld) or 0) + 1
+      return true, "names something in the world, with the controller in your hands"
+    end
   end
   local unasked = T.Unasked(tip)
   if (T.Bars() or unasked) and tip == GameTooltip then
@@ -23217,7 +23230,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 181, 150
+local BUILD, MEDIA_BUILD = 182, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27601,16 +27614,34 @@ f.spot:SetPoint("TOP", f, "BOTTOM", 0, -4)
 f.spot:Hide()
 f:Hide()
 
+-- How far down from the top edge the strip starts. The top of the screen, unless another interface's player frame
+-- sits in the middle of it: then just under that, and back up to the top the day that frame is gone.
+function C.Top()
+  local y = 14
+  pcall(function()
+    local api = rawget(_G, "MelloUI_API")
+    local pf = api and api.UnitFrame and api.UnitFrame("player")
+    if type(pf) ~= "table" or not pf:IsShown() then return end
+    local k = pf:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local l, r, b, t = pf:GetLeft() * k, pf:GetRight() * k, pf:GetBottom() * k, pf:GetTop() * k
+    local mid, top = UIParent:GetWidth() / 2, UIParent:GetHeight()
+    local half = WIDE * (tonumber(DB().scale) or 1) / 2
+    if r > mid - half and l < mid + half and top - t < 90 then y = (top - b) + 10 end
+  end)
+  return y
+end
 local function Place()
   local pos = DB().pos
-  f:SetScale(tonumber(DB().scale) or 1)
+  local scale = tonumber(DB().scale) or 1
+  f:SetScale(scale)
   f:ClearAllPoints()
   if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
     f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
   else
-    f:SetPoint("TOP", UIParent, "TOP", 0, -14)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -C.Top() / scale)
   end
 end
+C.Place = Place
 
 -- which way you face, in degrees round from north the way a compass counts (east is 90), or nil
 function C.Heading()
@@ -27697,7 +27728,16 @@ end)
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
-ev:SetScript("OnEvent", function() C.on = true Place() end)
+ev:SetScript("OnEvent", function()
+  C.on = true
+  Place()
+  -- the other interface builds its frames around now: look again once it has, and whenever its frames come or go
+  if C_Timer and C_Timer.After then C_Timer.After(3, function() O.Try("compass place", Place) end) end
+  pcall(function()
+    local api = rawget(_G, "MelloUI_API")
+    if api and api.RegisterCallback then api.RegisterCallback("OwlHUDCompass", "UNIT_FRAMES_CHANGED", function() O.Try("compass place", Place) end) end
+  end)
+end)
 
 O.commands.compass = function(arg)
   local cmd, rest = tostring(arg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
@@ -27937,7 +27977,9 @@ good.label:SetText("your buffs") bad.label:SetText("your\ndebuffs")
 good:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() local x, y = self:GetCenter() if x and y then DB().goodPos = { x, y } end end)
 bad:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() local x, y = self:GetCenter() if x and y then DB().badPos = { x, y } end end)
 local function Place()
-  for _, set in ipairs({ { good, "goodPos", "TOPRIGHT", -330, -46 }, { bad, "badPos", "CENTER", -230, 10 } }) do
+  -- standing in for the other interface's row (U.TakeOver): the buffs sit low in the middle, under your character
+  local home = DB().takeover and { good, "goodPos", "BOTTOM", 0, 200 } or { good, "goodPos", "TOPRIGHT", -330, -46 }
+  for _, set in ipairs({ home, { bad, "badPos", "CENTER", -230, 10 } }) do
     local f, pos = set[1], DB()[set[2]]
     f:ClearAllPoints()
     if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
@@ -27993,15 +28035,23 @@ function U.Refresh()
     elseif x.plain ~= y.plain then return y.plain end
     return tostring(x.id) < tostring(y.id)
   end)
+  -- in the middle of the screen the row is centred on its spot; up in a corner it grows leftward from its right end
+  local shift = 0
+  if DB().takeover and not DB().goodPos then
+    local used = #bigs * (BIG + 8) + (#longs > 0 and 82 or 0)
+    shift = math.max(0, (MAXBIG * (BIG + 8) + 90 - used) / 2)
+  end
   for i, a in ipairs(bigs) do
     local b = good.big[i]
-    if not b then b = Badge(good, BIG) good.big[i] = b b:SetPoint("RIGHT", good, "RIGHT", -(i - 1) * (BIG + 8) - 2, 0) end
+    if not b then b = Badge(good, BIG) good.big[i] = b end
+    b:ClearAllPoints()
+    b:SetPoint("RIGHT", good, "RIGHT", -(i - 1) * (BIG + 8) - 2 - shift, 0)
     Fill(b, a, GOLD, false)
   end
   for i = #bigs + 1, #good.big do good.big[i]:Hide() end
   if #longs > 0 then
     pill:ClearAllPoints()
-    pill:SetPoint("RIGHT", good, "RIGHT", -#bigs * (BIG + 8) - 4, 0)
+    pill:SetPoint("RIGHT", good, "RIGHT", -#bigs * (BIG + 8) - 4 - shift, 0)
     pill.text:SetText("+" .. #longs .. " long")
     pill:Show()
   else
@@ -28063,9 +28113,73 @@ driver:SetScript("OnUpdate", function(_, e)
     O.Try("auras", U.Refresh)
   end
 end)
+-- Standing in for the other interface's buff row.
+-- One switch (/owl auras takeover, the Settings page, or the tidy screen) makes hers the only buff row: the other
+-- interface's row of your buffs is switched off the way its own settings page does it, the game's own two bars (which
+-- come back when that row goes) are put away, and hers moves down to the middle. The same switch hands it all back.
+-- Nothing here can be done in a fight, so in a fight it waits.
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+function U.GameRows(hide)
+  if Fighting() then U.pendingGame = hide return false end
+  U.pendingGame = nil
+  if type(RegisterStateDriver) ~= "function" then return false end
+  for _, name in ipairs({ "BuffFrame", "DebuffFrame" }) do
+    local f = rawget(_G, name)
+    if type(f) == "table" then
+      if hide then pcall(RegisterStateDriver, f, "visibility", "hide")
+      else
+        pcall(RegisterStateDriver, f, "visibility", "show")
+        if type(UnregisterStateDriver) == "function" then pcall(UnregisterStateDriver, f, "visibility") end
+      end
+    end
+  end
+  U.gameHidden = hide and true or false
+  return true
+end
+-- the other interface's own switch for its row of your buffs, moved the way its settings page moves it
+function U.TheirRow(on)
+  local M = rawget(_G, "MelloUI")
+  if type(M) ~= "table" or type(M.NotifySettingChanged) ~= "function" then return nil end
+  local ok, err = pcall(M.NotifySettingChanged, M, "Auras", "player", on and true or false)
+  if not ok then U.theirErr = tostring(err) end
+  return ok
+end
+function U.TakeOver(on, quiet)
+  on = on and true or false
+  if Fighting() then if not quiet then Print("not in a fight. Try again when it is over.") end return false end
+  local was = DB().takeover == true
+  DB().takeover = on
+  if on then
+    DB().on = true
+    if not was then DB().goodWas, DB().goodPos = DB().goodPos or false, nil end
+    U.TheirRow(false)
+    U.GameRows(true)
+    if C_Timer and C_Timer.After then C_Timer.After(1, function() if DB().takeover then U.GameRows(true) end end) end
+  else
+    U.GameRows(false)
+    U.TheirRow(true)
+    if was then DB().goodPos, DB().goodWas = DB().goodWas or nil, nil end
+  end
+  Place()
+  U.dirty = true
+  if not quiet then Print(on and "hers is now your only buff row, low in the middle of the screen. The same switch hands it back." or "handed back: the other interface's buff row is on again, and hers is back in its corner.") end
+  return true
+end
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_REGEN_ENABLED" and U.pendingGame ~= nil then U.GameRows(U.pendingGame) end
+  if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
+    -- after a reload the other interface remembers its row is off, so the game's own bars would be back: put them away
+    if DB().takeover and DB().on ~= false then
+      U.GameRows(true)
+      -- and again shortly: the other interface settles its own rows around now, which brings the game's bars back
+      if C_Timer and C_Timer.After then
+        for _, wait in ipairs({ 2, 6 }) do C_Timer.After(wait, function() if DB().takeover and DB().on ~= false then U.GameRows(true) end end) end
+      end
+    end
+  end
   if event == "PLAYER_LOGIN" then
     U.ready = true
     Place()
@@ -28078,9 +28192,13 @@ end)
 O.commands.auras = function(arg)
   local cmd = tostring(arg or ""):lower():match("^%s*(%S*)")
   if cmd == "on" or cmd == "off" then
+    -- switched off while hers is the only row: hand the row back first, so you are never left with no buffs at all
+    if cmd == "off" and DB().takeover and not U.TakeOver(false, true) then Print("not in a fight: hers is your only buff row right now. Try again when it is over.") return end
     DB().on = cmd == "on"
     U.dirty = true
     Print(cmd == "on" and "on. Short buffs are badges, long ones are counted; debuffs stand beside you." or "off.")
+  elseif cmd == "takeover" or cmd == "only" or cmd == "handback" then
+    U.TakeOver(cmd ~= "handback" and not DB().takeover)
   elseif cmd == "move" or cmd == "unlock" or cmd == "lock" then
     U.unlocked = cmd ~= "lock" and not U.unlocked
     U.dirty = true
@@ -28096,11 +28214,16 @@ O.commands.auras = function(arg)
       .. ".  The game is hiding the numbers right now: " .. (Hidden() and "yes" or "no")
       .. ".  Hidden times shown through: the game's clock " .. s.object .. ", expiry " .. s.expiry .. ".  Debuffs whose kind was hidden: " .. s.hiddenCure .. ", pictures refused: " .. s.noPicture
       .. ".  [duration " .. has(C_UnitAuras, "GetAuraDuration") .. ", colour " .. has(C_UnitAuras, "GetAuraDispelTypeColor") .. ", curve " .. has(rawget(_G, "C_CurveUtil"), "CreateColorCurve") .. "]"
-      .. "  /owl auras on | off | move | reset")
+      .. "  Standing in for the other interface's row: " .. (DB().takeover and "yes" or "no") .. (U.theirErr and (" (its switch said: " .. U.theirErr .. ")") or "")
+      .. "  /owl auras on | off | takeover | move | reset")
   end
 end
 O.commands.aurastoggle = function() O.commands.auras(DB().on == false and "on" or "off") end
-if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buffs and debuffs", { { "Her tidy buffs and debuffs (badges with draining rings)", "aurastoggle", function() return DB().on ~= false end } } } end
+O.commands.aurastake = function() U.TakeOver(not DB().takeover) end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buffs and debuffs", {
+  { "Her tidy buffs and debuffs (badges with draining rings)", "aurastoggle", function() return DB().on ~= false end },
+  { "Hers is the only buff row (the other one is put away)", "aurastake", function() return DB().takeover == true end },
+} } end
 end)() end
 
 -- ---- your frame and your target's ----
@@ -28505,9 +28628,69 @@ if Owl.moreSets then
 end
 end)() end
 
+-- ---- the tidy screen: one home for each thing ----
+do (function()
+-- One switch for the whole tidy-up (Settings, or /owl tidy): the hearts and the clock-and-wallet are retired (a plate
+-- shows health; the map and the owl's panel show the time, and she the gold), the level line with its kills-to-next
+-- moves down by the experience bar, the compass goes to the top of the screen, hers becomes the only buff row, and the
+-- box that names whatever the controller's hidden pointer drifts across stays away. Switching it off puts every one
+-- of those back where it was. Each piece keeps its own switch too.
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+local function Tidy(on)
+  if Fighting() then O.Print("not in a fight. Try again when it is over.") return end
+  local db = OwlHUDDB
+  local was = type(db.tidyWas) == "table" and db.tidyWas or nil
+  if on and not db.tidy then
+    local compass = type(db.compass) == "table" and db.compass or {}
+    db.tidyWas = { hearts = db.hearts ~= false, dial = db.dial ~= false, world = db.worldTips ~= false, heartsPos = db.heartsPos or false, compassPos = compass.pos or false }
+    db.hearts, db.dial, db.worldTips = false, false, false
+    db.heartsPos = { "BOTTOMLEFT", "BOTTOMLEFT", 10, 34 }
+    if type(db.compass) == "table" then db.compass.pos = nil end
+  elseif not on and db.tidy then
+    was = was or {}
+    db.hearts, db.dial, db.worldTips = was.hearts ~= false, was.dial ~= false, was.world ~= false
+    db.heartsPos = was.heartsPos or nil
+    if was.compassPos then db.compass = type(db.compass) == "table" and db.compass or {} db.compass.pos = was.compassPos end
+    db.tidyWas = nil
+  end
+  db.tidy = on and true or false
+  local hearts = rawget(_G, "OwlHUDHearts")
+  if hearts and hearts.ClearAllPoints then
+    hearts:ClearAllPoints()
+    local p = db.heartsPos
+    if type(p) == "table" then hearts:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else hearts:SetPoint("CENTER", UIParent, "CENTER", 0, -150) end
+  end
+  if Owl.compass and Owl.compass.Place then O.Try("tidy compass", Owl.compass.Place) end
+  if Owl.auras and Owl.auras.TakeOver then O.Try("tidy buffs", Owl.auras.TakeOver, on, true) end
+  O.Print(on and "tidy screen |cff40ff40on|r: hearts and the clock retired, your level line by the experience bar, compass up top, hers the only buff row. The same switch puts it all back."
+    or "tidy screen |cffff4040off|r: everything is back where it was.")
+end
+Owl.Tidy = Tidy
+O.commands.tidy = function(arg)
+  local cmd = tostring(arg or ""):lower():match("^%s*(%S*)")
+  if cmd == "on" then Tidy(true) elseif cmd == "off" then Tidy(false) else Tidy(not OwlHUDDB.tidy) end
+end
+O.commands.tidytoggle = function() Tidy(not OwlHUDDB.tidy) end
+O.commands.heartstoggle = function() O.commands.hearts() end
+O.commands.dialtoggle = function() O.commands.dial() end
+O.commands.worldtips = function()
+  OwlHUDDB.worldTips = OwlHUDDB.worldTips == false
+  O.Print(OwlHUDDB.worldTips and "boxes naming things in the world: |cff40ff40shown|r, as the game does." or "boxes naming things in the world: |cffff4040hidden|r while the controller is in your hands. The mouse still shows them.")
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Tidy screen", {
+    { "Tidy screen: one home for each thing", "tidytoggle", function() return OwlHUDDB.tidy == true end },
+    { "Hearts and magic meter", "heartstoggle", function() return OwlHUDDB.hearts ~= false end },
+    { "Clock and wallet by the hearts", "dialtoggle", function() return OwlHUDDB.dial ~= false end },
+    { "Boxes naming things in the world, on the controller", "worldtips", function() return OwlHUDDB.worldTips ~= false end },
+  } }
+end
+end)() end
+
 -- once after each update: a few lines on what is new, so nobody has to read a web page to find out
 do
 local NEWS = {
+  "New: the tidy screen. One switch in Settings (Your screen, top line) gives each thing one home: hearts and the clock retired, your level and kills-to-next line down by the experience bar, the compass up top, and hers the only buff row, low in the middle. The same switch puts it all back.",
   "Fixed, I hope for good: the buff and button boxes that kept cycling during a fight. With the controller in your hands, a fight now shows none of them, however the hidden pointer drifts. Out of a fight, pointing at a buff still shows its box. (/owl tips always brings them all back.)",
   "Her target plate now shows what is on whoever you target: on an enemy your own debuffs and then its buffs; on a friend their buffs (so a missing blessing is plain to see) and then their debuffs, teal for the ones your cure takes off.",
   "Hold Shift and drag: every piece of hers can be dragged straight away, with no unlock and lock. The plates for you and your target are smaller now, and /owl frames size 0.8 makes them any size.",

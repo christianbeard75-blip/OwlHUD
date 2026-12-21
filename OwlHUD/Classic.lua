@@ -85,12 +85,33 @@ end
 
 local heartAcc, beepAt, pulse = 0, 0, 0
 local lastMax, lastN
+local retired = false
 local function UpdateHearts(e)
   heartAcc = heartAcc + e
   pulse = pulse + e
   local pct = HealthPercent()
   local dead = O.Plain(UnitIsDeadOrGhost("player"))
   local low = pct and pct > 0 and pct < 25 and not dead
+  -- Retired (/owl hearts, or the tidy screen): no hearts and no magic meter, since a plate shows health now. What is
+  -- left of this piece is the line under it (your level, and how many kills to the next), and the low-health beep.
+  if OwlHUDDB.hearts == false then
+    if not retired then
+      retired = true
+      for i = 1, 20 do if heartBars[i] then heartBars[i]:Hide() end end
+      magic:Hide()
+      hearts:SetSize(220, 14)
+      hearts:SetAlpha(1)
+      lastMax, lastN = nil, nil
+    end
+    if low and GetTime() - beepAt > 1.3 then
+      beepAt = GetTime()
+      Sound("MAP_PING", 3175)
+    end
+    return
+  elseif retired then
+    retired = false
+    hearts:SetSize(PER_ROW * (HEART + GAP), HEART * 2 + GAP + 12)
+  end
 
   if low then
     hearts:SetAlpha(0.55 + 0.45 * math.abs(math.sin(pulse * 6)))
@@ -319,6 +340,12 @@ local function Wallet(copper)
   return s .. "s " .. (copper % 100) .. "c"
 end
 local function UpdateDial(e)
+  -- retired (/owl dial, or the tidy screen): the map and the owl's own panel already show the time, and she the gold
+  if OwlHUDDB.dial == false then
+    if dial:IsShown() then dial:Hide() end
+    return
+  end
+  if not dial:IsShown() then dial:Show() dialAcc = 10 end
   local money = GetMoney() or 0
   if not shownMoney then shownMoney = money end
   if shownMoney ~= money then
@@ -410,7 +437,8 @@ local features = {
 local function SetClassic(on)
   OwlHUDDB.classic = on and true or false
   if on then
-    hearts:Show(); dial:Show()
+    hearts:Show()
+    if OwlHUDDB.dial ~= false then dial:Show() else dial:Hide() end
   else
     hearts:Hide(); dial:Hide(); box:Hide(); card:Hide(); arrow:Hide()
     barTop:Hide(); barBottom:Hide()
@@ -476,6 +504,14 @@ end)
 O.commands.classic = function()
   SetClassic(not OwlHUDDB.classic)
   O.Print("classic look" .. (OwlHUDDB.classic and ": |cff40ff40on|r" or ": |cffff4040off|r"))
+end
+O.commands.hearts = function()
+  OwlHUDDB.hearts = OwlHUDDB.hearts == false
+  O.Print(OwlHUDDB.hearts and "hearts and the magic meter: |cff40ff40on|r" or "hearts and the magic meter: |cffff4040retired|r. Your level and kills-to-next line stays; hold Shift to drag it.")
+end
+O.commands.dial = function()
+  OwlHUDDB.dial = OwlHUDDB.dial == false
+  O.Print("the clock and wallet by the hearts" .. (OwlHUDDB.dial and ": |cff40ff40on|r" or ": |cffff4040off|r"))
 end
 O.commands.bars = function()
   OwlHUDDB.barsOn = not OwlHUDDB.barsOn
