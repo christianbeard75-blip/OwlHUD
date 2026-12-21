@@ -17,6 +17,11 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 213 (Claude): 212 WORKED, seen in his game: her chat box against the left edge at full size, letters readable
+  ("i like it"). Right after that reload the game stuttered for a few seconds and then settled ("frame stuterring bad
+  now ... maybe good now"): most likely the up-to-six placings half a second apart, each making MelloUI write its
+  layout. Now at most two placings a session, checked every two seconds. `chat.diag` / `chat.drift` in SavedVariables
+  will say what 212 did once he reloads. He chose to untick Chattynator by hand; the code's own switch is unproven.
 - 212 (Claude): chat STILL small with 211 loaded (seen). `C.Place()` rewritten: every step its own pcall (one failing
   step used to skip the rest), `MelloUI:ForgetPosition("ChatFrame1")` before and `MelloUI:SavePosition("ChatFrame1",
   f, scale)` after (Core.lua 2875/2912: its layout had the window at scale 0.5 and put it back), a fallback when the

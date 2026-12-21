@@ -79,7 +79,7 @@ P("  a second on: chat at " .. tostring(ChatFrame1._at) .. " size " .. tostring(
 P("  scale " .. tostring(ChatFrame1._scale) .. "  held=" .. tostring(C.Held()) .. "  MelloUI: " .. table.concat(mello, ", "))
 P("  diag: " .. tostring(OwlHUDDB.chat.diag))
 ChatFrame1._scale, ChatFrame1._l = 0.5, 308                       -- another interface halves and moves it again
-for i = 1, 6 do C.Tick() end
+for i = 1, 22 do C.Tick() end
 P("  halved and moved by another: half a second on scale " .. tostring(ChatFrame1._scale) .. " at " .. tostring(ChatFrame1._at) .. "  put back " .. tostring(C.moved) .. " time")
 OwlHUDDB.chat.free = true ChatFrame1._l = 500 for i = 1, 6 do C.Tick() end
 P("  set free and dragged: left " .. ChatFrame1._l .. "  put back " .. tostring(C.moved) .. " time") OwlHUDDB.chat.free = nil ChatFrame1._l = 10

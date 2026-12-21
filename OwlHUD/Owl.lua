@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 212, 150
+local BUILD, MEDIA_BUILD = 213, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30598,7 +30598,7 @@ function C.Tick()
     if C.placeAt <= 0 then C.placeAt = nil O.Try("her chat place", C.Place) end
   else
     C.heldAt = (C.heldAt or 0) + 1
-    if C.heldAt >= 5 then
+    if C.heldAt >= 20 then   -- (213) every two seconds
       C.heldAt = 0
       if not C.Held() then C.moved = (C.moved or 0) + 1 O.Try("her chat place", C.Place) end
     end
@@ -30724,7 +30724,7 @@ end
 -- in one session: past that something stronger holds the window, and pulling at it twice a second helps nobody.
 function C.Held()
   if DB().free or Fighting() then return true end
-  if (C.placed or 0) >= 6 then return true end
+  if (C.placed or 0) >= 2 then return true end   -- (213) twice, not six times: each placing made the game hitch
   local f = rawget(_G, "ChatFrame1")
   if type(f) ~= "table" or type(f.GetScale) ~= "function" then return true end
   local s, l, b, w, h = Read(f)
