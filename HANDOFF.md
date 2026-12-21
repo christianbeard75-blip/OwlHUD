@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 202 (Claude): bottom-right corner (`Owl.corner`, "-- ---- the corners"). The C-F1/C-F2 buttons are MelloUI's
+  stance bar (`MelloUIStanceBar`, his two auras); the strip at the edge is `MelloUIMicroMenu` + `MelloUIBagBar`. On a
+  tidy screen all three are alpha 0 until the mouse is over them (`OwlHUDDB.tuck`, `/owl tucktoggle`); alpha only.
+  New ring "Menus" on her wheel (`W.MENUS`, `W.Page("menus")`): Bags, Character, Spells, Talents, Quest log, Map,
+  Friends, Guild; all but Bags and Map refuse in a fight. No new aura badges: the aura that is up already shows in
+  her buff row. MelloUI's round reminder button by the portrait (restock/mail/repair) switched off once through
+  `MelloUI:SetModuleEnabled("Reminders", false)` (`remStep`, `/owl remindtoggle` flips it). NOT yet seen in game.
 - 201 (Claude): cue row "a lil bigger and a lil more up": scale 0.65, 325 up (`cuesSpot = 3`, set once).
 - 200 (Claude): after he switched the game's squares off, her cue row stood where they had been, beside his head:
   "too big and odd place other than that really good lookin". Now set once (`cuesSpot = 2`): scale 0.55, middle of

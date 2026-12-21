@@ -27,6 +27,12 @@ function Plain(v) return v end
 function Num(v) return tonumber(v) end
 function Str(v) return type(v) == "string" and v or nil end
 function DoEmote(token) done[#done + 1] = token end
+opened, inFight = {}, false
+function InCombatLockdown() return inFight end
+function ToggleAllBags() opened[#opened + 1] = "bags" end
+function ToggleCharacter(tab) opened[#opened + 1] = "character " .. tostring(tab) end
+function ToggleWorldMap() opened[#opened + 1] = "map" end
+unpack = unpack or table.unpack
 O = { Print = function(m) said[#said + 1] = m end, commands = {}, On = function() end,
   Try = function(label, fn, ...) local ok, err = pcall(fn, ...) if not ok then errors[#errors + 1] = label .. ": " .. tostring(err) end return ok end }
 OwlHUDDB = { emoButtons = { flee = true, thank = true, cry = true }, emoSeeded = { cry = 1, applaud = 1, incoming = 1 } }
@@ -64,6 +70,19 @@ f.spots[9]._scripts.OnClick()
 P("pointer, clicked place 9: ring " .. names() .. "  shown=" .. tostring(f:IsShown()))
 f.spots[1]._scripts.OnClick()
 P("clicked the first: shown=" .. tostring(f:IsShown()) .. "  done: " .. table.concat(done, ", "))
+W.Open()
+f.spots[10]._scripts.OnClick()
+P("clicked place 10: ring " .. names() .. "  shown=" .. tostring(f:IsShown()))
+opened = {}
+f.spots[1]._scripts.OnClick()
+f = W.Frame()
+P("clicked Bags: shown=" .. tostring(f:IsShown()) .. "  opened: " .. table.concat(opened, ", "))
+W.Open() W.Page("menus") inFight = true
+W.Frame().spots[2]._scripts.OnClick()
+W.Open() W.Page("menus")
+W.Frame().spots[6]._scripts.OnClick()
+inFight = false
+P("in a fight, Character then Map: opened: " .. table.concat(opened, ", "))
 P("errors: " .. #errors .. (errors[1] and ("  " .. errors[1]) or ""))
 return table.concat(out, "\n")
 '''))

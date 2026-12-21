@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "remindtoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 201, 150
+local BUILD, MEDIA_BUILD = 202, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26604,8 +26604,47 @@ do
     { "Her remarks", ICON .. "INV_Misc_Bell_01", function() O.commands.chipin("") end, function() return "now " .. A.ChipMode() .. ": this moves to the next of off, rare, some, often" end },
     { "Her voice", ICON .. "INV_Misc_Drum_01", function() O.commands.ai("voice", "voice") end, function() return onoff(OwlHUDDB.aiVoice ~= false) end },
     { "Emotes", ICON .. "INV_Misc_Drum_01", function() W.Page("emotes") end, function() return "a ring of your emotes" end, raw = true, stay = true },
+    { "Menus", ICON .. "INV_Misc_Bag_10", function() W.Page("menus") end, function() return "bags, character, spells, map and the rest" end, raw = true, stay = true },
     { "Settings", ICON .. "INV_Misc_Gear_01", function() Owl.aiSet.Toggle() end, function() return "all her switches on one page" end },
     { "Close", ICON .. "INV_Misc_QuestionMark", nil, function() return "nothing is done" end },
+  }
+  -- (202) the game's own windows, for the ring "menus": the strip of small buttons at the edge of the screen is tucked
+  -- away, and these open the same windows. Most of them the game will not open for an addon in a fight: said, not tried.
+  local function Window(inFight, ...)
+    local ways = { ... }
+    return function()
+      if not inFight and type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("that window opens after the fight.") return end
+      for _, way in ipairs(ways) do
+        local ok, done = pcall(way)
+        if ok and done ~= false then return end
+      end
+      O.Print("I could not open that one. It is still on the strip in the corner: point at the corner and it shows.")
+    end
+  end
+  local function G(name, ...)
+    local args = { ... }
+    return function()
+      local fn = rawget(_G, name)
+      if type(fn) ~= "function" then return false end
+      fn(unpack(args))
+    end
+  end
+  local function Util(name)
+    return function()
+      local u = rawget(_G, "PlayerSpellsUtil")
+      if type(u) ~= "table" or type(u[name]) ~= "function" then return false end
+      u[name]()
+    end
+  end
+  W.MENUS = {
+    { "Bags", "INV_Misc_Bag_08", Window(true, G("ToggleAllBags")) },
+    { "Character", "INV_Chest_Chain_04", Window(false, G("ToggleCharacter", "PaperDollFrame")) },
+    { "Spells", "INV_Misc_Book_09", Window(false, Util("ToggleSpellBookFrame"), G("ToggleSpellBook", "spell")) },
+    { "Talents", "Ability_Marksmanship", Window(false, Util("ToggleClassTalentFrame"), G("ToggleTalentFrame")) },
+    { "Quest log", "INV_Scroll_03", Window(false, G("ToggleQuestLog")) },
+    { "Map", "INV_Misc_Map_01", Window(true, G("ToggleWorldMap")) },
+    { "Friends", "INV_Misc_GroupLooking", Window(false, G("ToggleFriendsFrame")) },
+    { "Guild", "INV_Shirt_GuildTabard_01", Window(false, G("ToggleGuildFrame")) },
   }
   -- her own small pictures are numbered in the order these first stood; a newcomer (raw) wears the game's picture
   do local n = 0 for _, item in ipairs(W.ITEMS) do if not item.raw then n = n + 1 item.slot = n end end end
@@ -26739,6 +26778,13 @@ do
       end
       if OwlHUDDB.whistleButton and #list < 13 then
         list[#list + 1] = { "Whistle", ICON .. "INV_Misc_Flute_01", function() if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, "WHISTLE") end end, function() return "/whistle" end, raw = true }
+      end
+      list[#list + 1] = { "Back", ICON .. "INV_Misc_QuestionMark", function() W.Page("main") end, function() return "to her wheel" end, raw = true, stay = true }
+      W.list = list
+    elseif name == "menus" then
+      local list = {}
+      for _, m in ipairs(W.MENUS) do
+        list[#list + 1] = { m[1], ICON .. m[2], m[3], function() return "opens it" end, raw = true }
       end
       list[#list + 1] = { "Back", ICON .. "INV_Misc_QuestionMark", function() W.Page("main") end, function() return "to her wheel" end, raw = true, stay = true }
       W.list = list
@@ -30011,6 +30057,104 @@ if Owl.moreSets then
     { "Quiet in a fight", "quiet", function() return OwlHUDDB.quiet ~= false end },
     { "Emote buttons on screen", "emofold", function() return not OwlHUDDB.emoFold end },
     { "The game's square cooldown icons", "gamecds", function() return O.GameCDsOn and O.GameCDsOn() or false end },
+  } }
+end
+end)() end
+
+-- ---- the corners: tucked away until pointed at ----
+do (function()
+-- (202) Part of the tidy screen. The bottom-right corner held two stray aura buttons (MelloUI's stance bar, "C-F1" and
+-- "C-F2") and a strip of the game's small menu buttons and bags, hard against the edge. They are all still there and
+-- still work, keys and clicks alike: they are only clear as glass until the mouse points at that corner. Their windows
+-- open from the ring "Menus" on her wheel; the aura that is up shows in her buff row already.
+-- Alpha only: MelloUI's rule for its frames (never moved, sized, shown or hidden).
+-- And MelloUI's round reminder button by the portrait (restock, mail, repair) is switched off by MelloUI's own
+-- module switch, the one its settings page flips, and back on by the same line here.
+local K = { now = {} }
+Owl.corner = K
+local TUCK = { "MelloUIStanceBar", "MelloUIMicroMenu", "MelloUIBagBar" }
+K.TUCK = TUCK
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+local function Wanted() return OwlHUDDB.tidy == true and OwlHUDDB.tuck ~= false end
+local function Over(f)
+  local ok, v = pcall(f.IsMouseOver, f, 12, -12, -12, 12)
+  return ok and Plain(v) and true or false
+end
+function K.Tick(elapsed)
+  local want = Wanted()
+  for _, name in ipairs(TUCK) do
+    local f = rawget(_G, name)
+    if type(f) == "table" and type(f.SetAlpha) == "function" then
+      if want then
+        local goal = Over(f) and 1 or 0
+        local a = K.now[name] or 1
+        if goal > a then a = math.min(goal, a + elapsed * 6) elseif goal < a then a = math.max(goal, a - elapsed * 3) end
+        K.now[name] = a
+        pcall(f.SetAlpha, f, a)
+      elseif K.now[name] then
+        K.now[name] = nil
+        pcall(f.SetAlpha, f, 1)
+      end
+    end
+  end
+end
+K.driver = CreateFrame("Frame")
+K.acc = 0
+K.driver:SetScript("OnUpdate", function(_, elapsed)
+  K.acc = K.acc + (tonumber(elapsed) or 0)
+  if K.acc < 0.05 then return end
+  local dt = K.acc
+  K.acc = 0
+  O.Try("corner", K.Tick, dt)
+end)
+-- MelloUI's reminder button: off (true) or back on (false). Its own switch, out of a fight.
+function K.Reminders(off)
+  local M = rawget(_G, "MelloUI")
+  if type(M) ~= "table" or type(M.SetModuleEnabled) ~= "function" or type(M.IsModuleEnabled) ~= "function" then return false end
+  if Fighting() then K.pending = off return false end
+  local ok, on = pcall(M.IsModuleEnabled, M, "Reminders")
+  if not ok then return false end
+  if off and on then
+    pcall(M.SetModuleEnabled, M, "Reminders", false)
+    OwlHUDDB.remTook = true
+  elseif not off and not on then
+    pcall(M.SetModuleEnabled, M, "Reminders", true)
+    OwlHUDDB.remTook = nil
+  end
+  return true
+end
+function K.RemindersOn()
+  local M = rawget(_G, "MelloUI")
+  if type(M) ~= "table" or type(M.IsModuleEnabled) ~= "function" then return false end
+  local ok, on = pcall(M.IsModuleEnabled, M, "Reminders")
+  return ok and on and true or false
+end
+O.On("PLAYER_REGEN_ENABLED", function()
+  if K.pending ~= nil then local off = K.pending K.pending = nil O.Try("corner reminders", K.Reminders, off) end
+end)
+-- asked for on 20 Dec ("and this guy gone too"): once, on a tidy screen
+O.On("PLAYER_LOGIN", function()
+  if OwlHUDDB.tidy and not OwlHUDDB.remStep then
+    OwlHUDDB.remStep = 1
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(2, function() O.Try("corner reminders", K.Reminders, true) end)
+    else O.Try("corner reminders", K.Reminders, true) end
+  end
+end)
+O.commands.tucktoggle = function()
+  OwlHUDDB.tuck = OwlHUDDB.tuck == false
+  O.Print(OwlHUDDB.tuck and "the aura buttons and the menu and bag strip are tucked away. Point at that corner and they show. Their windows are on my wheel: pick Menus."
+    or "the aura buttons and the menu and bag strip are back in the corner.")
+end
+O.commands.remindtoggle = function()
+  if Fighting() then O.Print("not in a fight. Try again when it is over.") return end
+  local on = K.RemindersOn()
+  if not K.Reminders(on) then O.Print("I could not reach MelloUI's switch for that.") return end
+  O.Print(on and "MelloUI's round reminder button is off." or "MelloUI's round reminder button is back.")
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Corners", {
+    { "Corner buttons tucked away (point to show)", "tucktoggle", function() return OwlHUDDB.tuck ~= false end },
+    { "MelloUI's round reminder button", "remindtoggle", function() return K.RemindersOn() end },
   } }
 end
 end)() end
