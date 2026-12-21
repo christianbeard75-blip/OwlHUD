@@ -26,35 +26,41 @@ local function session(db, plays, opts)
   return Owl.look, said, played, function() return reloads end
 end
 local function tail(K) return K.LK:match("([%a_]+)$") end
+local function which(K) return (K.art and K.art.name or "first set") .. " (" .. tail(K) .. ")" end
 local K, said, played = session({ lookSeen = true }, {})
-P("updated, game not started again: ready=" .. tostring(K.Ready()) .. " midnight=" .. tostring(K.Midnight()) .. " pictures " .. tail(K) .. "  asked for " .. table.concat(played, ","))
+P("updated, game not started again:  ready=" .. tostring(K.Ready()) .. "  " .. which(K) .. "  asked for " .. table.concat(played, ","))
 local db = { lookSeen = true }
-K, said, played = session(db, { art1 = true })
-P("game started again:              ready=" .. tostring(K.Ready()) .. " midnight=" .. tostring(K.Midnight()) .. " pictures " .. tail(K) .. "  remembered=" .. tostring(db.artSeen))
+K = session(db, { art1 = true })
+P("started with Midnight's files:    ready=" .. tostring(K.Ready()) .. "  " .. which(K) .. "  remembered=" .. tostring(db.artSeen) .. "/" .. tostring(db.artSeen2))
+K = session(db, { art1 = true, art2 = true })
+P("started with Amethyst's as well:  " .. tostring(K.Ready() and which(K)) .. "  remembered=" .. tostring(db.artSeen) .. "/" .. tostring(db.artSeen2))
 K, said, played = session(db, {})
-P("later, sound switched off:       midnight=" .. tostring(K.Midnight()) .. " pictures " .. tail(K) .. "  sounds tried " .. #played)
-K = session({ lookSeen = true, artSeen = 1, art = "first" }, { art1 = true })
-P("asked for the first set:         midnight=" .. tostring(K.Midnight()) .. " pictures " .. tail(K))
-K = session({ look = "plain", artSeen = 1 }, { art1 = true, look1 = true })
-P("the plain look:                  ready=" .. tostring(K.Ready()) .. " midnight=" .. tostring(K.Midnight()) .. " pictures " .. tail(K))
-K = session({}, { look1 = true, art1 = true })
-P("a new install, game started:     ready=" .. tostring(K.Ready()) .. " midnight=" .. tostring(K.Midnight()) .. " pictures " .. tail(K))
-db = { lookSeen = true, artSeen = 1 }
+P("later, sound switched off:        " .. tostring(K.Ready() and which(K)) .. "  sounds tried " .. #played)
+db.art = "midnight" K = session(db, {})
+P("asked for Midnight:               " .. tostring(K.Ready() and which(K)))
+db.art = "first" K = session(db, { art1 = true, art2 = true })
+P("asked for the first set:          " .. tostring(K.Ready() and which(K)) .. "  midnight()=" .. tostring(K.Midnight()))
+K = session({ look = "plain", artSeen = 1, artSeen2 = 1 }, { look1 = true })
+P("the plain look:                   ready=" .. tostring(K.Ready()) .. "  " .. which(K))
+K = session({}, { look1 = true, art1 = true, art2 = true })
+P("a new install, game started:      " .. tostring(K.Ready() and which(K)))
+db = { lookSeen = true, artSeen = 1, artSeen2 = 1 }
 local reloads
 K, said, played, reloads = session(db, {})
 K.Ready()
 local row = Owl.moreSets[1][2][1]
 P("Settings line: '" .. row[1] .. "' runs " .. row[2] .. "  shows " .. tostring(row[3]()))
-O.commands.arttoggle() P("  switched: art=" .. tostring(db.art) .. " line shows " .. tostring(row[3]()) .. " reloads " .. reloads() .. "  says: " .. said[#said])
-O.commands.arttoggle() P("  and back: art=" .. tostring(db.art) .. " line shows " .. tostring(row[3]()) .. " reloads " .. reloads())
+for i = 1, 3 do O.commands.arttoggle() P("  click " .. i .. ": art=" .. tostring(db.art) .. "  line shows " .. tostring(row[3]()) .. "  reloads " .. reloads()) end
 K, said, played, reloads = session(db, {}, { fight = true })
 O.commands.arttoggle() P("  in a fight: art=" .. tostring(db.art) .. " reloads " .. reloads() .. "  says: " .. said[#said])
-db = { lookSeen = true }
+db = { lookSeen = true, artSeen = 1 }
 K, said = session(db, {})
-O.commands.art("") P("/owl art, pictures not found yet: " .. said[#said]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
-O.commands.art("force") P("/owl art force: remembered=" .. tostring(db.artSeen))
+O.commands.art("") P("/owl art, Amethyst not found yet: " .. said[#said]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+O.commands.art("force") P("/owl art force: remembered=" .. tostring(db.artSeen) .. "/" .. tostring(db.artSeen2))
 O.commands.art("first") P("/owl art first: art=" .. tostring(db.art))
 O.commands.art("midnight") P("/owl art midnight: art=" .. tostring(db.art))
+O.commands.art("amethyst") P("/owl art amethyst: art=" .. tostring(db.art))
+for _, key in ipairs(K.ORDER) do local A = K.SETS[key] P(("set %s: plate window %.1f,%.1f at %.3f = %.1f wide; party at %.3f; kinds %s; gem %s"):format(A.name, A.frame.cx, A.frame.cy, A.frame.s, 512 * A.frame.s, A.party.s, tostring(A.frame.kinds ~= nil), tostring(A.gem == true))) end
 local r, g, b = Owl.LevelColor(-1) P("level colours still there: ?? is " .. r .. "," .. g .. "," .. b)
 -- (235) Midnight's colours round a plain box: how many lines, and what happens where the game cannot shade
 local function widget(mode)
@@ -71,7 +77,7 @@ local function widget(mode)
   return w
 end
 function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-K = session({ lookSeen = true, artSeen = 1 }, {})
+K = session({ lookSeen = true, artSeen = 1, artSeen2 = 1 }, {})
 K.Ready()
 for _, mode in ipairs({ "new", "old", "none" }) do
   local w = widget(mode)

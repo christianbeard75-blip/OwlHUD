@@ -3,9 +3,14 @@ import sys, subprocess, re
 path = sys.argv[1]
 src = open(path).read()
 n = len(re.findall(r'look = \{ LK = "lk_"', src))
-mn = src.replace('look = { LK = "lk_"', 'look = { mn = true, Midnight = function() return true end, Border = function(f, box, layer, sub, small) BORDERS = (BORDERS or 0) + 1 return { f:CreateTexture(), f:CreateTexture() } end, LK = "mn_"')
+STUB = 'look = { mn = true, Midnight = function() return true end, Border = function(f, box, layer, sub, small) BORDERS = (BORDERS or 0) + 1 return { f:CreateTexture(), f:CreateTexture() } end, art = %s, LK = "%s_"'
+MN = '{ key = "mn", name = "Midnight", frame = { s = 0.66, cx = 58.6, cy = 69, tag = 12 }, party = { s = 0.372, cx = 58.7, cy = 69, cure = 24 } }'
+AM = '{ key = "am", name = "Royal Amethyst", gem = true, frame = { s = 0.637, cx = 63.5, cy = 63.5, tag = 10, kinds = { elite = "frame_elite", rareelite = "frame_elite", rare = "frame_rare", worldboss = "frame_boss", pvp = "frame_pvp" } }, party = { s = 0.359, cx = 63.5, cy = 63.5, cure = 14 } }'
+mn = src.replace('look = { LK = "lk_"', STUB % (MN, "mn"))
+am = src.replace('look = { LK = "lk_"', STUB % (AM, "am"))
+open('/tmp/_am_rig.py', 'w').write(am)
 open('/tmp/_mn_rig.py', 'w').write(mn)
-for label, p in (("first set", path), ("midnight ", '/tmp/_mn_rig.py')):
+for label, p in (("first set", path), ("midnight ", '/tmp/_mn_rig.py'), ("amethyst ", '/tmp/_am_rig.py')):
     r = subprocess.run([sys.executable, p], capture_output=True, text=True, cwd='/home/claude/owlhud')
     out = (r.stdout + r.stderr)
     bad = [l for l in out.splitlines() if re.search(r'problem|traceback|error:|attempt to', l, re.I) and not re.search(r'errors: 0|no problems', l, re.I)]

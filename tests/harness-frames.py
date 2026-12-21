@@ -81,7 +81,7 @@ O.commands.frames("off") st("off")
 O.commands.frames("on") O.commands.frames("game off") O.commands.frames("")
 out[#out + 1] = "badges made for target debuffs: " .. badges .. "   game frames reparented: " .. tostring((PlayerFrame._calls.SetParent or 0) + (TargetFrame._calls.SetParent or 0))
 out[#out + 1] = "midnight art: " .. tostring(Owl.look.mn == true) .. "   plate picture: mine=" .. tostring(rawget(me, "art") ~= nil) .. " target=" .. tostring(rawget(it, "art") ~= nil)
-  .. "  target turned round=" .. tostring(rawget(it, "art") and rawget(it, "art")._calls.SetTexCoord or 0) .. "  mine turned=" .. tostring(rawget(me, "art") and (rawget(me, "art")._calls.SetTexCoord or 0) or 0)
+  .. "  target turned round=" .. tostring(rawget(it, "art") and rawget(it, "art")._calls.SetTexCoord or 0) .. "  mine turned=" .. tostring(rawget(me, "art") and (rawget(me, "art")._calls.SetTexCoord or 0) or 0) .. "  target's plate picture: " .. tostring(rawget(it, "artFile"))
 for _, e in ipairs(errors) do out[#out + 1] = "ERROR " .. e end
 for _, m in ipairs(said) do out[#out + 1] = "chat: " .. m:sub(1, 240) end
 return table.concat(out, "\n")

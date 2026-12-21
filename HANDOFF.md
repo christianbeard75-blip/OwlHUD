@@ -17,6 +17,20 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 237 (Claude, art by ChatGPT): **Royal Amethyst**, a third art set. Christian sent `Royal-Amethyst.zip` ("and the new
+  concept"): 42 PNGs, purple and gold, with ChatGPT's own note of where things sit (kept with the sources in
+  `art/amethyst/`, `For-Claude.txt`; converted by `tools/convert-amethyst.py` to `Media\am_*.tga`, 43 files). The art
+  choice is now a table, `K.SETS` (mn, am): each set carries its plate window (am: 63.5,63.5 radius 49 -> scale 0.637;
+  party 0.359), its border colours, and am its `kinds` (frame_elite / frame_rare / frame_boss / frame_pvp: the target
+  plate's picture follows the target's kind, pvp for a hostile player) and `gem` (the level sits on am_gem).
+  `K.art` is the set in use; `K.mn` is true for either later set; `K.Pick()` takes the newest set whose silent sound
+  plays (`art2.ogg` -> `OwlHUDDB.artSeen2`), `OwlHUDDB.art` = nil | "midnight" | "first"; `/owl art amethyst | midnight
+  | first | force`; the Settings line `arttoggle` steps through the three and reloads. MEDIA_BUILD 237 (`m237.ogg`).
+  Wired with Amethyst on: everything Midnight wires (same proportions for ring, dot, star, elite ring, map ring) plus
+  the kind plates and the gem. Converted and installed but NOT wired yet (they need layout work and a look in the
+  game): am_bar_back / am_bar_fill (bevelled bars), am_role_tank/healer/damage, am_cleanse, am_low, am_compass_strip /
+  am_compass_notch, am_menu_idle / am_menu_selected, am_panel_frame, am_portrait_ring, am_prompt_ring, am_slot_back,
+  am_sweep, am_star_mark, am_pennant / am_skull, am_pill2, am_bracket, am_xp. NOT yet seen (needs a full restart).
 - 236 (Claude): "i lost my tool tip when hovering over enemies and stuff could u make me one". Cause, read from his
   saved settings: the tidy screen set `worldTips = false`, which closes every box naming something in the world while
   the controller is in his hands (`tipsWorld` 3,420 closed). Now a creature's or a person's box is let through out of

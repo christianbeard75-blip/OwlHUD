@@ -23359,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 236, 234
+local BUILD, MEDIA_BUILD = 237, 237
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26348,19 +26348,52 @@ do
   -- for elites, a gold quest disc, star sockets). It lives beside the first set under its own names (mn_ where the
   -- first set has lk_), and is found the same way: a silent sound that only plays once the game has been started
   -- with the files in place. Until then, and with /owl art first, the first set stays. K.mn: Midnight is in use.
+  -- (237) and a third, "Royal Amethyst" (ChatGPT's second set, 21 Dec: 42 pieces, purple and gold, with its own
+  -- note of where things sit). Each set says here where its plate picture's round window is and how large to draw
+  -- it, so the code that lays a plate asks the set, not a number of its own. K.art is the set in use (nil with the
+  -- first pictures), K.mn stays true for any of these later sets. OwlHUDDB.art: nil (the newest set found),
+  -- "amethyst", "midnight" or "first".
+  local PATH = "Interface\\AddOns\\OwlHUD\\Media\\"
+  K.SETS = {
+    mn = { key = "mn", name = "Midnight", sound = "art1", seen = "artSeen",
+      -- the plate picture: its window's middle (of 512 x 128) and the scale that makes that window the portrait's
+      frame = { s = 0.66, cx = 58.6, cy = 69, tag = 12 },
+      party = { s = 0.372, cx = 58.7, cy = 69, cure = 24 },
+      line = { { 0.15, 0.75, 1 }, { 0.6, 0.32, 1 }, { 0.88, 0.38, 1 } }, glow = { { 0.6, 0.32, 1 }, { 0.15, 0.75, 1 } } },
+    am = { key = "am", name = "Royal Amethyst", sound = "art2", seen = "artSeen2", gem = true,
+      -- measured: every plate's window is centred 63.5, 63.5 with radius 49; the kinds' crests begin at 401 across,
+      -- which at this scale is 252 on the plate: just where the bars end, so nothing is shortened
+      frame = { s = 0.637, cx = 63.5, cy = 63.5, tag = 10,
+        kinds = { elite = "frame_elite", rareelite = "frame_elite", rare = "frame_rare", worldboss = "frame_boss", pvp = "frame_pvp" } },
+      party = { s = 0.359, cx = 63.5, cy = 63.5, cure = 14 },
+      line = { { 0.57, 0.38, 0.84 }, { 0.8, 0.62, 1 }, { 0.66, 0.4, 0.95 } }, glow = { { 0.57, 0.38, 0.84 }, { 0.45, 0.3, 0.8 } } },
+  }
+  K.ORDER = { "am", "mn" }
+  local function Found(set)
+    if OwlHUDDB[set.seen] == 1 then return true end
+    if type(PlaySoundFile) ~= "function" then return false end
+    local ok, played, h = pcall(PlaySoundFile, PATH .. "marks\\" .. set.sound .. ".ogg", "SFX")
+    if ok and played then
+      OwlHUDDB[set.seen] = 1
+      if h and type(StopSound) == "function" then pcall(StopSound, h, 0) end
+      return true
+    end
+    return false
+  end
+  K.Found = Found
   function K.Pick()
     if K.picked then return K.mn == true end
     K.picked = true
-    if OwlHUDDB.art == "first" then return false end
-    local seen = OwlHUDDB.artSeen == 1
-    if not seen and type(PlaySoundFile) == "function" then
-      local ok, played, h = pcall(PlaySoundFile, "Interface\\AddOns\\OwlHUD\\Media\\marks\\art1.ogg", "SFX")
-      if ok and played then
-        seen, OwlHUDDB.artSeen = true, 1
-        if h and type(StopSound) == "function" then pcall(StopSound, h, 0) end
+    local want = OwlHUDDB.art
+    if want == "first" then return false end
+    for _, key in ipairs(K.ORDER) do
+      local set = K.SETS[key]
+      -- asked for Midnight: Amethyst is passed over. Asked for nothing or for Amethyst: the newest that is found.
+      if not (want == "midnight" and key ~= "mn") and Found(set) then
+        K.art, K.LK, K.mn = set, PATH .. key .. "_", true
+        break
       end
     end
-    if seen then K.LK, K.mn = "Interface\\AddOns\\OwlHUD\\Media\\mn_", true end
     return K.mn == true
   end
   function K.Midnight() return K.Ready() and K.mn == true end
@@ -26407,13 +26440,15 @@ do
     piece("TOPRIGHT", 0, 0, "BOTTOMRIGHT", 0, 0, false, g, "VERTICAL", A, B)
     local i, n = small and 3 or 4, small and 1 or 1.5
     local C, V, M = K.CYAN, K.VIOLET_B, K.MAGENTA
+    local glowTop, glowFoot = V, C
+    if K.art and K.art.line then C, V, M = K.art.line[1], K.art.line[2], K.art.line[3] glowTop, glowFoot = K.art.glow[1], K.art.glow[2] end
     piece("TOPLEFT", i, -i, "TOPRIGHT", -i, -i, true, n, "HORIZONTAL", C, V)
     piece("BOTTOMLEFT", i, i, "BOTTOMRIGHT", -i, i, true, n, "HORIZONTAL", C, M)
     piece("TOPLEFT", i, -i, "BOTTOMLEFT", i, i, false, n, "VERTICAL", C, C)
     piece("TOPRIGHT", -i, -i, "BOTTOMRIGHT", -i, i, false, n, "VERTICAL", M, V)
     if not small then
-      local top = piece("TOPLEFT", i + n, -(i + n), "TOPRIGHT", -(i + n), -(i + n), true, 8, "VERTICAL", { V[1], V[2], V[3], 0 }, { V[1], V[2], V[3], 0.32 })
-      local foot = piece("BOTTOMLEFT", i + n, i + n, "BOTTOMRIGHT", -(i + n), i + n, true, 8, "VERTICAL", { C[1], C[2], C[3], 0.28 }, { C[1], C[2], C[3], 0 })
+      piece("TOPLEFT", i + n, -(i + n), "TOPRIGHT", -(i + n), -(i + n), true, 8, "VERTICAL", { glowTop[1], glowTop[2], glowTop[3], 0 }, { glowTop[1], glowTop[2], glowTop[3], 0.32 })
+      piece("BOTTOMLEFT", i + n, i + n, "BOTTOMRIGHT", -(i + n), i + n, true, 8, "VERTICAL", { glowFoot[1], glowFoot[2], glowFoot[3], 0.28 }, { glowFoot[1], glowFoot[2], glowFoot[3], 0 })
     end
     return list
   end
@@ -26453,30 +26488,35 @@ do
     O.Print("my look: " .. (OwlHUDDB.look == "plain" and "plain" or "night sky") .. ".  /owl look sky | plain, then /reload."
       .. ((OwlHUDDB.look ~= "plain" and not K.Ready()) and "  |cffffd870Its pictures are not found yet: exit the game fully and start it again.|r" or ""))
   end
-  -- (234) /owl art midnight | first  (and the same as a switch on the Settings page, which reloads by itself)
+  -- (234, 237) /owl art amethyst | midnight | first  (and the same as a line on the Settings page: each click
+  -- takes the next set and reloads by itself)
+  local function ArtName() return K.art and K.art.name or "the first set" end
+  local function ArtWant() local w = OwlHUDDB.art return (w == "first" and "the first set") or (w == "midnight" and "Midnight") or "Royal Amethyst" end
+  K.ArtWant = ArtWant
   local function ArtSay()
-    local want = OwlHUDDB.art ~= "first"
-    O.Print("my pictures: " .. (want and "the Midnight set" or "the first set") .. "."
-      .. ((want and not K.Midnight()) and "  |cffffd870Midnight's pictures are not found yet: exit the game fully and start it again.|r" or ""))
+    K.Ready()
+    O.Print("my pictures: " .. ArtName() .. "." .. ((ArtWant() ~= ArtName())
+      and ("  |cffffd870Asked for " .. ArtWant() .. ", and its pictures are not found yet: exit the game fully and start it again.|r") or ""))
   end
   O.commands.art = function(arg)
     local w = tostring(arg or ""):lower():gsub("%s+", "")
     if w == "first" or w == "old" or w == "off" then OwlHUDDB.art = "first"
-    elseif w == "midnight" or w == "new" or w == "on" then OwlHUDDB.art = nil
-    elseif w == "force" then OwlHUDDB.art, OwlHUDDB.artSeen = nil, 1 end        -- the sound test refused: take the files on trust
-    ArtSay()
-    if w ~= "" then O.Print("/reload for it to show.") end
+    elseif w == "midnight" then OwlHUDDB.art = "midnight"
+    elseif w == "amethyst" or w == "royal" or w == "royalamethyst" or w == "new" or w == "on" then OwlHUDDB.art = nil
+    elseif w == "force" then OwlHUDDB.art, OwlHUDDB.artSeen, OwlHUDDB.artSeen2 = nil, 1, 1 end   -- the sound test refused: take the files on trust
+    if w ~= "" then O.Print("asked for " .. ArtWant() .. ". /reload for it to show.") else ArtSay() end
   end
   O.commands.arttoggle = function()
     if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then O.Print("not in a fight. Try again when it is over.") return end
-    OwlHUDDB.art = OwlHUDDB.art ~= "first" and "first" or nil
-    O.Print("my pictures: " .. (OwlHUDDB.art == "first" and "back to the first set" or "the Midnight set") .. ". The screen reloads now; if it does not, type /reload.")
+    local w = OwlHUDDB.art
+    if w == "first" then OwlHUDDB.art = nil elseif w == "midnight" then OwlHUDDB.art = "first" else OwlHUDDB.art = "midnight" end
+    O.Print("my pictures: " .. ArtWant() .. ". The screen reloads now; if it does not, type /reload.")
     local again = rawget(_G, "ReloadUI")
     if type(again) == "function" then pcall(again) end
   end
   if Owl.moreSets then
     Owl.moreSets[#Owl.moreSets + 1] = { "Her pictures", {
-      { "Midnight art (off: the first set)", "arttoggle", function() return OwlHUDDB.art ~= "first" end },
+      { "Her pictures (click for the next set)", "arttoggle", function() return ArtWant() end },
     } }
   end
 end
@@ -29031,15 +29071,24 @@ local function Dress(f)
   -- portrait needs, and the body then runs from 71 to 259 across: the bars' own ground (84 to 254). The target's is the
   -- same picture turned round. The plain night-blue box and its four lines stand down (Tone keeps them clear).
   if K.mn then
-    local s = 0.66
+    -- (237) the numbers are the set's own (K.SETS): Midnight's above, Royal Amethyst's 63.5, 63.5 at 0.637
+    local A = K.art.frame
+    local s = A.s
     f.art = f:CreateTexture(nil, "ARTWORK", nil, 3)
     f.art:SetTexture(K.LK .. "frame.tga")
+    f.artFile = "frame"
     f.art:SetSize(512 * s, 128 * s)
     if f.flip then
       if f.art.SetTexCoord then f.art:SetTexCoord(1, 0, 0, 1) end
-      f.art:SetPoint("TOPRIGHT", f.disc, "CENTER", 58.6 * s, 69 * s)
+      f.art:SetPoint("TOPRIGHT", f.disc, "CENTER", A.cx * s, A.cy * s)
     else
-      f.art:SetPoint("TOPLEFT", f.disc, "CENTER", -58.6 * s, 69 * s)
+      f.art:SetPoint("TOPLEFT", f.disc, "CENTER", -A.cx * s, A.cy * s)
+    end
+    -- Royal Amethyst: the level sits on the set's own gem (the ring round it still takes the level's colour)
+    if K.art.gem then
+      f.lvlDot:SetTexture(K.LK .. "gem.tga")
+      if f.lvlDot.SetVertexColor then f.lvlDot:SetVertexColor(1, 1, 1, 1) end
+      f.lvlDot:SetSize(30, 30)
     end
     f.plate:SetAlpha(0)
     -- an elite's ring: the spiked one, its line just outside the gold ring (0.77 of its half-width is 38.5)
@@ -29048,7 +29097,7 @@ local function Dress(f)
     if f.quest then
       local far = f.flip and "LEFT" or "RIGHT"
       f.quest:ClearAllPoints()
-      f.quest:SetPoint("BOTTOM" .. far, f.plate, "TOP" .. far, 0, 12)
+      f.quest:SetPoint("BOTTOM" .. far, f.plate, "TOP" .. far, 0, K.art.frame.tag or 12)
     end
   end
 end
@@ -29097,6 +29146,16 @@ local function Who(f)
     if f.eliteRing then
       f.eliteRing:SetShown(k ~= nil and f.dressed == true)
       if k and f.eliteRing.SetVertexColor then f.eliteRing:SetVertexColor(k[3], k[4], k[5], 1) end
+    end
+    -- (237) Royal Amethyst has a plate for each kind: an owl's crest at the far end in amber (elite), ice (rare), with
+    -- a crown (boss), or red (a player who can attack you). An ordinary target wears the plain plate.
+    local kinds = rawget(f, "art") and Owl.look and Owl.look.art and Owl.look.art.frame.kinds or nil
+    if kinds then
+      local file = (k and kinds[kind]) or ((hostile and Ask("UnitIsPlayer", "target")) and kinds.pvp) or "frame"
+      if file ~= f.artFile then
+        f.artFile = file
+        f.art:SetTexture(Owl.look.LK .. file .. ".tga")
+      end
     end
     for _, t in ipairs(f.edges) do
       if t.flat then t:SetHeight(k and 2 or 1) else t:SetWidth(k and 2 or 1) end
@@ -29590,7 +29649,7 @@ function R.Apply()
   for i = 1, 4 do
     local pp = rawget(_G, "OwlHUDParty" .. i)
     -- (234) past the pointed end of the Midnight party plate, which runs 20 beyond the plate's own edge
-    if pp then Put("party" .. i, on and party and true or false, "TOPLEFT", pp, "TOPRIGHT", (Owl.look and Owl.look.Midnight and Owl.look.Midnight()) and 24 or 6, -8) end
+    if pp then Put("party" .. i, on and party and true or false, "TOPLEFT", pp, "TOPRIGHT", (Owl.look and Owl.look.Midnight and Owl.look.Midnight() and Owl.look.art) and Owl.look.art.party.cure or 6, -8) end
   end
   if on and okB then
     -- only once hers are really there: the other row goes, and the game's own bars with it
@@ -31449,11 +31508,17 @@ local function Dress(f)
   -- 0.372 its window is the 17.6 the portrait needs, and it stands 191 x 48: 20 past the plate's right end (the
   -- pointed end with the teal stone), which is why the cleanse badges beside it start 18 further out (see the rows).
   if K.mn then
-    local s = 0.372
+    local A = K.art.party          -- (237) the set's own numbers
+    local s = A.s
     f.art = f:CreateTexture(nil, "ARTWORK", nil, 3)
     f.art:SetTexture(K.LK .. "party.tga")
     f.art:SetSize(512 * s, 128 * s)
-    f.art:SetPoint("TOPLEFT", f.disc, "CENTER", -58.7 * s, 69 * s)
+    f.art:SetPoint("TOPLEFT", f.disc, "CENTER", -A.cx * s, A.cy * s)
+    if K.art.gem then
+      f.lvlDot:SetTexture(K.LK .. "gem.tga")
+      if f.lvlDot.SetVertexColor then f.lvlDot:SetVertexColor(1, 1, 1, 1) end
+      f.lvlDot:SetSize(21, 21)
+    end
     f.plate:SetAlpha(0)
     for _, t in ipairs(f.edges) do t:SetAlpha(0) end
     f.ring:SetAlpha(0)

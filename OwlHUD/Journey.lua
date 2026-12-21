@@ -107,7 +107,8 @@ local function UpdateXP(e)
     local K = O.Owl and O.Owl.look
     if K and K.Shade and K.Midnight and K.Midnight() then
       local okT, fill = pcall(xpBar.GetStatusBarTexture, xpBar)
-      if okT and type(fill) == "table" then K.Shade(fill, "HORIZONTAL", K.CYAN, K.VIOLET_B, true) end
+      local line = K.art and K.art.line           -- (237) each set's own two colours
+      if okT and type(fill) == "table" then K.Shade(fill, "HORIZONTAL", line and line[1] or K.CYAN, line and line[2] or K.VIOLET_B, true) end
     end
     xpBar.bg:SetAlpha(1)
     -- the rested part: from where the bar ends, as far as it reaches
