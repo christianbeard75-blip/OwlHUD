@@ -17,6 +17,14 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 198 (Claude): clean-up items 1, 2, 4, 5 of his list. (1) Her paladin cue row (HUD.lua `OwlHUDFrame`: JUDGE + five
+  cooldowns, with NO SEAL / NO BLESSING over it) sat at BOTTOMRIGHT -251, 0, its label and half the icons off the
+  screen: lifted to y 30 once (`cuesLifted`). (4) Those icons are round now (`Round`: mask, ring, circular sweep).
+  (2) Double debuffs: the "all" group of the debuff row is off unless `rows.all` (`/owl rows all`, Settings); only
+  HARMFUL|RAID shows, large and teal with Cleanse. (5) The lone button was the whistle (an emote): it folds away with
+  the emote buttons and is on the emote ring. NOT OURS, told Christian: the row of six square icons by the seal in
+  fights and the C-F1/C-F2 buttons and cut-off strip at the right edge look like MelloUI action bars (ForeverAuras has
+  no displays saved; nothing in our files draws them). NOT yet seen in game.
 - 197 (Claude): "finish the screen". The grey sliver inside her target plate: with MelloUI's frame see-through, the
   game's own TargetFrame (its parent) showed through in places, so `F.Clamp` now clears the parent too, only when it is
   named TargetFrame or PlayerFrame; `TargetFrame.spellbar` gets `SetIgnoreParentAlpha(true)` so the target's cast bar

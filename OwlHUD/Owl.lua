@@ -14259,7 +14259,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -21173,7 +21173,16 @@ local function WhistleButton()
   wbtn = b
   return b
 end
-O.On("PLAYER_LOGIN", function() if OwlHUDDB.whistleButton then local ok, b = pcall(WhistleButton) if ok and b then b:Show() end end end)
+O.On("PLAYER_LOGIN", function() if OwlHUDDB.whistleButton and not OwlHUDDB.emoFold then local ok, b = pcall(WhistleButton) if ok and b then b:Show() end end end)
+-- (198) folded away with the emote buttons: it is an emote too, and has its place on the emote ring of her wheel
+Owl.whistleFold = function()
+  if OwlHUDDB.emoFold then
+    if wbtn then wbtn:Hide() end
+  elseif OwlHUDDB.whistleButton then
+    local ok, b = pcall(WhistleButton)
+    if ok and b then b:Show() end
+  end
+end
 local W_MACRO, W_BODY, W_ICON = "OwlWhistle", "/whistle", "INV_Misc_Flute_01"
 O.commands.whistle = function(arg)
   arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
@@ -21304,6 +21313,7 @@ function Owl.emo.Button(name)
   return b
 end
 function Owl.emo.Refresh()
+  if Owl.whistleFold then pcall(Owl.whistleFold) end
   for _, name in ipairs(Owl.emo.order) do
     -- folded away (the tidy screen, /owl emote fold): they are a ring on her wheel, not buttons on the screen
     if Owl.emo.On(name) and not OwlHUDDB.emoFold then
@@ -23332,7 +23342,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 197, 150
+local BUILD, MEDIA_BUILD = 198, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26723,6 +26733,9 @@ do
           list[#list + 1] = { def[2], ICON .. def[3], function() if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, def[1]) end end, function() return "/" .. n end, raw = true }
         end
       end
+      if OwlHUDDB.whistleButton and #list < 13 then
+        list[#list + 1] = { "Whistle", ICON .. "INV_Misc_Flute_01", function() if type(_G.DoEmote) == "function" then pcall(_G.DoEmote, "WHISTLE") end end, function() return "/whistle" end, raw = true }
+      end
       list[#list + 1] = { "Back", ICON .. "INV_Misc_QuestionMark", function() W.Page("main") end, function() return "to her wheel" end, raw = true, stay = true }
       W.list = list
     else
@@ -29288,6 +29301,9 @@ function R.Apply()
   local dp, dr, dx, dy = Where("debuffs")
   local okB = Put("buffs", on, bp, UIParent, br, bx, by)
   local okD = Put("debuffs", on, dp, UIParent, dr, dx, dy)
+  -- (198) a debuff your cure takes off stood twice, large and teal and again small and red: the small row of all
+  -- debuffs is off unless asked for (/owl rows all). The game cannot be asked for "all but the curable ones".
+  if okD and R.made.debuffs then Try(R.made.debuffs.SetAuraGroupEnabled, R.made.debuffs, "all", DB().all == true) end
   -- under her target plate, while her plates are the ones standing
   local plate = rawget(_G, "OwlHUDTargetPlate")
   local plates = type(OwlHUDDB.frames) == "table" and OwlHUDDB.frames.takeover == true and OwlHUDDB.frames.on ~= false
@@ -29358,7 +29374,12 @@ end)
 
 O.commands.rows = function(arg)
   local cmd = tostring(arg or ""):lower():match("^%s*(%S*)")
-  if cmd == "reset" then
+  if cmd == "all" then
+    if Fighting() then Print("not in a fight. Try again when it is over.") return end
+    DB().all = not DB().all
+    R.Apply()
+    Print(DB().all and "every debuff shows, small and red, under the ones your cure takes off (those will show twice)." or "only the debuffs your cure takes off show now.")
+  elseif cmd == "reset" then
     if Fighting() then Print("not in a fight. Try again when it is over.") return end
     DB().pos = nil
     R.Apply()
@@ -29380,7 +29401,11 @@ O.commands.rows = function(arg)
   end
 end
 O.commands.rowstoggle = function() O.commands.rows(DB().on == true and "off" or "on") end
-if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buff rows", { { "Her buff and debuff rows", "rowstoggle", function() return DB().on == true end } } } end
+O.commands.rowsall = function() O.commands.rows("all") end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buff rows", {
+  { "Her buff and debuff rows", "rowstoggle", function() return DB().on == true end },
+  { "Debuffs her cure cannot take off, too (small)", "rowsall", function() return DB().all == true end },
+} } end
 end)() end
 
 -- ---- her controller bar: twin constellations ----

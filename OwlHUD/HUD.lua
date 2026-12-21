@@ -338,9 +338,45 @@ local function Start()
   end)
 end
 
+-- Her round look for the cue icons (once her pictures are there): each picture cut round, a ring round it, the
+-- cooldown swept as a circle. The rest of the screen went round on 20 Dec; these were the last square ones of hers.
+local function Round()
+  local K = O.Owl and O.Owl.look
+  if not (K and K.Ready and K.Ready()) then return end
+  local all = { judge }
+  for i = 1, #small do all[#all + 1] = small[i] end
+  for _, b in ipairs(all) do
+    if not b.round then
+      b.round = true
+      pcall(function()
+        local size = b == judge and 56 or 30
+        local mask = b:CreateMaskTexture()
+        mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetPoint("CENTER", b.tex, "CENTER", 0, 0)
+        mask:SetSize(size * 1.1, size * 1.1)
+        b.tex:AddMaskTexture(mask)
+        local ring = b:CreateTexture(nil, "OVERLAY")
+        ring:SetTexture(K.LK .. "ring.tga")
+        ring:SetPoint("CENTER", b, "CENTER", 0, 0)
+        ring:SetSize(size * 1.32, size * 1.32)
+        if ring.SetVertexColor then ring:SetVertexColor(0.72, 0.66, 1, 0.9) end
+        if b.cd.SetSwipeTexture then b.cd:SetSwipeTexture(K.LK .. "dot.tga") end
+        if b.cd.SetUseCircularEdge then b.cd:SetUseCircularEdge(true) end
+      end)
+    end
+  end
+end
+
 O.On("PLAYER_LOGIN", function()
   local _, class = UnitClass("player")
   if class ~= "PALADIN" then root:Hide(); return end
+  -- hard against the bottom edge its label and half its icons were off the screen: lifted clear, once
+  local p = OwlHUDDB.pos
+  if type(p) == "table" and not OwlHUDDB.cuesLifted and type(p[1]) == "string" and p[1]:find("BOTTOM") and type(p[4]) == "number" and p[4] < 30 then
+    p[4] = 30
+    OwlHUDDB.cuesLifted = true
+  end
+  O.Try("round cues", Round)
   if OwlHUDDB.pos then
     root:ClearAllPoints()
     root:SetPoint(OwlHUDDB.pos[1], UIParent, OwlHUDDB.pos[2], OwlHUDDB.pos[3], OwlHUDDB.pos[4])
