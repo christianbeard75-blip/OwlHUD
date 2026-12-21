@@ -14263,7 +14263,7 @@ local function BuildSettings(page)
     { "Text and boxes", { "bubble", "text-", "text+", "talkcolour", "notices", "entertoggle", "itemgettoggle", "itemget" } },
     { "Roost box", { "boxtoggle", "boxborderpick", "boxbackpick", "boxdimnext", "boxauto", "boxweather", "status", "moonphase", "fortunesky", "fortunestars", "star", "cardstoggle", "branch" } },
     { "Menus", { "roostlook", "menutoggle", "menuborderpick", "menubackpick", "menumatch", "pausedim" } },
-    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "racebar", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "tipstoggle", "namestoggle", "arttoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
+    { "Your screen", { "tidytoggle", "padbartoggle", "framestake", "rowstoggle", "rowsall", "framestoggle", "framesgame", "aurastoggle", "aurastake", "compasstoggle", "heartstoggle", "dialtoggle", "worldtips", "unittips", "quiet", "emofold", "gamecds", "tucktoggle", "xptoggle", "racebar", "remindtoggle", "maptoggle", "chattoggle", "partytoggle", "partysample", "sidesfight", "tipstoggle", "namestoggle", "arttoggle", "classic", "sides", "selfbar", "questmark", "gather", "titles", "zonequiet", "titletest", "barstyle", "mark", "marksize", "markstyle", "friendmark", "friendmarkstyle", "foemark", "foemarksize", "foemarklook", "foemarkclass" } },
     { "Map icons", { "spotstoggle", "spotsmap", "spotsmini", "spotkills", "spotseen", "spotloot", "spotobj", "spotarea", "spotfriends", "flockpins", "maptoggle", "herbs" } },
     { "Living details", { "lifetoggle", "lifestrike", "lifeglance", "lifenight", "lifeweather", "lifemood", "lifespirit", "liferune", "lifemolt", "lifefriends", "lifecamp", "reacttoggle", "lifetour", "reactall", "molt" } },
     { "Friends", { "social", "friendowl", "farowls", "notestoggle", "bantertoggle", "awardstoggle", "sostoggle", "layertoggle", "pricetoggle", "ledger", "rivalnext", "crown", "bosses", "wants", "prep", "version", "planpins" } },
@@ -21459,7 +21459,20 @@ function Owl.auraTips.IsAura(tip)
       local owner = tip:GetOwner()
       world = owner == nil or owner == UIParent or owner == rawget(_G, "WorldFrame")
     end)
-    if world then
+    -- (236) "i lost my tool tip when hovering over enemies and stuff": the tidy screen switched these boxes off, all
+    -- of them (3,420 closed by then). A creature's or a person's box is let through again (/owl unittips, Settings):
+    -- its name, level and kind are worth a glance before a pull. Boxes for things (a mailbox, a herb, a door) stay
+    -- shut, and in a fight nothing comes up, as before: the target plate says it there.
+    local unit = false
+    if world and OwlHUDDB.unitTips ~= false then
+      pcall(function()
+        local _, u = tip:GetUnit()
+        if type(u) == "string" then unit = true
+        elseif u == nil and type(UnitExists) == "function" and Plain(UnitExists("mouseover")) then unit = true end
+      end)
+      if unit then OwlHUDDB.tipsUnit = (tonumber(OwlHUDDB.tipsUnit) or 0) + 1 end
+    end
+    if world and not unit then
       OwlHUDDB.tipsWorld = (tonumber(OwlHUDDB.tipsWorld) or 0) + 1
       return true, "names something in the world, with the controller in your hands"
     end
@@ -23346,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 235, 234
+local BUILD, MEDIA_BUILD = 236, 234
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30334,12 +30347,18 @@ O.commands.worldtips = function()
   OwlHUDDB.worldTips = OwlHUDDB.worldTips == false
   O.Print(OwlHUDDB.worldTips and "boxes naming things in the world: |cff40ff40shown|r, as the game does." or "boxes naming things in the world: |cffff4040hidden|r while the controller is in your hands. The mouse still shows them.")
 end
+O.commands.unittips = function()
+  OwlHUDDB.unitTips = OwlHUDDB.unitTips == false
+  O.Print(OwlHUDDB.unitTips and "the box naming a creature or a person you point at: |cff40ff40shown|r out of a fight (name, level, kind). Boxes for things stay as the line above them says."
+    or "the box naming a creature or a person: |cffff4040hidden|r with the other world boxes while the controller is in your hands.")
+end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Tidy screen", {
     { "Tidy screen: one home for each thing", "tidytoggle", function() return OwlHUDDB.tidy == true end },
     { "Hearts and magic meter", "heartstoggle", function() return OwlHUDDB.hearts ~= false end },
     { "Clock and wallet by the hearts", "dialtoggle", function() return OwlHUDDB.dial ~= false end },
     { "World name boxes on controller", "worldtips", function() return OwlHUDDB.worldTips ~= false end },
+    { "Name box for enemies and people", "unittips", function() return OwlHUDDB.unitTips ~= false end },
     { "Quiet in a fight", "quiet", function() return OwlHUDDB.quiet ~= false end },
     { "Emote buttons on screen", "emofold", function() return not OwlHUDDB.emoFold end },
     { "The game's square cooldown icons", "gamecds", function() return O.GameCDsOn and O.GameCDsOn() or false end },

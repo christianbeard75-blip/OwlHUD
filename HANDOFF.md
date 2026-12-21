@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 236 (Claude): "i lost my tool tip when hovering over enemies and stuff could u make me one". Cause, read from his
+  saved settings: the tidy screen set `worldTips = false`, which closes every box naming something in the world while
+  the controller is in his hands (`tipsWorld` 3,420 closed). Now a creature's or a person's box is let through out of
+  a fight (`tip:GetUnit()` names a unit, or a mouseover unit exists): `OwlHUDDB.unitTips ~= false`, `/owl unittips`,
+  Settings line under Tidy screen; counted in `OwlHUDDB.tipsUnit`. Boxes for things stay shut; in a fight nothing
+  comes up, as before. The box is the game's own in her tooltip colours (Owl.tips). NOT yet seen.
 - 235 (Claude): "for now try to match the color scheme on some elements like chat box". 234 was SEEN first (he had
   restarted): the feathered plate, the ornate minimap ring with its N, the star sockets and the sky behind chat and
   quests all stand where the mock put them. The plain boxes still had one thin gold line, so with Midnight on they
