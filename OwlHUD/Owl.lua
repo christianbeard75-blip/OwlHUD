@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 216, 150
+local BUILD, MEDIA_BUILD = 217, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -29605,8 +29605,19 @@ local function Star(parent)
   b.push:Hide()
   b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 2, -2)
+  -- (217) "a x and all that look close to each other": the four letters were bare, each at its star's upper left
+  -- corner, so two of them stood almost side by side between stars. Each letter now sits on a small disc of its own
+  -- button's colour on the OUTER edge of its star (Y over the top one, B right of the right one, A under the bottom
+  -- one, X left of the left one), as far from the other three as the diamond allows, and its star wears a ring of
+  -- that colour while the set is held.
+  b.keyDot = b:CreateTexture(nil, "OVERLAY", nil, 5)
+  b.keyDot:SetSize(20, 20)
+  b.keyDot:SetPoint("CENTER", b, "TOPLEFT", 0, 0)
+  b.keyDot:SetColorTexture(0, 0, 0, 0)
+  b.keyDot:Hide()
   b.key = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  b.key:SetPoint("TOPLEFT", b, "TOPLEFT", -3, 3)
+  pcall(b.key.SetFont, b.key, "Fonts\\FRIZQT__.TTF", 11, "")
+  b.key:SetPoint("CENTER", b.keyDot, "CENTER", 0, 0)
   b.key:Hide()
   return b
 end
@@ -29618,6 +29629,7 @@ local function Dress(b)
   b.back:SetTexture(K.LK .. "badge.tga")
   if b.back.SetVertexColor then b.back:SetVertexColor(1, 1, 1, 1) end
   b.rim:SetTexture(K.LK .. "ring.tga")
+  b.keyDot:SetTexture(K.LK .. "dot.tga")
   b.push:SetTexture(K.LK .. "glow.tga")
   if b.push.SetBlendMode then b.push:SetBlendMode("ADD") end
   if b.push.SetVertexColor then b.push:SetVertexColor(1, 0.86, 0.45, 0.9) end
@@ -29662,14 +29674,25 @@ for n = 1, 4 do
     local b = Star(g)
     b:SetPoint("CENTER", g, "CENTER", spots[i][1], spots[i][2])
     local letter = LETTER[i]
-    if letter then b.key:SetText(letter[1]) b.key:SetTextColor(letter[2], letter[3], letter[4]) end
+    if letter then
+      local dir = PLACE[(i - 1) % 4 + 1]
+      local dx, dy = dir[1] / D, dir[2] / D
+      -- X is the left star, and straight to its left stands the D-pad's right star, six away: its disc would lie
+      -- on that star ("over lapping on other circles"). So X's goes up and to the left, into open ground.
+      if dx < 0 then dx, dy = -0.72, 0.72 end
+      b.keyDot:ClearAllPoints()
+      b.keyDot:SetPoint("CENTER", b, "CENTER", dx * (S / 2 + 1), dy * (S / 2 + 1))
+      if b.keyDot.SetVertexColor then b.keyDot:SetVertexColor(letter[2], letter[3], letter[4], 1) end
+      b.key:SetText(letter[1])
+      b.key:SetTextColor(letter[2], letter[3], letter[4])
+    end
     g.stars[i] = b
   end
   if set.label then
     -- (216) "the letters for buttons kinda look confusing for which it goes to": the trigger's name was small and
     -- loose under the gap between a set's two diamonds. It is larger now and stands in the middle of a bracket that
     -- runs under the whole set, end to end, so each name plainly holds its own two diamonds. Gold while held.
-    local y, x, gap = -(D + S / 2 + 10), GAP + D + S / 2, n == 4 and 44 or 20
+    local y, x, gap = -(D + S / 2 + 16), GAP + D + S / 2, n == 4 and 44 or 20
     g.label = g:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     pcall(g.label.SetFont, g.label, "Fonts\\FRIZQT__.TTF", n == 4 and 18 or 13, "OUTLINE")
     g.label:SetPoint("CENTER", g, "CENTER", 0, y)
@@ -29713,8 +29736,16 @@ local function Light()
     local c = on and GOLD or LILAC
     for _, line in ipairs(g.lines) do pcall(line.SetColorTexture, line, c[1], c[2], c[3], on and 0.9 or 0.3) end
     for i, b in ipairs(g.stars) do
-      if b.rim.SetVertexColor then b.rim:SetVertexColor(c[1], c[2], c[3], 1) end
-      b.key:SetShown(on and LETTER[i] ~= nil)
+      local letter = on and LETTER[i] or nil
+      if b.rim.SetVertexColor then
+        if letter then b.rim:SetVertexColor(letter[2], letter[3], letter[4], 1) else b.rim:SetVertexColor(c[1], c[2], c[3], 1) end
+      end
+      b.key:SetShown(letter ~= nil)
+      b.keyDot:SetShown(letter ~= nil)
+      -- on her disc the letter is dark; without her pictures there is no disc, and the letter keeps its colour
+      if letter then
+        if b.dressed then b.key:SetTextColor(0.05, 0.04, 0.13) else b.key:SetTextColor(letter[2], letter[3], letter[4]) end
+      end
     end
     if g.label then g.label:SetTextColor(c[1], c[2], c[3], on and 1 or 0.9) end
     for _, line in ipairs(g.bracket) do pcall(line.SetColorTexture, line, c[1], c[2], c[3], on and 1 or 0.6) end

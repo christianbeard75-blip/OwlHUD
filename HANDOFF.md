@@ -17,6 +17,11 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 217 (Claude): he meant the A/B/X/Y letters ("a x and all that look close to each other", "over lapping on other
+  circles"), though he likes 216's LT/RT brackets. Each letter now sits dark on a disc of its button's colour
+  (`b.keyDot`, lk_dot 20) on the outer edge of its own star: Y over the top star, B right of the right one, A under
+  the bottom one, X up and to the left of the left one (straight left is the D-pad's right star). The star's ring
+  takes the button's colour while its set is held. The bracket sits 6 lower to clear A's disc. NOT yet seen.
 - 216 (Claude): controller bar, "the letters for buttons kinda look confusing for which it goes to": each trigger's
   name (LT, RT, LT+RT) is larger (FRIZQT 13 outline; 18 on the small both-triggers set) and stands in the middle of
   a bracket under its whole set (`g.bracket`, four lines), lilac at rest and gold while held. NOT yet seen.
