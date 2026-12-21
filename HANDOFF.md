@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 211 (Claude): 209's level circle SEEN on his plate (44 in a gold ring, clear). Chat still small after 210: the
+  size took but MelloUI's layout holds `ChatFrame1` at scale 0.5 (its saved UIModifications.positions for Owlishi:
+  `ChatFrame1{relPoint:BOTTOMLEFT,scale:0.5,x:308.6,y:252.4}`). `C.Place()` sets scale 1 as well, and `C.Held()` looks
+  twice a second and puts it back when another interface has moved or shrunk it (`C.moved` counts); `/owl chat free`
+  stops that. MelloUI also has a Chat module of its own (settings Chat.view=minimal); not touched. NOT yet seen.
+  (Do not print MelloUI's SavedVariables to the console again: one line of it is tens of thousands of characters.)
 - 210 (Claude): her chat box SEEN in his game once he unticked Chattynator by hand (plate and gold line right), but
   "super small": the game's ChatFrame1 came back about 250 by 165 with tiny letters, loose in the lower left. `C.Place()`
   (a second after her look goes on each login, and `/owl chat home`): BOTTOMLEFT 10, 80, size 400 by 280,

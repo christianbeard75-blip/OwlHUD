@@ -17,8 +17,14 @@ local function obj(name)
     if k == "SetTextColor" then return function(s, r, g, b) s._col = ("%.2f %.2f %.2f"):format(r, g, b) end end
     if k == "SetScript" then return function(s, n, fn) s["_" .. n] = fn end end
     if k == "IsMouseOver" then return function() return mouse end end
-    if k == "SetPoint" then return function(s, p, rel, _, x, y) s._on = rel and rel._name s._at = tostring(p) .. " " .. tostring(x) .. " " .. tostring(y) end end
-    if k == "SetSize" then return function(s, w, h) s._size = w .. "x" .. h end end
+    if k == "SetPoint" then return function(s, p, rel, _, x, y) s._on = rel and rel._name s._at = tostring(p) .. " " .. tostring(x) .. " " .. tostring(y) if p == "BOTTOMLEFT" then s._l, s._b = x, y end end end
+    if k == "SetSize" then return function(s, w, h) s._size = w .. "x" .. h s._w, s._h = w, h end end
+    if k == "SetScale" then return function(s, v) s._scale = v end end
+    if k == "GetScale" then return function(s) return s._scale or 0.5 end end
+    if k == "GetLeft" then return function(s) return s._l or 308 end end
+    if k == "GetBottom" then return function(s) return s._b or 252 end end
+    if k == "GetWidth" then return function(s) return s._w or 430 end end
+    if k == "GetHeight" then return function(s) return s._h or 120 end end
     if k == "CreateTexture" or k == "CreateFontString" then return function() return obj() end end
     return function() end
   end })
@@ -68,6 +74,12 @@ P(("after the reload: background %s top %s tab art %s/%s typing box art %s  butt
 P("  plate shown=" .. tostring(OwlHUDChatPlate._shown) .. " behind " .. tostring(OwlHUDChatPlate._on) .. "  tab 1 " .. tostring(ChatFrame1Tab.Text._col) .. "  tab 2 " .. tostring(ChatFrame2Tab.Text._col) .. "  typing plate=" .. tostring(ChatFrame1EditBox.owlPlate ~= nil))
 for i = 1, 12 do C.Tick() end
 P("  a second on: chat at " .. tostring(ChatFrame1._at) .. " size " .. tostring(ChatFrame1._size) .. "  letters: " .. table.concat(sized, ", "))
+P("  scale " .. tostring(ChatFrame1._scale) .. "  held=" .. tostring(C.Held()))
+ChatFrame1._scale, ChatFrame1._l = 0.5, 308                       -- another interface halves and moves it again
+for i = 1, 6 do C.Tick() end
+P("  halved and moved by another: half a second on scale " .. tostring(ChatFrame1._scale) .. " at " .. tostring(ChatFrame1._at) .. "  put back " .. tostring(C.moved) .. " time")
+OwlHUDDB.chat.free = true ChatFrame1._l = 500 for i = 1, 6 do C.Tick() end
+P("  set free and dragged: left " .. ChatFrame1._l .. "  put back " .. tostring(C.moved) .. " time") OwlHUDDB.chat.free = nil ChatFrame1._l = 10
 mouse = true C.Tick() P("  mouse over the chat: buttons " .. ChatFrame1ButtonFrame._a .. " menu " .. ChatFrameMenuButton._a .. " background " .. ChatFrame1Background._a) mouse = false
 O.commands.chattoggle() C.Tick()
 P("off: on=" .. tostring(OwlHUDDB.chat.on) .. " took=" .. tostring(OwlHUDDB.chat.took) .. "  addon list: " .. table.concat(switched, "; ") .. "  plate shown=" .. tostring(OwlHUDChatPlate._shown) .. "  tab art " .. ChatFrame1Tab.Left._a .. "  buttons " .. ChatFrame1ButtonFrame._a)
