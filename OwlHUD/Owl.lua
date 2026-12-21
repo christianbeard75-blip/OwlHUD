@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 204, 150
+local BUILD, MEDIA_BUILD = 205, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30244,17 +30244,21 @@ function M.Make()
   if not (K and K.LK) then return false end
   local parent = map:GetParent() or UIParent
   local strata, level = map:GetFrameStrata(), tonumber(Plain(map:GetFrameLevel())) or 1
+  -- (205) The rim was a filled night-blue dot behind the map, and the map's own picture was gone in the game (a flat
+  -- blue circle with only the pins): either the dot stood in front of it or the mask I set was not this game's.
+  -- Both are out: the rim is a second ring outside the gold one, and the game's own round mask is left alone.
   local back = CreateFrame("Frame", "OwlHUDMapBack", parent)
   back:SetFrameStrata(strata)
-  back:SetFrameLevel(math.max(0, level - 1))
+  back:SetFrameLevel(level + 1)
   back:SetPoint("CENTER", map, "CENTER", 0, 0)
-  back.disc = back:CreateTexture(nil, "BACKGROUND")
-  back.disc:SetTexture(K.LK .. "dot.tga")
-  back.disc:SetAllPoints()
-  back.disc:SetVertexColor(NIGHT[1], NIGHT[2], NIGHT[3], 0.96)
+  back:EnableMouse(false)
+  back.rim = back:CreateTexture(nil, "ARTWORK")
+  back.rim:SetTexture(K.LK .. "ring.tga")
+  back.rim:SetAllPoints()
+  back.rim:SetVertexColor(NIGHT[1], NIGHT[2], NIGHT[3], 0.96)
   local ring = CreateFrame("Frame", "OwlHUDMapRing", parent)
   ring:SetFrameStrata(strata)
-  ring:SetFrameLevel(level + 1)
+  ring:SetFrameLevel(level + 2)
   ring:SetPoint("CENTER", map, "CENTER", 0, 0)
   ring:EnableMouse(false)
   ring.tex = ring:CreateTexture(nil, "OVERLAY")
@@ -30289,7 +30293,7 @@ function M.Size()
   if w < 60 then w = 198 end
   if w == M.w then return end
   M.w = w
-  M.back:SetSize(w * 1.405, w * 1.405)     -- the dot's edge 13 past the map's: a night-blue rim outside the gold
+  M.back:SetSize(w * 1.255, w * 1.255)     -- the night-blue ring just outside the gold one
   M.ring:SetSize(w * 1.164 + 2, w * 1.164 + 2)   -- the ring's inside edge just past the map's
   M.plate:SetSize(math.max(120, w * 0.92), 24)
   M.plate.zone:SetWidth(math.max(60, w * 0.92 - 62))
@@ -30314,6 +30318,22 @@ local function Parts()
     add(hover, c.Tracking or c.TrackingFrame)
   end
   add(hover, rawget(_G, "GameTimeFrame"))
+  add(hover, rawget(_G, "AddonCompartmentFrame"))
+  -- (205) the addons' own round buttons on the map's edge (LibDBIcon's), found again every few seconds
+  M.iconsAt = (M.iconsAt or 0) - 1
+  if M.iconsAt <= 0 or not M.icons then
+    M.iconsAt, M.icons = 50, {}
+    if type(map) == "table" and type(map.GetChildren) == "function" then
+      local ok, kids = pcall(function() return { map:GetChildren() } end)
+      if ok then
+        for _, kid in ipairs(kids) do
+          local okN, name = pcall(kid.GetName, kid)
+          if okN and type(name) == "string" and name:find("^LibDBIcon10_") then M.icons[#M.icons + 1] = kid end
+        end
+      end
+    end
+  end
+  for _, kid in ipairs(M.icons) do add(hover, kid) end
   return quiet, hover, c, map
 end
 -- her quest plate: on Questie's own frame, above its backdrop and under its lines
@@ -30328,6 +30348,21 @@ function M.Quest(show)
     t:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.88)
     q.owlPlate = t
     q.owlEdges = Lines(q, t, "BORDER", 7)
+  end
+  if show then
+    -- (205) Questie's list stands hard against the right edge: the plate stops two short of it, its line in sight
+    local pad = 6
+    pcall(function()
+      local qr, qs = Plain(q:GetRight()), Plain(q:GetEffectiveScale())
+      local ur, us = Plain(UIParent:GetRight()), Plain(UIParent:GetEffectiveScale())
+      if type(qr) == "number" and type(ur) == "number" and type(qs) == "number" and type(us) == "number" and qs > 0 then
+        pad = math.min(6, math.floor((ur * us - qr * qs) / qs - 2))
+      end
+    end)
+    if pad ~= q.owlPad then
+      q.owlPad = pad
+      q.owlPlate:SetPoint("BOTTOMRIGHT", q, "BOTTOMRIGHT", pad, -6)
+    end
   end
   if q.owlShown == show then return end
   q.owlShown = show
@@ -30352,15 +30387,11 @@ function M.Tick()
       over = ok and Plain(v) and true or false
     end
     for _, f in ipairs(hover) do pcall(f.SetAlpha, f, over and 1 or 0) end
-    if not M.masked and type(map) == "table" and type(map.SetMaskTexture) == "function" then
-      M.masked = true
-      pcall(map.SetMaskTexture, map, "Textures\\MinimapMask")
-    end
     M.dressed = true
     M.clockAt = (M.clockAt or 0) + 1
     if M.clockAt >= 20 or not M.texted then M.clockAt, M.texted = 0, true M.Text() end
   elseif M.dressed then
-    M.dressed, M.masked = nil, nil
+    M.dressed = nil
     local quiet, hover = Parts()
     for _, f in ipairs(quiet) do pcall(f.SetAlpha, f, 1) end
     for _, f in ipairs(hover) do pcall(f.SetAlpha, f, 1) end

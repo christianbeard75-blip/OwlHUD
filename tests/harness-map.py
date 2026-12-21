@@ -20,6 +20,11 @@ local function obj(name)
     if k == "GetFrameStrata" then return function() return "LOW" end end
     if k == "GetFrameLevel" then return function() return 4 end end
     if k == "GetWidth" then return function(s) return s._w or 198 end end
+    if k == "GetRight" then return function(s) return s._right or 1433 end end
+    if k == "GetEffectiveScale" then return function() return 1 end end
+    if k == "GetName" then return function(s) return s._name end end
+    if k == "GetChildren" then return function(s) return unpack(s._kids or {}) end end
+    if k == "SetPoint" then return function(s, p, _, _, x, y) s._pt = p .. " " .. tostring(x) .. " " .. tostring(y) end end
     if k == "IsMouseOver" then return function() return mouse end end
     if k == "SetMaskTexture" then return function(s, v) s._mask = v end end
     if k == "CreateTexture" or k == "CreateFontString" then return function() return obj() end end
@@ -29,7 +34,9 @@ end
 function CreateFrame(kind, name) local f = obj(name) if name then _G[name] = f end return f end
 UIParent = obj("UIParent")
 MinimapCluster = obj("MinimapCluster") MinimapCluster.BorderTop = obj() MinimapCluster.ZoneTextButton = obj() MinimapCluster.Tracking = obj()
-Minimap = obj("Minimap") MinimapCompassTexture = obj() TimeManagerClockButton = obj() GameTimeFrame = obj() Questie_BaseFrame = obj("Questie_BaseFrame")
+Minimap = obj("Minimap") Minimap._kids = { obj("LibDBIcon10_Questie"), obj("MinimapBackdrop") } AddonCompartmentFrame = obj() UIParent._right = 1433
+unpack = unpack or table.unpack
+MinimapCompassTexture = obj() TimeManagerClockButton = obj() GameTimeFrame = obj() Questie_BaseFrame = obj("Questie_BaseFrame") Questie_BaseFrame._right = 1436
 function Plain(v) return v end
 function InCombatLockdown() return fight end
 function GetMinimapZoneText() return "Camp Kosh" end
@@ -47,7 +54,8 @@ M.Tick() P("before login: made=" .. tostring(M.back ~= nil) .. "  compass alpha 
 for _, fn in ipairs(hooks.PLAYER_LOGIN) do fn() end
 P("login: on=" .. tostring(OwlHUDDB.map.on) .. "  " .. st() .. "  took: " .. (OwlHUDDB.map.took.MinimapPanel and "panel " or "") .. (OwlHUDDB.map.took.Services and "services " or "") .. (OwlHUDDB.map.took.QuestTracker and "tracker" or ""))
 M.Tick()
-P(("dressed: ring %.0f  rim %.0f  plate %.0f x %d  zone '%s'  clock '%s'"):format(M.ring._w, M.back._w, M.plate._w, M.plate._h, tostring(M.plate.zone._text), tostring(M.plate.clock._text)))
+P(("dressed: ring %.0f  rim %.0f  plate %.0f x %d  zone '%s'"):format(M.ring._w, M.back._w, M.plate._w, M.plate._h, tostring(M.plate.zone._text)))
+P("  addon button " .. Minimap._kids[1]._a .. "  the game's backdrop " .. Minimap._kids[2]._a .. "  drawer " .. AddonCompartmentFrame._a .. "  quest plate corner: " .. tostring(Questie_BaseFrame.owlPlate._pt))
 P(("  game's: compass %s border %s zone %s clock %s  tracking %s calendar %s  mask %s"):format(MinimapCompassTexture._a, MinimapCluster.BorderTop._a, MinimapCluster.ZoneTextButton._a, TimeManagerClockButton._a, MinimapCluster.Tracking._a, GameTimeFrame._a, tostring(Minimap._mask)))
 mouse = true M.Tick() P("  mouse over the map: tracking " .. MinimapCluster.Tracking._a .. " calendar " .. GameTimeFrame._a .. " compass " .. MinimapCompassTexture._a) mouse = false
 P("  quest plate made=" .. tostring(Questie_BaseFrame.owlPlate ~= nil) .. " shown=" .. tostring(Questie_BaseFrame.owlShown))

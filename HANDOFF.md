@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 205 (Claude): 204 SEEN in his game (screenshot, Stormwind): round map in the gold ring, the plate with place and
+  time, the quest plate with its gold line, the corners tucked. Three faults mended: (1) the map's own picture was gone
+  (a flat night-blue circle with only pins): the filled dot behind the map and `SetMaskTexture("Textures\\MinimapMask")`
+  are both out; the rim is a second `lk_ring` tinted night-blue outside the gold one and the game's mask is left alone;
+  (2) the addon drawer's count ("13", `AddonCompartmentFrame`) and the addons' round buttons on the ring
+  (`LibDBIcon10_*` children of Minimap) wait for the mouse like tracking and the calendar; (3) the quest plate ran off
+  the right edge of the screen: it stops two short of it. 205 itself NOT yet seen.
 - 204 (Claude): her own minimap and quest plate (`Owl.map`, "-- ---- her minimap and her quest plate ----"; he picked
   neither mock-up, so round, as his badges: "circle shape is nice"). `OwlHUDDB.map.on` (set once on a tidy screen;
   `/owl maptoggle`, Settings "Her round minimap and quest plate"). On: MelloUI's modules MinimapPanel, Services and
