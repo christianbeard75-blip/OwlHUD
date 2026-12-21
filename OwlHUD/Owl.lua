@@ -23346,7 +23346,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 214, 150
+local BUILD, MEDIA_BUILD = 215, 150
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30737,7 +30737,9 @@ end
 -- SavePosition: it had ChatFrame1 saved at half scale and kept putting it back), what each step answered is written
 -- to OwlHUDDB.chat.diag for the next look, and if the scale still will not move the box and its letters are made
 -- twice as large instead, so at half scale they come out the size meant.
-local WANT = { x = 10, y = 80, w = 400, h = 280, font = 14 }
+-- (215) x was 10 and the game would not have it: it keeps this window 31 from the left edge (read back in
+-- chat.diag: "left=31"), so every look found it "moved" and placed it again, each placing a hitch. 31 it is.
+local WANT = { x = 31, y = 80, w = 400, h = 280, font = 14 }
 local function Read(f)
   local out = {}
   for _, key in ipairs({ "GetScale", "GetLeft", "GetBottom", "GetWidth", "GetHeight" }) do

@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 215 (Claude): 214 SEEN: her experience bar (violet, teal rested part, gold line, "Lv 44 85%" over it) and the quest
+  list's title "Quests 29 / 40" with dimmed buttons. The chat tabs could not be seen (the game fades tabs with the mouse
+  away; `chat.tabs` in SavedVariables will say). `chat.diag` from 212/213 read: every step answered, scale 1, but
+  "left=31": the game keeps ChatFrame1 31 from the left edge, so `C.Held()` found it moved and placed it again each
+  time (the hitching). `WANT.x` is 31 now. Seen too: he is grouped, and MelloUI's party frames stand over Nel's
+  speech bubble by her roost box (told him; not changed).
 - 214 (Claude): his picks 1, 2, 4 of the next list (5 is a look in a fight). (1) Her own experience bar
   (`OwlHUDDB.xpOwn`, set once on a tidy screen; `/owl xptoggle`, Settings "Her experience bar"): Journey.lua's xpBar
   re-parented to UIParent at BOTTOMLEFT 10, 12, 400 by 7, violet on night-blue with gold lines, rested part teal,
