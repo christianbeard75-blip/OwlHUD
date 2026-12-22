@@ -23506,7 +23506,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 250, 250
+local BUILD, MEDIA_BUILD = 251, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31307,7 +31307,9 @@ end
 --   the lone grey "Quests" line is folded away (one high, out of sight, each time Questie sets its height), so
 --   the list starts under the band. A zone's name (a list sorted by zone) or a folded group ("Quests +") is left.
 -- All of it is given back when the polish goes off.
-M.NAME, M.FACE, M.RAISE = "Deeds", "Fonts\\MORPHEUS.TTF", 10
+-- (251) seen in the game: in this face the small d is the round uncial one and the small s reads as an 8 beside the
+-- numbers ("Deeð8 31 / 40"), so the name is written in capitals
+M.NAME, M.FACE, M.RAISE = "DEEDS", "Fonts\\MORPHEUS.TTF", 10
 local function Title(text, back)
   if type(text) ~= "string" then return nil end
   local out, n

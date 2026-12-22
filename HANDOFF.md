@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 251 (Claude): 249 and 250 SEEN after his restart ("look"). The arch stands round Nel with Royal Eclipse behind,
+  both lanterns, coin and bag room on its plate (76 and 18), her own perch in place of the stone; the fit is right.
+  The quest list's title is above the band's line in MORPHEUS (the face exists in this game), the lilac quest
+  picture beside it, the lone "Quests" line gone and the list starting under the band. Two things seen: the small
+  round owl button (most likely `OwlHUDTalkButton`, placed by him at the old box's corner) now lies over the left
+  end of the arch's plate (told him, not moved); and in MORPHEUS the small d and s read badly ("Deeð8"), so
+  `M.NAME` is now "DEEDS" (code only, /reload). NOT yet seen: 251's capitals.
 - 250 (Claude): NEL'S ROOST, the amethyst arch (his zip `OwlHUD-Nels-Roost.zip`, ChatGPT's art; sources and its
   note in `art/amethyst-roost/`, converter `tools/convert-amethyst-roost.py`). NEW FILES, so a full game restart:
   `am_roost_arch/c1/c2/c3/lantern/perch.tga`, `marks\art4.ogg` (`K.RoostArt()`, `OwlHUDDB.artSeen4`), `m250.ogg`
