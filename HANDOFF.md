@@ -17,6 +17,15 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 247 (Claude): 246 SEEN after his restart, every piece in place (chat panel with tab pills, XP track with the level
+  in its left end and the stone on the earned end, the zone pill, the tracker panel, the Settings button with its
+  cog). SECOND BATCH ("yee next!"), all by /reload since the files are loaded: tooltips wear `am_tooltip`
+  (`tip.owlSkin`, the game's NineSlice made clear; hidden again when her tooltips are off); the game's target cast
+  bar gets `am_cast_track` behind it (`bar.owlTrack`, in F.Clamp); `K.Round(b, file)` puts her round buttons on the
+  expansion's plates with her tinted ring standing down: emote buttons and the whistle on `am_emote`, the wheel's
+  places on `am_wheel_slot`, the chosen place lit with `am_shortcut_on`. NOT yet seen. Still not wired: roost,
+  counter, meter, seal, quest_focus, divider, wheel centre, services, 20 icons; role shields, cleanse ring,
+  low-health arrows, compass strip, menu buttons, portrait/prompt rings, bevelled bar fill.
 - 246 (Claude): the expansion's FIRST BATCH is wired ("perf go ashead"). `K.More()`: Royal Amethyst in use and
   `art3.ogg` plays (`OwlHUDDB.artSeen3`). `K.Piece(f, box, name, layer, sub, x0, y0, x1, y1)` lays a picture at any
   size with its corners kept (nine textures of one file by tex coords, or three for a pill; `K.SKIN` holds each

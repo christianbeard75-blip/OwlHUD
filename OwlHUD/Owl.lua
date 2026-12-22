@@ -21149,6 +21149,7 @@ local function WhistleButton()
     b.ring = K.Tex(b, "ring", "OVERLAY")
     b.ring:SetPoint("CENTER", b, "CENTER", 0, 0) b.ring:SetSize(50, 50)
     K.Tint(b.ring, K.edge, 0.85)
+    if K.Round then K.Round(b, "emote") end          -- (247)
     b.glow:SetTexture(K.LK .. "glow.tga")
     if b.glow.SetBlendMode then b.glow:SetBlendMode("ADD") end
     b.glow:ClearAllPoints() b.glow:SetPoint("CENTER", b, "CENTER", 0, 0) b.glow:SetSize(84, 84)
@@ -21287,6 +21288,7 @@ function Owl.emo.Button(name)
     b.ring = K.Tex(b, "ring", "OVERLAY")
     b.ring:SetPoint("CENTER", b, "CENTER", 0, 0) b.ring:SetSize(50, 50)
     K.Tint(b.ring, K.edge, 0.85)
+    if K.Round then K.Round(b, "emote") end          -- (247)
     b.glow:SetTexture(K.LK .. "glow.tga")
     if b.glow.SetBlendMode then b.glow:SetBlendMode("ADD") end
     b.glow:ClearAllPoints() b.glow:SetPoint("CENTER", b, "CENTER", 0, 0) b.glow:SetSize(84, 84)
@@ -23359,7 +23361,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 246, 246
+local BUILD, MEDIA_BUILD = 247, 246
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26417,7 +26419,18 @@ do
     tab_on  = { "tab_active", 256, 64, 30, 0, 30, 0, 0.36 },
     tab_off = { "tab_idle", 256, 64, 30, 0, 30, 0, 0.36 },
     xp      = { "xp_track", 1024, 64, 60, 0, 60, 0, 0.39 },
+    tooltip = { "tooltip", 512, 256, 48, 40, 48, 40, 0.3 },          -- (247) small boxes: small corners
+    cast    = { "cast_track", 512, 32, 24, 0, 24, 0, 0.5 },
   }
+  -- (247) a round button of hers (an emote, the whistle, a place on her wheel) in the expansion's own round plate:
+  -- the plate has its rim painted on, so her tinted ring stands down. Returns true where it was done.
+  function K.Round(b, file)
+    if not K.More() or type(b) ~= "table" or not b.rim then return false end
+    b.rim:SetTexture(K.LK .. (file or "emote") .. ".tga")
+    if b.ring then b.ring:Hide() end
+    b.more = true
+    return true
+  end
   function K.Piece(f, box, name, layer, sub, x0, y0, x1, y1)
     local S = K.SKIN[name]
     if not S or not K.More() then return nil end
@@ -26950,6 +26963,7 @@ do
         b.ring = Owl.look.Tex(b, "ring", "OVERLAY")
         b.ring:SetSize(SIZE + 14, SIZE + 14)
         b.ring:SetPoint("CENTER", b, "CENTER", 0, 0)
+        if Owl.look.Round then Owl.look.Round(b, "wheel_slot") end          -- (247) the expansion's wheel place
       end
       b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       b.label:SetPoint("TOP", b, "BOTTOM", 0, W.sky and -9 or -3)
@@ -27037,6 +27051,11 @@ do
       if W.sky then
         b.glow:SetShown(on)
         Owl.look.Tint(b.ring, on and Owl.look.teal or Owl.look.edge, on and 1 or 0.75)
+        -- (247) on the expansion's plates the chosen place is the lit plate, not a teal ring
+        if b.more and b.lit ~= on then
+          b.lit = on
+          b.rim:SetTexture(Owl.look.LK .. (on and "shortcut_on.tga" or "wheel_slot.tga"))
+        end
         Owl.look.Tint(b.icon, on and { 1, 1, 1 } or Owl.look.dim, 1)
         if b.SetScale then b:SetScale(on and 1.18 or 1) end
         b:SetAlpha(on and 1 or 0.85)
@@ -29022,6 +29041,11 @@ function F.Clamp()
           local bar = rawget(g, "spellbar") or rawget(_G, "TargetFrameSpellBar")
           if type(bar) == "table" and type(bar.SetIgnoreParentAlpha) == "function" and F.castBar ~= bar then
             if pcall(bar.SetIgnoreParentAlpha, bar, true) then F.castBar = bar end
+          end
+          -- (247) Royal Amethyst's expansion: its cast track lies behind the game's cast bar
+          if type(bar) == "table" and rawget(bar, "owlTrack") == nil and type(bar.CreateTexture) == "function" then
+            local K = Owl.look
+            bar.owlTrack = K and K.Piece and K.Piece(bar, bar, "cast", "BACKGROUND", -8, -5, 4, 5, -4) or false
           end
         end
       end
@@ -31958,8 +31982,29 @@ local function Fighting() return type(InCombatLockdown) == "function" and Plain(
 local function Wanted() return DB().on == true end
 local NAMES = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2", "EmbeddedItemTooltip", "WorldMapTooltip" }
 function TT.Paint(tip)
-  if not Wanted() or type(tip) ~= "table" then return end
+  if type(tip) ~= "table" then return end
+  if not Wanted() then
+    if rawget(tip, "owlSkin") then for _, t in ipairs(tip.owlSkin) do t:Hide() end end
+    return
+  end
   local ns = rawget(tip, "NineSlice")
+  -- (247) Royal Amethyst's expansion: the tooltip is the set's own small panel, the game's box clear behind it
+  local K = Owl.look
+  if K and K.Piece and K.More and K.More() and type(tip.CreateTexture) == "function" then
+    if rawget(tip, "owlSkin") == nil then tip.owlSkin = K.Piece(tip, tip, "tooltip", "BACKGROUND", -8) or false end
+    if tip.owlSkin then
+      for _, t in ipairs(tip.owlSkin) do t:Show() end
+      if type(ns) == "table" then
+        if type(ns.SetCenterColor) == "function" then pcall(ns.SetCenterColor, ns, 0, 0, 0, 0) end
+        if type(ns.SetBorderColor) == "function" then pcall(ns.SetBorderColor, ns, 0, 0, 0, 0) end
+      elseif type(tip.SetBackdropColor) == "function" then
+        pcall(tip.SetBackdropColor, tip, 0, 0, 0, 0)
+        if type(tip.SetBackdropBorderColor) == "function" then pcall(tip.SetBackdropBorderColor, tip, 0, 0, 0, 0) end
+      end
+      TT.painted = TT.painted + 1
+      return
+    end
+  end
   if type(ns) == "table" then
     if type(ns.SetCenterColor) == "function" then pcall(ns.SetCenterColor, ns, 0.05, 0.04, 0.13, 0.95) end
     if type(ns.SetBorderColor) == "function" then pcall(ns.SetBorderColor, ns, 1, 0.82, 0.35, 0.95) end
