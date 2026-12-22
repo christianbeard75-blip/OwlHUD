@@ -20,6 +20,11 @@ local function obj()
     if k == "IsShown" then return function(self) return self._shown end end
     if k == "CreateTexture" or k == "CreateFontString" or k == "CreateMaskTexture" then return function() return obj() end end
     if k == "GetCenter" then return function() return 10, 10 end end
+    if k == "GetPoint" then return function(self) return "CENTER", "UIParent", "BOTTOMLEFT", self._px or 1700, self._py or 570 end end
+    if k == "SetPoint" then return function(self, p, rel, rp, x, y) t._calls[k] = (t._calls[k] or 0) + 1 if type(x) == "number" then self._px, self._py = x, y end end end
+    if k == "GetScale" then return function(self) return self._scale or 0.8 end end
+    if k == "SetScale" then return function(self, v) self._scale = v end end
+    if k == "GetWidth" then return function() return 260 end end
     if k == "dressed" or k == "art" or k == "eliteRing" or k == "quest" or k == "star" or k == "notch" or k == "rows" then return nil end
     return function(self, ...) t._calls[k] = (t._calls[k] or 0) + 1 end
   end })
@@ -31,7 +36,8 @@ local hide = false
 function issecretvalue(v) return type(v) == "table" and v._secret == true end
 local function S(v) if hide then return { _secret = true } end return v end
 local said = {}
-O = { Print = function(m) said[#said + 1] = m end, commands = {}, unlocked = false,
+HOOKS = {}
+O = { Print = function(m) said[#said + 1] = m end, commands = {}, unlocked = false, On = function(e, fn) HOOKS[e] = HOOKS[e] or {} table.insert(HOOKS[e], fn) end,
   Try = function(label, fn, ...) local ok, err = pcall(fn, ...) if not ok then errors[#errors + 1] = label .. ": " .. tostring(err) end end }
 function Plain(v) return v end
 function Num(v) return type(v) == "number" and v or nil end
@@ -47,14 +53,16 @@ function UnitPower(u) return S(u == "player" and 1020 or 0) end
 function UnitPowerMax(u) return u == "player" and 2260 or 0 end
 function UnitPowerType(u) return 0 end
 function UnitName(u) return u == "player" and "Owlishi" or "Defias Pillager" end
-function UnitLevel(u) return u == "player" and 42 or 41 end
+TLEVEL, TKIND, FIGHT, TPLAYER = 41, "elite", false, false
+function UnitLevel(u) return u == "player" and 42 or TLEVEL end
+function UnitIsPlayer(u) return u == "target" and TPLAYER end
 function UnitClass(u) return "Paladin", "PALADIN" end
 function UnitCanAttack(a, b) return W.hostile end
 function UnitReaction() return 2 end
-function UnitClassification() return "elite" end
+function UnitClassification() return TKIND end
 function SetPortraitTexture() end
 function UnitCastingInfo(u) if u == "player" and W.cast then return "Holy Light", nil, nil, S(T * 1000 - 500), S(T * 1000 + 2000) end end
-function InCombatLockdown() return false end
+function InCombatLockdown() return FIGHT end
 PlayerFrame, TargetFrame = obj(), obj()
 local chunk, err = loadstring(BLOCK, "frames")
 if not chunk then return "LOAD ERROR " .. tostring(err) end
@@ -80,6 +88,28 @@ O.commands.frames("move") st("being moved") O.commands.frames("move")
 O.commands.frames("off") st("off")
 O.commands.frames("on") O.commands.frames("game off") O.commands.frames("")
 out[#out + 1] = "badges made for target debuffs: " .. badges .. "   game frames reparented: " .. tostring((PlayerFrame._calls.SetParent or 0) + (TargetFrame._calls.SetParent or 0))
+-- (244) the kinds' plates: which picture, her rims standing down, the pennant, and a boss grown
+do
+  local F = Owl.frames
+  local function now(label)
+    W.target = true fire("PLAYER_TARGET_CHANGED") tick(2)
+    out[#out + 1] = ("%-34s picture=%s  her ring calls SetAlpha=%s  pennant shown=%s  grown=%s waiting=%s"):format(label, tostring(rawget(it, "artFile")),
+      tostring(it.ring._calls.SetAlpha), tostring(rawget(it, "pennant") and it.pennant._shown), tostring(rawget(it, "bossOn")), tostring(rawget(it, "bossWant"))) .. ("  scale %.2f at %.0f,%.0f"):format(it._scale or 0.8, it._px or 1700, it._py or 570)
+  end
+  if rawget(it, "art") and Owl.look.art and Owl.look.art.frame.kinds then
+    W.hostile = true
+    TKIND = "normal" now("an ordinary enemy:")
+    TKIND = "rare" now("a rare:")
+    TKIND, TPLAYER = "normal", true now("a player who can attack you:") TPLAYER = false
+    TKIND, TLEVEL = "normal", -1 now("a '??' enemy (a boss to you):")
+    TLEVEL = 41 now("back to an ordinary one:")
+    FIGHT = true TKIND = "worldboss" now("a boss targeted in a fight:")
+    FIGHT = false for _, fn in ipairs(HOOKS.PLAYER_REGEN_ENABLED or {}) do fn() end
+    out[#out + 1] = "  the fight ends: grown=" .. tostring(rawget(it, "bossOn")) .. " waiting=" .. tostring(rawget(it, "bossWant")) .. ("  scale %.2f at %.0f,%.0f; its portrait's middle on screen %.0f,%.0f (was %.0f,%.0f)"):format(it._scale, it._px, it._py, (it._px + 93) * it._scale, (it._py + 4) * it._scale, (1700 + 93) * 0.8, (570 + 4) * 0.8)
+    TKIND = "normal" now("then an ordinary enemy again:")
+    TKIND = "elite"
+  end
+end
 out[#out + 1] = "midnight art: " .. tostring(Owl.look.mn == true) .. "   plate picture: mine=" .. tostring(rawget(me, "art") ~= nil) .. " target=" .. tostring(rawget(it, "art") ~= nil)
   .. "  target turned round=" .. tostring(rawget(it, "art") and rawget(it, "art")._calls.SetTexCoord or 0) .. "  mine turned=" .. tostring(rawget(me, "art") and (rawget(me, "art")._calls.SetTexCoord or 0) or 0) .. "  target's plate picture: " .. tostring(rawget(it, "artFile"))
 for _, e in ipairs(errors) do out[#out + 1] = "ERROR " .. e end

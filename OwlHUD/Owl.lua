@@ -23359,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 243, 237
+local BUILD, MEDIA_BUILD = 244, 237
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28900,6 +28900,7 @@ local function Place()
   local homes = DB().takeover and { { me, "TOP", 0, -(10 + 41 * scale) }, { it, "CENTER", 330, -30 } } or { { me, "CENTER", -340, -200 }, { it, "CENTER", 340, -200 } }
   for _, set in ipairs(homes) do
     local f, pos = set[1], DB()[set[1].unit .. "Pos"]
+    f.bossOn, f.bossWas, f.bossWant = nil, nil, nil       -- (244) placed afresh: a boss's growth starts over
     f:SetScale(scale)
     f:ClearAllPoints()
     if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
@@ -29105,6 +29106,20 @@ local function Dress(f)
     f.plate:SetAlpha(0)
     -- an elite's ring: the spiked one, its line just outside the gold ring (0.77 of its half-width is 38.5)
     if f.eliteRing then f.eliteRing:SetTexture(K.LK .. "elite.tga") f.eliteRing:SetSize(PORT + 30, PORT + 30) end
+    -- (244) Royal Amethyst, the target's plate: a red pennant and a white skull for a player who can attack you. The
+    -- art's note puts both at 375,68 of the plate picture, 69 square, counted on the picture as it lies once turned
+    -- round (so 68 from its left), and says the pennant itself is not turned.
+    if A.kinds and f.flip then
+      local ax = 512 - 375 - 69
+      f.pennant = f:CreateTexture(nil, "OVERLAY", nil, 4)
+      f.pennant:SetTexture(K.LK .. "pennant.tga")
+      f.pennant:SetSize(69 * s, 69 * s)
+      f.pennant:SetPoint("TOPLEFT", f.art, "TOPLEFT", ax * s, -68 * s)
+      f.skull = f:CreateTexture(nil, "OVERLAY", nil, 5)
+      f.skull:SetTexture(K.LK .. "skull.tga")
+      f.skull:SetAllPoints(f.pennant)
+      f.pennant:Hide() f.skull:Hide()
+    end
     -- the tag over the far corner (ELITE, QUEST: KILL) clears the owl's horns
     if f.quest then
       local far = f.flip and "LEFT" or "RIGHT"
@@ -29122,6 +29137,43 @@ local function Tone(f, col)
 end
 
 -- who it is: asked when it changes, and now and then
+-- (244) A boss's plate is drawn a quarter larger, grown about the middle of its portrait so the face stays where it
+-- was (the art's note asks for it; done here, out of a fight only, since the plate is a button the game guards in
+-- one: asked in a fight, it waits for the fight's end). Any other target puts it back.
+function F.Boss(f, on)
+  on = on and true or false
+  if (rawget(f, "bossOn") or false) == on then f.bossWant = nil return end
+  if Fighting() then f.bossWant = on return end
+  f.bossWant = nil
+  local ok = pcall(function()
+    if on then
+      local p, rel, rp, x, y = f:GetPoint(1)
+      x, y = tonumber(Plain(x)), tonumber(Plain(y))
+      local sc = tonumber(Plain(f:GetScale()))
+      local wide = tonumber(Plain(f:GetWidth()))
+      if p ~= "CENTER" or not x or not y or not sc or not wide then return end
+      f.bossWas = { p, rel, rp, x, y, sc }
+      local dx, dy = (f.flip and 1 or -1) * (wide / 2 - 2 - PORT / 2), 4      -- the portrait's middle from the plate's
+      f:SetScale(sc * 1.25)
+      f:ClearAllPoints()
+      f:SetPoint(p, rel, rp, (x + dx) / 1.25 - dx, (y + dy) / 1.25 - dy)
+      f.bossOn = true
+    elseif rawget(f, "bossWas") then
+      local w = f.bossWas
+      f:SetScale(w[6])
+      f:ClearAllPoints()
+      f:SetPoint(w[1], w[2], w[3], w[4], w[5])
+      f.bossOn, f.bossWas = nil, nil
+    else
+      f.bossOn = nil
+    end
+  end)
+  return ok
+end
+O.On("PLAYER_REGEN_ENABLED", function()
+  local f = rawget(_G, "OwlHUDTargetPlate")
+  if type(f) == "table" and rawget(f, "bossWant") ~= nil then O.Try("boss plate", F.Boss, f, f.bossWant) end
+end)
 local function Who(f)
   local unit = f.unit
   Dress(f)
@@ -29151,6 +29203,8 @@ local function Who(f)
       f.lvl:SetTextColor(1, 0.82, 0.32)
     end
     local kind = Ask("UnitClassification", "target")
+    -- (244) an enemy whose level the game will not show you ("??") is a boss to you, whatever it is filed under
+    if hostile and type(lvl) == "number" and lvl <= 0 then kind = "worldboss" end
     -- (230) the kind that hits harder, made plain
     local KIND = { elite = { "ELITE", "ff9a33", 1, 0.6, 0.2 }, rareelite = { "RARE ELITE", "ff9a33", 1, 0.6, 0.2 },
       rare = { "RARE", "c0d8ff", 0.75, 0.85, 1 }, worldboss = { "BOSS", "ff4040", 1, 0.25, 0.25 } }
@@ -29168,6 +29222,18 @@ local function Who(f)
         f.artFile = file
         f.art:SetTexture(Owl.look.LK .. file .. ".tga")
       end
+      -- (244) The kinds' plates were redrawn (ChatGPT, 22 Dec, "so it apparent"): each has its own ring round the
+      -- face (orange with horns: elite; ice-blue with diamonds: rare; magenta and spiked, a crown on the owl: boss;
+      -- red with crossed swords: a player who can attack you). Its note: no rim of hers over them. So on a kind's
+      -- plate her tinted ring and her spiked ring stand down; an ordinary enemy keeps the red ring on the plain plate.
+      local special = file ~= "frame"
+      f.ring:SetAlpha(special and 0 or 1)
+      if special and f.eliteRing then f.eliteRing:Hide() end
+      -- a hostile player: the red pennant with the white skull hangs under the plate by the owl
+      local pvp = file == kinds.pvp
+      if rawget(f, "pennant") then f.pennant:SetShown(pvp) f.skull:SetShown(pvp) end
+      -- a boss: the whole plate a quarter larger, about its portrait
+      F.Boss(f, kind == "worldboss" and k ~= nil)
     end
     for _, t in ipairs(f.edges) do
       if t.flat then t:SetHeight(k and 2 or 1) else t:SetWidth(k and 2 or 1) end

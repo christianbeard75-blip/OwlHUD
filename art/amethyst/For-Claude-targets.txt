@@ -1,0 +1,6 @@
+OwlHUD | Royal Amethyst | Selected target art
+Use these four replacements in the existing Royal Amethyst set. No additional rim overlays. Elite horns, rare diamonds, boss C Void Tyrant, PvP crossed swords.
+All plates are 512 x 128. Portrait center (64,64), radius 49. Mirror plate artwork for targets. Keep text upright. Owl crest starts after x400.
+Boss only: scale the whole assembled target frame to 125% about its portrait center, including portrait, bars, cast line, level and text. Reset to 100% for other types. Check spacing in game. This is a display setting for Claude to implement.
+Hostile players: preserve white skull over red pennant as separate layers at (375,68), 69 x 69 in mirrored plate coordinates. Do not mirror the banner. Keep other enemy types clear of PvP badges.
+Art only. Convert with alpha and restart game after adding new assets.

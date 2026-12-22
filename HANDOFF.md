@@ -17,6 +17,17 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 244 (Claude, art by ChatGPT): `OwlHUD-Final-Targets.zip`: the four kind plates redrawn "so it apparent" (elite: an
+  orange ring with horns; rare: ice-blue with diamonds; boss: magenta, spiked, a crowned owl, trim along the body;
+  pvp: red with crossed swords), same names, 512 x 128, window still 63.5,63.5 r 49, crest from 420 (boss 330).
+  Converted over `am_frame_elite/rare/boss/pvp.tga` (the PC's four were verified as the ones from 237 first; sources
+  and its note in `art/amethyst/`, `For-Claude-targets.txt`). Its note, done in code: no rim of hers over a kind's
+  plate (her tinted ring's alpha 0 and the spiked ring hidden while `f.artFile ~= "frame"`); a hostile player gets
+  `am_pennant` + `am_skull` under the plate (69 x 69 at 68,68 of the turned picture, shown only on the pvp plate);
+  a boss's whole plate is 1.25 larger about its portrait (`F.Boss(f, on)`: scale and point changed out of a fight
+  only, `f.bossWant` waits for PLAYER_REGEN_ENABLED, `Place()` forgets it). A "??" enemy (level <= 0) counts as a
+  boss. Rig: harness-frames now has O.On, a movable target and the kinds. NOT yet seen. The four pictures are
+  existing files changed in place: a /reload may show them, a full restart surely does.
 - 243 (Claude): 242 SEEN and it DRAWS: on a targeted Young Paletusk the gold line stands round the painted bar and
   the level circle "36" at its left end. So the rule for nameplates in this game is settled: a child of the PLATE,
   `SetAllPoints(skeleton bar)`, bar level + 3, pieces anchored to the skeleton bar and moved by `N.Lay`'s offsets.
