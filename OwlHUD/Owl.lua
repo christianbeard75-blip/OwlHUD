@@ -23359,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 240, 237
+local BUILD, MEDIA_BUILD = 241, 237
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31894,11 +31894,23 @@ local function Over(plate)
   -- (the bar cuts off whatever of its children stands outside it, and her line and circle stand outside it). What is
   -- known to show in this game is MelloUI's own way, read from its Nameplates.lua: a layer frame that is a child of
   -- the plate's UNIT FRAME, laid over the unit frame, five levels above the bar, its pieces anchored to the bar.
-  local uf = rawget(plate, "UnitFrame")
-  o = CreateFrame("Frame", nil, uf)
-  o:SetAllPoints(uf)
-  pcall(function() o:SetFrameLevel((tonumber(Plain(bar:GetFrameLevel())) or 1) + 5) end)
+  -- (241) What the game said when asked (240's probe, read off his screen 22 Dec): the plate's unit frame and all
+  -- in it, its health bar and hers with them, are "shown" but NOT IN SIGHT. The nameplate you see is drawn by the
+  -- game itself, not by those frames: they are a skeleton that is never painted. So nothing hung on the unit frame
+  -- can ever show (229), and the skeleton's bar is not where the painted bar is (223: hers stood above it).
+  -- 223's shot gives the difference, measured on two plates: the painted bar's middle is 11 below the skeleton
+  -- bar's middle and 1 to the left; it is 117 x 16 on an ordinary plate and 122 x 18 on your target's. So hers is a
+  -- child of the PLATE again (which is in sight), and its pieces hang on a box of her own laid where the painted
+  -- bar is. The level circle and the quest disc stand just clear of the bar's ends, since the game paints its bar
+  -- over anything of hers that it covers.
+  o = CreateFrame("Frame", nil, plate)
+  o:SetAllPoints(plate)
+  pcall(function() o:SetFrameLevel((tonumber(Plain(plate:GetFrameLevel())) or 1) + 10) end)
   o:EnableMouse(false)
+  o.box = CreateFrame("Frame", nil, o)
+  o.box:SetSize(117, 16)
+  o.box:SetPoint("CENTER", bar, "CENTER", -1, -11)
+  bar = o.box                                   -- every piece below hangs on her box, not on the skeleton's bar
   o.edges = {}
   for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true, 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", true, 0, -1 }, { "TOPLEFT", "BOTTOMLEFT", false, -1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", false, 1, 0 } }) do
     local t = o:CreateTexture(nil, "OVERLAY")
@@ -31911,7 +31923,7 @@ local function Over(plate)
   end
   o.lvlDot = o:CreateTexture(nil, "OVERLAY", nil, 2)
   o.lvlDot:SetSize(24, 24)
-  o.lvlDot:SetPoint("CENTER", bar, "LEFT", -4, 0)
+  o.lvlDot:SetPoint("CENTER", bar, "LEFT", -11, 0)
   if art then o.lvlDot:SetTexture(K.LK .. "dot.tga") o.lvlDot:SetVertexColor(NIGHT[1], NIGHT[2], NIGHT[3], 1)
   else o.lvlDot:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 1) end
   o.lvlRing = o:CreateTexture(nil, "OVERLAY", nil, 3)
@@ -31924,7 +31936,7 @@ local function Over(plate)
   o.lvl:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
   o.questDot = o:CreateTexture(nil, "OVERLAY", nil, 2)
   o.questDot:SetSize(22, 22)
-  o.questDot:SetPoint("CENTER", bar, "RIGHT", 6, 0)
+  o.questDot:SetPoint("CENTER", bar, "RIGHT", 12, 0)
   -- (234) Midnight: the quest disc is its own gold picture, and an elite's ring is the spiked one
   local mn = art and K.mn == true
   if mn then o.questDot:SetTexture(K.LK .. "quest.tga") o.questDot:SetVertexColor(1, 1, 1, 1)
@@ -31967,6 +31979,11 @@ function N.Fill(unit, deep)
   end
   o.unit = unit
   local mine = Ask("UnitIsUnit", unit, "target") == true
+  -- (241) the game paints your target's bar a little larger: her box follows
+  if o.box and o.boxMine ~= mine then
+    o.boxMine = mine
+    o.box:SetSize(mine and 122 or 117, mine and 18 or 16)
+  end
   local threat = Ask("UnitThreatSituation", "player", unit)
   local c = (threat == 3 and RED) or ((threat == 2 or threat == 1) and ORANGE) or GOLD
   local wide = mine and 2 or 1
@@ -32074,12 +32091,17 @@ function N.Probe(quiet)
   if not quiet then for _, line in ipairs(out) do O.Print(line) end end
   return out
 end
-O.commands.npprobe = function() O.Try("her nameplate probe", N.Probe) end
+O.commands.npprobe = function(arg)
+  if tostring(arg or ""):lower():find("auto") then N.probeAuto, N.probed = true, 0 O.Print("I will say what the next enemy's nameplate is made of.") return end
+  O.Try("her nameplate probe", N.Probe)
+end
 -- (240) 239 asked only if the plate was there at the instant of targeting, and said nothing when it was not (seen:
 -- a Young Paletusk targeted, its plate up, not one line). Now the wish is kept: the question is put as soon as the
 -- target has a plate, and after four seconds without one it says so, with what the game answered.
+-- (241) It has answered (see Over): no longer asked by itself. /owl npprobe asks it of the target, /owl npprobe auto
+-- has it ask again on the next enemy targeted.
 O.On("PLAYER_TARGET_CHANGED", function()
-  if not Wanted() or (N.probed or 0) >= 2 then N.wantProbe = nil return end
+  if not Wanted() or not N.probeAuto or (N.probed or 0) >= 1 then N.wantProbe = nil return end
   N.wantProbe = Ask("UnitCanAttack", "player", "target") == true and 0.8 or nil
 end)
 O.On("NAME_PLATE_UNIT_ADDED", function(unit)

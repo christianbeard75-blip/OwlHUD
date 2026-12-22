@@ -65,16 +65,18 @@ units.nameplate1 = { attack = true, level = 12 } fire("NAME_PLATE_UNIT_ADDED", "
 do  -- (239, 240) the question put to the game about the target's plate
   local function nps() local n, first = 0, nil for _, m in ipairs(said) do if tostring(m):sub(1, 2) == "np" then n = n + 1 first = first or m end end return n, first end
   local n0 = nps()
+  O.commands.npprobe("auto")
   units.target = { attack = true, level = 38 } plates.target = nil
   fire("PLAYER_TARGET_CHANGED") N.driver._OnUpdate(nil, 0.5) N.driver._OnUpdate(nil, 0.5)
   S("probe: targeted, no plate yet, one second on: lines " .. (nps() - n0))
   plates.target = plates.nameplate2 N.driver._OnUpdate(nil, 0.1)
   local n1 = nps() S("  its plate arrives: lines " .. (n1 - n0) .. "  kept " .. tostring(#OwlHUDDB.names.probe) .. "  last: " .. tostring(said[#said]):sub(1, 60))
   for i = 1, 4 do N.driver._OnUpdate(nil, 0.5) end S("  no second saying for the same target: lines " .. (nps() - n1))
-  plates.target = nil fire("PLAYER_TARGET_CHANGED") for i = 1, 10 do N.driver._OnUpdate(nil, 0.5) end
-  local n2 = nps() S("  a target that never gets a plate, five seconds: lines " .. (n2 - n1) .. "  says: " .. tostring(said[#said - 1]):sub(1, 70))
   plates.target = plates.nameplate1 fire("PLAYER_TARGET_CHANGED") for i = 1, 4 do N.driver._OnUpdate(nil, 0.5) end
-  S("  a third target this session: lines " .. (nps() - n2))
+  local n2 = nps() S("  the next target (asked for once only): lines " .. (n2 - n1))
+  O.commands.npprobe("auto") plates.target = nil fire("PLAYER_TARGET_CHANGED") for i = 1, 10 do N.driver._OnUpdate(nil, 0.5) end
+  S("  asked again, a target that never gets a plate, five seconds: lines " .. (nps() - n2) .. "  says: " .. tostring(said[#said - 1]):sub(1, 70))
+  S("  her box on a plate: " .. tostring(rawget(o2, "box") ~= nil) .. "  sized for a target/another: " .. tostring(rawget(o2, "box") and o2.box._w) .. " / " .. tostring(rawget(o1, "box") and o1.box._w))
   units.target, plates.target = nil, nil
 end
 fight = true O.commands.namestoggle() S("toggle in a fight: on=" .. tostring(OwlHUDDB.names.on)) fight = false

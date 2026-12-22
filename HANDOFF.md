@@ -17,6 +17,16 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 241 (Claude): the nameplate answer. 240's probe printed (read off his screen): every frame under the plate's
+  UnitFrame, its health bar and hers included, is `shown=y seen=n` (IsVisible false), effective scale 0.74 on a
+  target. THE NAMEPLATE YOU SEE IS PAINTED BY THE GAME, NOT BY THOSE FRAMES: they are a skeleton. So anything
+  parented under UnitFrame never shows (229, MelloUI's pattern), a child of the bar never shows (226), and a child of
+  the plate anchored to the skeleton's bar shows in the wrong place (223). From 223's screenshot, on two plates: the
+  painted bar's middle is 11 below and 1 left of the skeleton bar's middle; painted size 117 x 16 (122 x 18 on the
+  target). `Over()` now makes hers a child of the plate with `o.box` laid there, and every piece hangs on the box
+  (level circle 11 left of its end, quest disc 12 right: the game paints its bar over hers). `N.Fill` sizes the box
+  for the target. The probe no longer runs by itself (`/owl npprobe`, `/owl npprobe auto`). NOT yet seen: expect to
+  nudge the 11 / 117 x 16 by a unit or two from the next shot.
 - 240 (Claude): 239 SEEN loaded, and its probe said nothing with a Young Paletusk targeted and its plate up. The
   probe only ran if `PlateOf("target")` answered at the instant of targeting and was silent otherwise. Now the wish is
   kept (`N.wantProbe`) and the driver puts the question once the target has a plate, or after four seconds says
