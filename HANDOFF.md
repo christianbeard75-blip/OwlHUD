@@ -17,6 +17,20 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 249 (Claude): "lets fix where it says quest on screen and name it something else in diff font". Seen on a
+  screenshot: the expansion's tracker panel has a line under its header band and it ran through the title, and
+  "Quests" stood twice (the title, and the grey name of the one group all quests share: this Questie's
+  `TrackerUtils._GetZoneName` returns `l10n("Quests")` when the list is not sorted by zone). In `M.Polish`: the
+  title reads `M.NAME` ("Deeds  32 / 40"; "Deeds +" folded) in `M.FACE` (Fonts\MORPHEUS.TTF, same size, set after
+  each of Questie's SetFont + SetText through the SetText hook; `M.faceWas` to give it back); the label is now
+  taken from `Questie_HeaderFrame.trackedQuests.label` (the region search is the fallback); with `K.More()` the
+  small picture `Questie_HeaderFrame.questieIcon` is raised `M.RAISE` = 10 (its SetPoint is hooked, since Questie
+  re-anchors it at each drawing; the title and the fold button hang from it) and wears `am_icon_quest` in lilac
+  (`M.iconWas`); the lone group line (`linePoolN`, mode "zone", text exactly "Quests") is folded to 1 high with its
+  word clear and its button hidden, through a hook on each line's SetHeight (`line.owlHook`, `line.owlFolded`).
+  "Quests +" and zone names are left. All given back when the polish goes off. The name is my pick; he may want
+  another. NOT known: whether this game has Fonts\MORPHEUS.TTF (if not, the face stays Questie's). Rig:
+  harness-map covers every case above. NOT yet seen in the game.
 - 248 (Claude): "working on roost box the rest good to go": the rest of the Royal Amethyst pieces, code only
   (/reload; every file was already loaded). He said of 247 "it looks amazing" (not screenshotted). LOW HEALTH:
   `K.LowMake(parent, size)`, `K.Low(t, unit, cur, max, dead)`, `K.LowPeek(t)` in the look module: `am_low` tinted

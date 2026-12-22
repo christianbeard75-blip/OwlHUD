@@ -23361,7 +23361,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 248, 246
+local BUILD, MEDIA_BUILD = 249, 246
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31142,18 +31142,73 @@ function M.Quest(show)
 end
 -- (214) the quest list's polish: its title reads "Quests 30 / 40" (Questie writes "Questie Tracker: 30/40" each time
 -- it draws; hers follows each writing), and its small red and grey buttons stand back at half strength.
+-- (249) "lets fix where it says quest on screen and name it something else in diff font": seen 22 Dec, the
+-- expansion's panel has a line under its header band, and that line ran through the title; and the word stood
+-- twice (the title, and under it the grey name of the one group all quests share when the list is not sorted by
+-- zone). Now, while the polish is on:
+--   the title reads "Deeds  32 / 40" (M.NAME) in the game's ornate title face (M.FACE), set again each time
+--   Questie sets its own face and text; a list folded to its title reads "Deeds +";
+--   on the expansion's panel the title and its small picture stand M.RAISE higher, inside the band (Questie puts
+--   the picture back at each drawing, so its SetPoint is followed), and the picture is the set's own
+--   (am_icon_quest, lilac) in place of the yellow question mark;
+--   the lone grey "Quests" line is folded away (one high, out of sight, each time Questie sets its height), so
+--   the list starts under the band. A zone's name (a list sorted by zone) or a folded group ("Quests +") is left.
+-- All of it is given back when the polish goes off.
+M.NAME, M.FACE, M.RAISE = "Deeds", "Fonts\\MORPHEUS.TTF", 10
 local function Title(text, back)
   if type(text) ~= "string" then return nil end
+  local out, n
   if back then
-    local out, n = text:gsub("Quests  (%d+) / (%d+)", "Questie Tracker: %1/%2")
+    out, n = text:gsub(M.NAME .. "  (%d+) / (%d+)", "Questie Tracker: %1/%2")
+    if n == 0 then out, n = text:gsub(M.NAME .. " %+", "Questie Tracker +") end
     return n > 0 and out or nil
   end
-  local out, n = text:gsub("Questie Tracker: (%d+)/(%d+)", "Quests  %1 / %2")
+  out, n = text:gsub("Questie Tracker: (%d+)/(%d+)", M.NAME .. "  %1 / %2")
+  if n == 0 then out, n = text:gsub("Questie Tracker %+", M.NAME .. " +") end
   return n > 0 and out or nil
 end
 M.Title = Title
+-- the title's face: hers while the polish is on, Questie's own back when it goes off
+local function Face(label, on)
+  local ok, file, size, flags = pcall(label.GetFont, label)
+  if not ok or type(file) ~= "string" or type(size) ~= "number" then return end
+  local ours = file:upper():find("MORPHEUS", 1, true) ~= nil
+  if on and not ours then
+    M.faceWas = file
+    pcall(label.SetFont, label, M.FACE, size, flags)
+  elseif not on and ours and M.faceWas then
+    pcall(label.SetFont, label, M.faceWas, size, flags)
+  end
+end
+-- a line of the list that is nothing but the one group's name
+local function Lone(line)
+  if line.mode ~= "zone" or type(line.label) ~= "table" then return false end
+  local ok, text = pcall(line.label.GetText, line.label)
+  text = ok and Plain(text) or nil
+  if type(text) ~= "string" then return false end
+  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  return text == "Quests"
+end
+local function Fold(line)
+  if M.busyLine or type(line) ~= "table" then return end
+  if M.polish and Lone(line) then
+    M.busyLine = true
+    pcall(line.SetHeight, line, 1)
+    M.busyLine = nil
+    pcall(line.label.SetAlpha, line.label, 0)
+    if type(line.expandZone) == "table" then pcall(line.expandZone.Hide, line.expandZone) end
+    line.owlFolded = true
+  elseif line.owlFolded then          -- the same line, used for something else now
+    line.owlFolded = nil
+    if type(line.label) == "table" then pcall(line.label.SetAlpha, line.label, 1) end
+  end
+end
 function M.Polish(on)
   local head = rawget(_G, "Questie_HeaderFrame")
+  if on and not M.label and type(head) == "table" then
+    local tq = head.trackedQuests
+    if type(tq) == "table" and type(tq.label) == "table" and type(tq.label.SetText) == "function" then M.label = tq.label end
+  end
   if on and not M.label and type(head) == "table" and type(head.GetRegions) == "function" then
     local ok, regions = pcall(function() return { head:GetRegions() } end)
     if ok then
@@ -31162,18 +31217,18 @@ function M.Polish(on)
         if okT and kind == "FontString" then
           local okS, text = pcall(r.GetText, r)
           text = okS and Plain(text) or nil
-          if type(text) == "string" and (text:find("Questie Tracker") or text:find("^Quests  %d")) then M.label = r end
+          if type(text) == "string" and (text:find("Questie Tracker") or text:find(M.NAME .. "  %d")) then M.label = r end
         end
       end
     end
-    if M.label and not M.hooked and type(hooksecurefunc) == "function" then
-      M.hooked = true
-      pcall(hooksecurefunc, M.label, "SetText", function(self, text)
-        if M.busy or not M.polish then return end
-        local new = Title(Plain(text))
-        if new then M.busy = true pcall(self.SetText, self, new) M.busy = nil end
-      end)
-    end
+  end
+  if on and M.label and not M.hooked and type(hooksecurefunc) == "function" then
+    M.hooked = true
+    pcall(hooksecurefunc, M.label, "SetText", function(self, text)
+      if M.busy or not M.polish then return end
+      local new = Title(Plain(text))
+      if new then M.busy = true pcall(self.SetText, self, new) M.busy = nil Face(self, true) end
+    end)
   end
   if M.polish == on and not on then return end
   M.polish = on
@@ -31181,11 +31236,64 @@ function M.Polish(on)
     local okS, text = pcall(M.label.GetText, M.label)
     local new = okS and Title(Plain(text), not on) or nil
     if new then M.busy = true pcall(M.label.SetText, M.label, new) M.busy = nil end
+    Face(M.label, on)
+  end
+  -- the title's small picture: raised into the band with the title (which hangs from it), and the set's own
+  local icon = type(head) == "table" and head.questieIcon or nil
+  if type(icon) == "table" and type(icon.SetPoint) == "function" then
+    if on and not M.iconHook and type(hooksecurefunc) == "function" then
+      M.iconHook = true
+      pcall(hooksecurefunc, icon, "SetPoint", function(self, point, rel)
+        if M.busyIcon or not M.polish or not M.raised or point ~= "TOPLEFT" or rel ~= head then return end
+        M.busyIcon = true pcall(self.SetPoint, self, "TOPLEFT", head, "TOPLEFT", 6, M.RAISE) M.busyIcon = nil
+      end)
+    end
+    local K = Owl.look
+    local want = on and type(K) == "table" and type(K.More) == "function" and K.More() and true or false
+    if want ~= (M.raised or false) then
+      M.raised = want
+      local okP, point, rel = pcall(icon.GetPoint, icon, 1)
+      if okP and point == "TOPLEFT" and rel == head then
+        M.busyIcon = true pcall(icon.SetPoint, icon, "TOPLEFT", head, "TOPLEFT", 6, want and M.RAISE or 0) M.busyIcon = nil
+      end
+      local tex = icon.texture
+      if type(tex) == "table" and type(tex.SetTexture) == "function" then
+        if want then
+          local okT, was = pcall(tex.GetTexture, tex)
+          if okT and was ~= nil then
+            M.iconWas = was
+            tex:SetTexture(K.LK .. "icon_quest.tga")
+            if tex.SetVertexColor then tex:SetVertexColor(0.78, 0.66, 1, 1) end
+          end
+        elseif M.iconWas ~= nil then
+          tex:SetTexture(M.iconWas)
+          M.iconWas = nil
+          if tex.SetVertexColor then tex:SetVertexColor(1, 1, 1, 1) end
+        end
+      end
+    end
   end
   for i = 1, 80 do
     local a, b = rawget(_G, "linePool.expandQuest" .. i), rawget(_G, "linePool.questFocus" .. i)
     if type(a) == "table" and type(a.SetAlpha) == "function" then pcall(a.SetAlpha, a, on and 0.5 or 1) end
     if type(b) == "table" and type(b.SetAlpha) == "function" then pcall(b.SetAlpha, b, on and 0.6 or 1) end
+    local line = rawget(_G, "linePool" .. i)
+    if type(line) == "table" and type(line.SetHeight) == "function" then
+      if on then
+        if not line.owlHook and type(hooksecurefunc) == "function" then
+          line.owlHook = true
+          pcall(hooksecurefunc, line, "SetHeight", Fold)
+        end
+        if not line.owlFolded and Lone(line) then Fold(line) end
+      elseif line.owlFolded then
+        line.owlFolded = nil
+        pcall(function()
+          line.label:SetAlpha(1)
+          line:SetHeight(line.label:GetHeight() + 4)
+          if type(line.expandZone) == "table" then line.expandZone:Show() end
+        end)
+      end
+    end
   end
 end
 -- hers stand only while MelloUI's are out of the way: never the two looks at once
