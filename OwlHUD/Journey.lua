@@ -96,10 +96,68 @@ local function UpdateXP(e)
     end
     if xpBar.edges then for _, t in ipairs(xpBar.edges) do t:SetShown(own) end end
     if xpBar.rest and not own then xpBar.rest:Hide() end
+    -- (246) leaving her own bar: the expansion's track and its pieces are put away with it
+    if not own and xpBar.moreOn then
+      xpBar.moreOn = nil
+      for _, t in ipairs(xpBar.track or {}) do t:Hide() end
+      if xpBar.tip then xpBar.tip:Hide() end
+      if xpBar.kills then xpBar.kills:SetText("") end
+      pcall(xpBar.SetStatusBarTexture, xpBar, "Interface\\Buttons\\WHITE8X8")
+      if xpBar.rest then xpBar.rest:SetColorTexture(0.45, 0.9, 0.8, 0.45) end
+    end
     xpBar.text:ClearAllPoints()
     if own then xpBar.text:SetPoint("BOTTOMLEFT", xpBar, "TOPLEFT", 1, 4) else xpBar.text:SetPoint("TOPLEFT", xpBar, "BOTTOMLEFT", 0, -2) end
   end
-  if own then
+  -- (246) Royal Amethyst's expansion gives the bar a track of its own (am_xp_track, 1024 x 64: a pill with a stone at
+  -- each end). By its note the left 114 of 512 is kept for the level and how far, the bar itself fills 114 to 498
+  -- across and 9 to 23 of 32 down, a small stone (xp_tip) rides the end of what is earned, and the rested part is
+  -- striped ice-blue. Laid 400 x 25 at the foot of the screen, that makes the bar 300 x 11.
+  local K = O.Owl and O.Owl.look
+  local more = own and K and K.More and K.Piece and K.More() or false
+  local wide = more and 300 or 400
+  if more and not xpBar.moreOn then
+    xpBar.moreOn = true
+    xpBar.track = xpBar.track or K.Piece(xpBar, xpBar, "xp", "BACKGROUND", nil, -89, 7, 11, -7)
+    for _, t in ipairs(xpBar.track or {}) do t:Show() end
+    pcall(xpBar.SetStatusBarTexture, xpBar, K.LK .. "xp_fill.tga")
+    if xpBar.edges then for _, t in ipairs(xpBar.edges) do t:Hide() end end
+    if xpBar.rest then
+      xpBar.rest:SetTexture(K.LK .. "xp_rested.tga")
+      if xpBar.rest.SetVertexColor then xpBar.rest:SetVertexColor(0.4, 0.77, 1, 1) end
+    end
+    if not xpBar.tip then
+      xpBar.tip = xpBar:CreateTexture(nil, "OVERLAY")
+      xpBar.tip:SetTexture(K.LK .. "xp_tip.tga")
+      xpBar.tip:SetSize(12.5, 25)
+      xpBar.kills = xpBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      xpBar.kills:SetPoint("RIGHT", xpBar, "RIGHT", -4, 0)
+    end
+    xpBar.tip:Show()
+    xpBar.text:ClearAllPoints()
+    xpBar.text:SetPoint("LEFT", xpBar, "LEFT", -69, 0)
+  end
+  if more then
+    xpBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 99, 13)
+    xpBar:SetSize(300, 11)
+    xpBar:SetStatusBarColor(0.68, 0.35, 1, 1)
+    xpBar.bg:SetAlpha(0)
+    xpBar.tip:ClearAllPoints()
+    xpBar.tip:SetPoint("CENTER", xpBar, "LEFT", 300 * cur / max, 0)
+    local rest = type(GetXPExhaustion) == "function" and Plain(GetXPExhaustion()) or nil
+    if xpBar.rest then
+      if type(rest) == "number" and rest > 0 and cur < max then
+        local from, span = 300 * cur / max, 300 * math.min(rest, max - cur) / max
+        xpBar.rest:ClearAllPoints()
+        xpBar.rest:SetPoint("TOPLEFT", xpBar, "TOPLEFT", from, 0)
+        xpBar.rest:SetPoint("BOTTOMLEFT", xpBar, "BOTTOMLEFT", from, 0)
+        xpBar.rest:SetWidth(math.max(1, span))
+        if xpBar.rest.SetTexCoord then xpBar.rest:SetTexCoord(0, math.max(0.02, span / 300), 0, 1) end
+        xpBar.rest:Show()
+      else
+        xpBar.rest:Hide()
+      end
+    end
+  elseif own then
     xpBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 10, 12)
     xpBar:SetSize(400, 7)
     xpBar:SetStatusBarColor(0.62, 0.5, 1, 1)
@@ -140,13 +198,20 @@ local function UpdateXP(e)
   xpBar:SetMinMaxValues(0, max)
   xpBar:SetValue(cur)
   local text = "Lv " .. level .. "  " .. math.floor(cur / max * 100) .. "%"
+  local tail = ""
   if #killXP > 0 then
     local sum = 0
     for i = 1, #killXP do sum = sum + killXP[i] end
     local kills = math.ceil((max - cur) / (sum / #killXP))
-    text = text .. "  ~" .. kills .. " kill" .. (kills == 1 and "" or "s")
+    tail = "~" .. kills .. " kill" .. (kills == 1 and "" or "s")
   end
-  xpBar.text:SetText(text)
+  -- (246) on the expansion's track the level sits in its left end and the kills to go at the bar's right end
+  if xpBar.moreOn and xpBar.kills then
+    xpBar.text:SetText(text)
+    xpBar.kills:SetText(tail)
+  else
+    xpBar.text:SetText(tail ~= "" and (text .. "  " .. tail) or text)
+  end
   xpBar:Show()
 end
 

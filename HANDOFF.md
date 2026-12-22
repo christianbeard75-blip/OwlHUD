@@ -17,6 +17,21 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 246 (Claude): the expansion's FIRST BATCH is wired ("perf go ashead"). `K.More()`: Royal Amethyst in use and
+  `art3.ogg` plays (`OwlHUDDB.artSeen3`). `K.Piece(f, box, name, layer, sub, x0, y0, x1, y1)` lays a picture at any
+  size with its corners kept (nine textures of one file by tex coords, or three for a pill; `K.SKIN` holds each
+  picture's cuts and scale) and returns its textures. Both modules' `Lines(..., skin, back)` use it, so a box's
+  pieces are shown and hidden wherever its gold lines were:
+  chat panel (`am_chat`, the plate 31 taller for the tab band), a pill behind each chat tab (`am_tab_active` for the
+  front one, `tab.owlPills`), the typing line (`am_entry`), the quest list (`am_tracker`), the zone plate under the
+  map (`am_clock`, words 17 in from the stones), the Settings and Wheel buttons (`am_shortcut`, `am_shortcut_on`
+  while pointed at, `am_icon_settings` / `am_icon_wheel` in lilac), and in Journey.lua her XP bar: `am_xp_track`
+  400 x 25 at the foot, the bar 300 x 11 inside it (`am_xp_fill`, violet), `am_xp_rested` striped ice-blue,
+  `am_xp_tip` riding the earned end, level and percent in the track's left end, kills to go at the bar's right.
+  MEDIA_BUILD 246 (`m246.ogg`): he is asked to restart. Mocked to scale (`tools/mock-amethyst-expansion.py`); NOT
+  yet seen. NOT wired yet: tooltip, meter, roost, counter, emote/service/wheel slots and centre, cast track, seal,
+  quest_focus, divider, the other 20 icons; and from the first pack: role shields, cleanse ring, low-health arrows,
+  compass strip, menu buttons, portrait/prompt rings.
 - 245 (Claude): 243 and 244 SEEN on a Twilight Raider (an ordinary enemy): the nameplate line snug above and below,
   the level circle and the target plate's gem both showing 39 in GREEN with a green ring (the classic rule), the
   plain plate with the red ring. The line stood two units wide on the right and one on the left: `N.Lay` is now

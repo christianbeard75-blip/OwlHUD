@@ -23359,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 245, 237
+local BUILD, MEDIA_BUILD = 246, 246
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26395,6 +26395,65 @@ do
     return K.mn == true
   end
   function K.Midnight() return K.Ready() and K.mn == true end
+  -- (246) Royal Amethyst's expansion (49 more pieces, 22 Dec: panels, tabs, a typing line, an experience track, round
+  -- buttons, line icons). They were put on the PC after the set itself, so they have their own "has the game been
+  -- started with them there" sound (art3.ogg). K.More(): Royal Amethyst is in use and the expansion is found.
+  function K.More()
+    if K.more ~= nil then return K.more end
+    K.more = false
+    if K.Midnight() and K.art and K.art.key == "am" then K.more = Found({ sound = "art3", seen = "artSeen3" }) end
+    return K.more
+  end
+  -- A picture of a panel laid at any size with its corners kept: the picture is cut in nine (or, for a pill with
+  -- no top and foot to keep, three), the corners drawn at one size, the pieces between them stretched.
+  -- name: one of K.SKIN { file, picture's width, height, left, top, right, foot (in the picture's pixels), scale }.
+  -- box: the frame or texture it is laid on; x0, y0, x1, y1: how far its corners stand from the box's.
+  -- Returns the list of its textures (the callers show and hide them as they did their gold lines), or nil.
+  K.SKIN = {
+    chat    = { "chat", 1024, 512, 300, 84, 180, 40, 0.35 },         -- a header band (tabs), a feather at two corners
+    tracker = { "tracker", 512, 512, 160, 84, 170, 40, 0.35 },
+    entry   = { "entry", 1024, 64, 44, 0, 44, 0, 0.4 },
+    clock   = { "clock", 256, 64, 36, 0, 36, 0, 0.375 },
+    tab_on  = { "tab_active", 256, 64, 30, 0, 30, 0, 0.36 },
+    tab_off = { "tab_idle", 256, 64, 30, 0, 30, 0, 0.36 },
+    xp      = { "xp_track", 1024, 64, 60, 0, 60, 0, 0.39 },
+  }
+  function K.Piece(f, box, name, layer, sub, x0, y0, x1, y1)
+    local S = K.SKIN[name]
+    if not S or not K.More() then return nil end
+    x0, y0, x1, y1 = x0 or 0, y0 or 0, x1 or 0, y1 or 0
+    local file, tw, th, l, t, r, b, sc = K.LK .. S[1] .. ".tga", S[2], S[3], S[4], S[5], S[6], S[7], S[8]
+    local L, T, R, B = l * sc, t * sc, r * sc, b * sc
+    local us, vs = { 0, l / tw, 1 - r / tw, 1 }, { 0, t / th, 1 - b / th, 1 }
+    local list, P = {}, {}
+    local rows = (t > 0 or b > 0) and { 1, 2, 3 } or { 2 }
+    for _, row in ipairs(rows) do
+      P[row] = {}
+      for col = 1, 3 do
+        local p = f:CreateTexture(nil, layer or "BACKGROUND", nil, sub)
+        p:SetTexture(file)
+        if p.SetTexCoord then p:SetTexCoord(us[col], us[col + 1], vs[row], vs[row + 1]) end
+        P[row][col] = p
+        list[#list + 1] = p
+      end
+    end
+    if P[1] then
+      P[1][1]:SetPoint("TOPLEFT", box, "TOPLEFT", x0, y0) P[1][1]:SetSize(L, T)
+      P[1][3]:SetPoint("TOPRIGHT", box, "TOPRIGHT", x1, y0) P[1][3]:SetSize(R, T)
+      P[3][1]:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", x0, y1) P[3][1]:SetSize(L, B)
+      P[3][3]:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", x1, y1) P[3][3]:SetSize(R, B)
+      P[1][2]:SetPoint("TOPLEFT", P[1][1], "TOPRIGHT", 0, 0) P[1][2]:SetPoint("BOTTOMRIGHT", P[1][3], "BOTTOMLEFT", 0, 0)
+      P[3][2]:SetPoint("TOPLEFT", P[3][1], "TOPRIGHT", 0, 0) P[3][2]:SetPoint("BOTTOMRIGHT", P[3][3], "BOTTOMLEFT", 0, 0)
+      P[2][1]:SetPoint("TOPLEFT", P[1][1], "BOTTOMLEFT", 0, 0) P[2][1]:SetPoint("BOTTOMRIGHT", P[3][1], "TOPRIGHT", 0, 0)
+      P[2][3]:SetPoint("TOPLEFT", P[1][3], "BOTTOMLEFT", 0, 0) P[2][3]:SetPoint("BOTTOMRIGHT", P[3][3], "TOPRIGHT", 0, 0)
+      P[2][2]:SetPoint("TOPLEFT", P[1][1], "BOTTOMRIGHT", 0, 0) P[2][2]:SetPoint("BOTTOMRIGHT", P[3][3], "TOPLEFT", 0, 0)
+    else
+      P[2][1]:SetPoint("TOPLEFT", box, "TOPLEFT", x0, y0) P[2][1]:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", x0, y1) P[2][1]:SetWidth(L)
+      P[2][3]:SetPoint("TOPRIGHT", box, "TOPRIGHT", x1, y0) P[2][3]:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", x1, y1) P[2][3]:SetWidth(R)
+      P[2][2]:SetPoint("TOPLEFT", P[2][1], "TOPRIGHT", 0, 0) P[2][2]:SetPoint("BOTTOMRIGHT", P[2][3], "BOTTOMLEFT", 0, 0)
+    end
+    return list
+  end
   -- (235) "try to match the color scheme on some elements like chat box": the Midnight pictures are gold rims over
   -- feathers that run from an electric blue through violet to magenta, and her plain boxes (the chat box and its
   -- typing line, the quest list, the zone plate under the map) had one thin gold line. With Midnight on they wear
@@ -27089,11 +27148,27 @@ do
       b.glow:ClearAllPoints() b.glow:SetPoint("CENTER", b, "CENTER", 0, 0) b.glow:SetSize(84, 84)
       K.Tint(b.glow, K.teal, 0.8)
       b.label:ClearAllPoints() b.label:SetPoint("TOP", b, "BOTTOM", 0, -6)
+      -- (246) Royal Amethyst's expansion: the set's own round button (lit while pointed at) and its line icons
+      -- (a cog for her settings, a spark for her wheel), in the set's lilac
+      if K.More and K.More() then
+        b.rim:SetTexture(K.LK .. "shortcut.tga")
+        b.more = true
+        b.ring:Hide()
+        for _, region in ipairs({ b:GetRegions() }) do
+          if region ~= b.rim and region ~= b.icon and region ~= b.glow and region ~= b.label and region ~= b.ring and type(region.Hide) == "function" then region:Hide() end
+        end
+        b.icon:Show()
+        b.icon:SetTexture(K.LK .. (slot and "icon_settings.tga" or "icon_wheel.tga"))
+        if b.icon.SetTexCoord then b.icon:SetTexCoord(0, 1, 0, 1) end
+        b.icon:SetSize(24, 24)
+        if b.icon.SetVertexColor then b.icon:SetVertexColor(0.78, 0.66, 1, 1) end
+        K.Tint(b.glow, { 0.68, 0.4, 1 }, 0.6)
+      end
     end
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
     b:SetScript("OnClick", function() O.Try("shortcut " .. key, click) end)
-    b:SetScript("OnEnter", function(self) self.glow:Show() end)
-    b:SetScript("OnLeave", function(self) self.glow:Hide() end)
+    b:SetScript("OnEnter", function(self) self.glow:Show() if self.more then self.rim:SetTexture(Owl.look.LK .. "shortcut_on.tga") end end)
+    b:SetScript("OnLeave", function(self) self.glow:Hide() if self.more then self.rim:SetTexture(Owl.look.LK .. "shortcut.tga") end end)
     b:SetMovable(true)
     b:RegisterForDrag("LeftButton")
     b:SetScript("OnDragStart", function(self) pcall(self.StartMoving, self) end)
@@ -30724,9 +30799,18 @@ function M.Theirs(off)
 end
 local function Wanted() return DB().on == true end
 -- four thin lines round a box
-local function Lines(f, box, layer, sub, small)
+local function Lines(f, box, layer, sub, small, skin, back)
   -- (235) with the Midnight pictures on, the box wears their colours (the look's Border): see there
   local K = Owl.look
+  -- (246) and where Royal Amethyst's expansion has a picture for this box (skin), the picture is the box: its
+  -- pieces stand in for the lines, and the plain ground behind them (back) goes clear
+  if skin and K and K.Piece then
+    local list = K.Piece(f, box, skin, "BACKGROUND", sub)
+    if list then
+      if back and back.SetAlpha then back:SetAlpha(0) end
+      return list
+    end
+  end
   if K and K.Border and K.Midnight and K.Midnight() then return K.Border(f, box, layer, sub, small) end
   local list = {}
   for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
@@ -30788,7 +30872,7 @@ function M.Make()
   plate.bg = plate:CreateTexture(nil, "BACKGROUND")
   plate.bg:SetAllPoints()
   plate.bg:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.9)
-  plate.edges = Lines(plate, plate, "BORDER", nil, true)
+  plate.edges = Lines(plate, plate, "BORDER", nil, true, "clock", plate.bg)
   plate.zone = plate:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   pcall(plate.zone.SetFont, plate.zone, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
   plate.zone:SetPoint("LEFT", plate, "LEFT", 8, 0)
@@ -30798,6 +30882,11 @@ function M.Make()
   plate.clock = plate:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   plate.clock:SetPoint("RIGHT", plate, "RIGHT", -8, 0)
   plate.clock:SetTextColor(0.72, 0.74, 0.9)
+  -- (246) on the expansion's pill a stone sits at each end: the words stand clear of them
+  if K.More and K.More() then
+    plate.zone:ClearAllPoints() plate.zone:SetPoint("LEFT", plate, "LEFT", 17, 0)
+    plate.clock:ClearAllPoints() plate.clock:SetPoint("RIGHT", plate, "RIGHT", -17, 0)
+  end
   M.back, M.ring, M.plate = back, ring, plate
   return true
 end
@@ -30888,7 +30977,7 @@ function M.Quest(show)
       if t.SetVertexColor then t:SetVertexColor(1, 1, 1, 0.9) end
     end
     q.owlPlate = t
-    q.owlEdges = Lines(q, t, "BORDER", 7)
+    q.owlEdges = Lines(q, t, "BORDER", 7, nil, "tracker", t)
   end
   if show then
     -- (205) Questie's list stands hard against the right edge: the plate stops two short of it, its line in sight
@@ -31103,9 +31192,18 @@ local TAB = { "Left", "Middle", "Right", "ActiveLeft", "ActiveMiddle", "ActiveRi
 local EDIT = { "Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight", "focusLeft", "focusMid", "focusRight" }
 local BUTTONS = { "ChatFrameMenuButton", "ChatFrameChannelButton", "ChatFrameToggleVoiceDeafenButton", "ChatFrameToggleVoiceMuteButton", "QuickJoinToastButton", "TextToSpeechButtonFrame" }
 local function Alpha(o, a) if type(o) == "table" and type(o.SetAlpha) == "function" then pcall(o.SetAlpha, o, a) return true end return false end
-local function Lines(f, box, layer, sub, small)
+local function Lines(f, box, layer, sub, small, skin, back)
   -- (235) with the Midnight pictures on, the box wears their colours (the look's Border): see there
   local K = Owl.look
+  -- (246) and where Royal Amethyst's expansion has a picture for this box (skin), the picture is the box: its
+  -- pieces stand in for the lines, and the plain ground behind them (back) goes clear
+  if skin and K and K.Piece then
+    local list = K.Piece(f, box, skin, "BACKGROUND", sub)
+    if list then
+      if back and back.SetAlpha then back:SetAlpha(0) end
+      return list
+    end
+  end
   if K and K.Border and K.Midnight and K.Midnight() then return K.Border(f, box, layer, sub, small) end
   local list = {}
   for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
@@ -31147,7 +31245,9 @@ function C.Plate()
     if p.bg.SetTexCoord then p.bg:SetTexCoord(0, 1, 0.15, 0.85) end
     if p.bg.SetVertexColor then p.bg:SetVertexColor(1, 1, 1, 0.84) end
   end
-  p.edges = Lines(p, p, "BORDER")
+  p.edges = Lines(p, p, "BORDER", nil, nil, "chat", p.bg)
+  -- (246) the chat panel picture has a band along its top for the tabs: the plate stands taller by that band
+  p.more = K and K.More and K.More() or false
   p:Hide()
   C.plate = p
   return p
@@ -31259,6 +31359,20 @@ function C.Tick()
           if type(a) == "number" and a < want - 0.05 then tab:SetAlpha(want) end
         end
       end)
+      -- (246) Royal Amethyst's expansion: each tab lies on a pill, the lit one for the tab in front
+      if tab.owlPills == nil then
+        tab.owlPills = false
+        local K = Owl.look
+        if K and K.Piece and type(tab.CreateTexture) == "function" then
+          local on, off = K.Piece(tab, tab, "tab_on", "BACKGROUND", nil, 3, -7, -3, 2), K.Piece(tab, tab, "tab_off", "BACKGROUND", nil, 3, -7, -3, 2)
+          if on and off then tab.owlPills = { on, off } end
+        end
+      end
+      if tab.owlPills and tab.owlLit ~= (f == front) then
+        tab.owlLit = (f == front)
+        for _, t in ipairs(tab.owlPills[1]) do t:SetShown(f == front) end
+        for _, t in ipairs(tab.owlPills[2]) do t:SetShown(f ~= front) end
+      end
       local text = Part(tab, name .. "Tab", "Text")
       if text and type(text.SetTextColor) == "function" then
         if f == front then pcall(text.SetTextColor, text, GOLD[1], GOLD[2], GOLD[3]) else pcall(text.SetTextColor, text, 0.72, 0.74, 0.9) end
@@ -31273,7 +31387,7 @@ function C.Tick()
         t:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -2, 3)
         t:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 0.9)
         box.owlPlate = t
-        box.owlEdges = Lines(box, t, "BORDER", 7, true)
+        box.owlEdges = Lines(box, t, "BORDER", 7, true, "entry", t)
       end
       if box.owlPlate and not box.owlShown then
         box.owlShown = true
@@ -31293,8 +31407,13 @@ function C.Tick()
     if C.front ~= front then
       C.front = front
       p:ClearAllPoints()
-      p:SetPoint("TOPLEFT", front, "TOPLEFT", -6, 6)
-      p:SetPoint("BOTTOMRIGHT", front, "BOTTOMRIGHT", 6, -8)
+      if p.more then
+        p:SetPoint("TOPLEFT", front, "TOPLEFT", -12, 31)
+        p:SetPoint("BOTTOMRIGHT", front, "BOTTOMRIGHT", 12, -11)
+      else
+        p:SetPoint("TOPLEFT", front, "TOPLEFT", -6, 6)
+        p:SetPoint("BOTTOMRIGHT", front, "BOTTOMRIGHT", 6, -8)
+      end
     end
     p:Show()
   else
@@ -31431,7 +31550,13 @@ function C.Undress()
   for _, w in ipairs(Windows()) do
     Alpha(rawget(_G, w.name .. "ButtonFrame"), 1)
     local tab = rawget(_G, w.name .. "Tab")
-    if type(tab) == "table" then for _, key in ipairs(TAB) do Alpha(Part(tab, w.name .. "Tab", key), 1) end end
+    if type(tab) == "table" then
+      for _, key in ipairs(TAB) do Alpha(Part(tab, w.name .. "Tab", key), 1) end
+      if tab.owlPills then
+        for _, list in ipairs(tab.owlPills) do for _, t in ipairs(list) do t:Hide() end end
+        tab.owlLit = nil
+      end
+    end
     local box = rawget(_G, w.name .. "EditBox")
     if type(box) == "table" then
       for _, key in ipairs(EDIT) do Alpha(Part(box, w.name .. "EditBox", key), 1) end
