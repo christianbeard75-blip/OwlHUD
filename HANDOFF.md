@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 253 (Claude): "i cant see debuffs either" (he had just died; screenshot showed no debuff on him at that
+  moment). His saved `rows` = on, all unset, "buffs=made debuffs=made target=made; buttons dressed 90", no dress
+  error: the rows work, but since 198 the row of every debuff on him was off unless asked for, so anything his
+  cure does not take off never showed. Now on unless `rows.all == false` (the Settings line and `/owl rows all`
+  toggle from that default). Curable ones stand twice (large teal on top, small red below), as 198 noted. Also
+  seen in that screenshot: her remark box beside the arch, still in its old dark dress because 252 had not been
+  reloaded yet. NOT yet seen: a debuff on him with 253, 252's boxes, 251's capitals.
 - 252 (Claude): "the talk bubble needs a fix", "its out of place" (asked which and what: her speech box, both its
   place and its look). Nothing was on screen to look at, so both boxes she speaks from were done. THE ANSWER PANEL
   (`Owl.panel`, the AI's answers): his saved place was {0, 965}, just above the old box; the arch stands 37 higher,

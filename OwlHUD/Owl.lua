@@ -23538,7 +23538,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 252, 250
+local BUILD, MEDIA_BUILD = 253, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -30138,7 +30138,10 @@ function R.Apply()
   local okD = Put("debuffs", on, dp, UIParent, dr, dx, dy)
   -- (198) a debuff your cure takes off stood twice, large and teal and again small and red: the small row of all
   -- debuffs is off unless asked for (/owl rows all). The game cannot be asked for "all but the curable ones".
-  if okD and R.made.debuffs then Try(R.made.debuffs.SetAuraGroupEnabled, R.made.debuffs, "all", DB().all == true) end
+  -- (253) "i cant see debuffs either" (22 Dec, just after dying): with that row off, a debuff his cure does not
+  -- take off was nowhere on the screen. Every debuff shows again unless switched off (DB().all == false): the ones
+  -- to cleanse large and teal on top, then all of them small and red under those (a curable one stands in both).
+  if okD and R.made.debuffs then Try(R.made.debuffs.SetAuraGroupEnabled, R.made.debuffs, "all", DB().all ~= false) end
   -- under her target plate, while her plates are the ones standing
   local plate = rawget(_G, "OwlHUDTargetPlate")
   local plates = type(OwlHUDDB.frames) == "table" and OwlHUDDB.frames.takeover == true and OwlHUDDB.frames.on ~= false
@@ -30225,7 +30228,7 @@ O.commands.rows = function(arg)
   local cmd = tostring(arg or ""):lower():match("^%s*(%S*)")
   if cmd == "all" then
     if Fighting() then Print("not in a fight. Try again when it is over.") return end
-    DB().all = not DB().all
+    DB().all = not (DB().all ~= false)
     R.Apply()
     Print(DB().all and "every debuff shows, small and red, under the ones your cure takes off (those will show twice)." or "only the debuffs your cure takes off show now.")
   elseif cmd == "reset" then
@@ -30253,7 +30256,7 @@ O.commands.rowstoggle = function() O.commands.rows(DB().on == true and "off" or 
 O.commands.rowsall = function() O.commands.rows("all") end
 if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Buff rows", {
   { "Her buff and debuff rows", "rowstoggle", function() return DB().on == true end },
-  { "All debuffs, not only curable", "rowsall", function() return DB().all == true end },
+  { "All debuffs, not only curable", "rowsall", function() return DB().all ~= false end },
 } } end
 end)() end
 

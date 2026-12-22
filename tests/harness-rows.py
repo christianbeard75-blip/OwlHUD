@@ -14,6 +14,7 @@ local function obj(name)
     if k == "SetShown" then return function(self, v) self._shown = v and true or false end end
     if k == "SetPoint" then return function(self, ...) self._point = { ... } end end
     if k == "SetEnabled" then return function(self, v) self._enabled = v end end
+    if k == "SetAuraGroupEnabled" then return function(self, key, v) ALLON = (ALLON or "") .. " " .. key .. "=" .. tostring(v) end end
     if k == "AddAuraGroup" then return function(self, key, filter, o) local g = rawget(self, "_groups") or {} rawset(self, "_groups", g) g[#g + 1] = { key = key, filter = filter, o = o } end end
     if k == "CreateTexture" or k == "CreateFontString" or k == "CreateMaskTexture" then return function() return obj() end end
     if k == "GetFrameLevel" then return function() return 3 end end
@@ -83,5 +84,8 @@ P("locked: handle shown=" .. tostring(rawget(h, "_shown")))
 O.commands.rows("")
 P("chat: " .. said[#said]:sub(1, 260))
 P("errors: " .. #errors .. (errors[1] and ("  " .. errors[1]) or ""))
+ALLON = nil OwlHUDDB.rows.all = nil R.Apply() P("(253) the row of every debuff, nothing chosen: " .. tostring(ALLON))
+ALLON = nil O.commands.rowsall() P("  the Settings line clicked once: " .. tostring(ALLON) .. " saved " .. tostring(OwlHUDDB.rows.all))
+ALLON = nil O.commands.rowsall() P("  and again: " .. tostring(ALLON) .. " saved " .. tostring(OwlHUDDB.rows.all))
 return table.concat(out, "\n")
 '''))
