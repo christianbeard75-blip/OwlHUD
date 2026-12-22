@@ -17,6 +17,17 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- (no build number: files only) **Royal Amethyst expansion**, sent 22 Dec as `Amethyst-Full.zip` ("when ur ready").
+  Its RoyalAmethyst folder is byte-for-byte the 42 already in. Its AmethystExpansion folder is 49 NEW pieces plus
+  ChatGPT's layout note (sources and note in `art/amethyst-expansion/`, converted by
+  `tools/convert-amethyst-expansion.py`): panels (chat 1024x512, tracker 512x512, tooltip, meter, roost), bars
+  (xp_track/fill/rested/tip, cast_track/fill, meter_fill), chat tabs (tab_active, tab_idle) and typing line (entry),
+  round buttons (shortcut, shortcut_on, emote, service, wheel_slot, wheel_center), pills (clock, counter, services,
+  quest_focus), divider, a white seal triangle, and 22 white line icons (icon_*). All are converted to
+  `Media\am_<name>.tga` and ARE ON HIS PC with `marks\art3.ogg` (the probe for "the game has been started with them
+  there"), but NOTHING IN THE CODE USES THEM YET and MEDIA_BUILD was not raised, so he has not been asked to restart.
+  Next: wire them (chat panel + tabs + typing line first, then the XP track, the quest list, the round buttons and
+  wheel, the cast bar), guarded by a probe on art3.ogg, raise MEDIA_BUILD, and ask for one restart.
 - 241 (Claude): the nameplate answer. 240's probe printed (read off his screen): every frame under the plate's
   UnitFrame, its health bar and hers included, is `shown=y seen=n` (IsVisible false), effective scale 0.74 on a
   target. THE NAMEPLATE YOU SEE IS PAINTED BY THE GAME, NOT BY THOSE FRAMES: they are a skeleton. So anything
