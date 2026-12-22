@@ -67,6 +67,10 @@ Owl = { moreSets = {}, look = { LK = "lk_" } }
 OwlHUDDB = { tidy = true }
 mello = {}
 MelloUI = { ForgetPosition = function(_, k) mello[#mello + 1] = "forget " .. k end, SavePosition = function(_, k, f, sc) mello[#mello + 1] = "save " .. k .. " scale " .. tostring(sc) end }
+-- (238) its Chat module's settings, and the switch its settings page flips
+MELLOCHAT = { tabsOnMouseover = true, hideTabs = false }
+function MelloUI:GetModuleDB(name) if name == "Chat" then return MELLOCHAT end end
+function MelloUI:NotifySettingChanged(module, key, value) if module == "Chat" then MELLOCHAT[key] = value mello[#mello + 1] = "set " .. key .. "=" .. tostring(value) end end
 assert(loadstring(BLOCK))()
 local C, out = Owl.chat, {}
 local function P(s) out[#out + 1] = s end
@@ -101,6 +105,20 @@ local idx = mt.__index
 mt.__index = function(tb, k) if k == "SetScale" then return function() end end if k == "GetScale" then return function() return 0.5 end end return idx(tb, k) end
 C.Place()
 P("a scale that will not move: size " .. tostring(ChatFrame1._size) .. " at " .. tostring(ChatFrame1._at) .. " letters " .. tostring(sized[#sized]) .. "  held=" .. tostring(C.Held()))
+do   -- (238) MelloUI's "tabs only on mouseover"
+  local was = MELLOCHAT.tabsOnMouseover
+  P("MelloUI's tabs-on-mouseover after her chat ran: " .. tostring(was) .. "  noted as hers to give back: " .. tostring(OwlHUDDB.chat.theirTabs) .. "  how: " .. tostring(OwlHUDDB.chat.tabsHow))
+  MELLOCHAT.tabsOnMouseover = true OwlHUDDB.chat.theirTabs = nil
+  local infight = true
+  local keep = InCombatLockdown
+  InCombatLockdown = function() return infight end
+  P("  asked in a fight: " .. tostring(C.TheirTabs(true)) .. "  setting still " .. tostring(MELLOCHAT.tabsOnMouseover))
+  infight = false
+  P("  asked after it: " .. tostring(C.TheirTabs(true)) .. "  setting " .. tostring(MELLOCHAT.tabsOnMouseover) .. "  asked again: " .. tostring(C.TheirTabs(true)))
+  P("  her chat switched off: " .. tostring(C.TheirTabs(false)) .. "  setting " .. tostring(MELLOCHAT.tabsOnMouseover) .. "  and once more: " .. tostring(C.TheirTabs(false)))
+  local U = MelloUI MelloUI = nil P("  without MelloUI: " .. tostring(C.TheirTabs(true))) MelloUI = U
+  InCombatLockdown = keep
+end
 P("midnight art: " .. tostring(Owl.look.mn == true) .. "   boxes in Midnight's colours: " .. tostring(rawget(_G, "BORDERS") or 0))
 P("errors: " .. #errs .. (errs[1] and ("  " .. errs[1]) or ""))
 return table.concat(out, "\n")

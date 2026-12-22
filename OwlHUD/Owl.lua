@@ -23359,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 237, 237
+local BUILD, MEDIA_BUILD = 238, 237
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31105,6 +31105,32 @@ function C.Tabs2(show)
   local update = rawget(_G, "FCFTab_UpdateAlpha")
   if type(update) == "function" then for _, w in ipairs(Windows()) do pcall(update, w.f) end end
 end
+-- (238) Why the tabs were still not there after 233 (seen on 22 Dec: none in any shot, hovering or not): MelloUI's Chat
+-- module is still on, with its setting "Tabs Only On Mouseover" ticked (read from its saved settings). It keeps the
+-- tabs clear until the pointer has rested on the chat, and fades them in, which is the "takes a lil for it to
+-- appear". That one setting is switched off through MelloUI's own switch, the one its settings page flips, and is
+-- given back if her chat is switched off. The rest of its Chat module (short channel names, the typing line hidden
+-- until you type) is left as it is.
+function C.TheirTabs(show)
+  local U = rawget(_G, "MelloUI")
+  if type(U) ~= "table" or type(U.NotifySettingChanged) ~= "function" or type(U.GetModuleDB) ~= "function" then return "no MelloUI" end
+  local ok, db = pcall(U.GetModuleDB, U, "Chat")
+  if not ok or type(db) ~= "table" then return "no such setting" end
+  local d = DB()
+  if show then
+    if db.tabsOnMouseover ~= true then return "already shown" end
+    if Fighting() then return nil end                       -- not in a fight: asked again when it is over
+    pcall(U.NotifySettingChanged, U, "Chat", "tabsOnMouseover", false)
+    d.theirTabs = true                                      -- hers to give back
+    return "switched off"
+  elseif d.theirTabs then
+    if Fighting() then return nil end
+    d.theirTabs = nil
+    pcall(U.NotifySettingChanged, U, "Chat", "tabsOnMouseover", true)
+    return "given back"
+  end
+  return "nothing to give back"
+end
 function C.Tick()
   local on = Wanted() and not Loaded(THEIRS)
   if not on then
@@ -31112,6 +31138,15 @@ function C.Tick()
     return
   end
   if not C.faintWas then O.Try("her chat tabs shown", C.Tabs2, true) end
+  -- (238) MelloUI's "tabs only on mouseover", once it can be reached (every 3 seconds until it answers)
+  if not C.theirTabs then
+    C.theirAt = (C.theirAt or 25) + 1
+    if C.theirAt >= 30 then
+      C.theirAt = 0
+      local okT, did = pcall(C.TheirTabs, true)
+      if okT and did then C.theirTabs = did DB().tabsHow = did end
+    end
+  end
   if not C.dressed then C.placeAt = 10 end   -- a second after her look goes on: the game has laid its windows by then
   C.dressed = true
   if C.placeAt then
@@ -31312,6 +31347,8 @@ end
 function C.Undress()
   C.dressed, C.front = nil, nil
   O.Try("her chat tabs shown", C.Tabs2, false)
+  O.Try("their chat tabs", C.TheirTabs, false)
+  C.theirTabs, C.theirAt = nil, nil
   if C.plate then C.plate:Hide() end
   for _, w in ipairs(Windows()) do
     Alpha(rawget(_G, w.name .. "ButtonFrame"), 1)

@@ -17,6 +17,18 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 238 (Claude): "look" on 22 Dec, after the restart. SEEN: Royal Amethyst is live and fits (his plate with the gem
+  under the portrait, bars inside the body; minimap ring with its N; quest list, zone plate and chat box in gold and
+  lilac lines; star sockets; party not grouped, no target: the kind plates, party plate and nameplates are still
+  unseen). SEEN too: the game does shade (235's borders and the XP bar's fill come out as fades).
+  NOT fixed by 233, found now: no chat tab in any shot. Cause read from MelloUI's files and saved settings: its Chat
+  module is still on with `tabsOnMouseover = true` (and `hideEditBox = true`), which keeps the tabs clear until the
+  pointer rests on the chat and fades them in. `C.TheirTabs(true)` switches that one setting off with
+  `MelloUI:NotifySettingChanged("Chat", "tabsOnMouseover", false)` (out of a fight; `OwlHUDDB.chat.theirTabs` marks it
+  as hers to give back, `.tabsHow` says what happened). The rest of MelloUI's Chat module still runs (short channel
+  names, typing line hidden until typed in, its Fader with show_chat = always): taking the chat off MelloUI entirely
+  means disabling its "Chat" module and doing short names ourselves. A dark red square stood left of the LT+RT buttons
+  in one shot and was gone a minute later: not traced, nothing of ours draws one there.
 - 237 (Claude, art by ChatGPT): **Royal Amethyst**, a third art set. Christian sent `Royal-Amethyst.zip` ("and the new
   concept"): 42 PNGs, purple and gold, with ChatGPT's own note of where things sit (kept with the sources in
   `art/amethyst/`, `For-Claude.txt`; converted by `tools/convert-amethyst.py` to `Media\am_*.tga`, 43 files). The art
