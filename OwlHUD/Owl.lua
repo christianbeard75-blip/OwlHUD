@@ -23359,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 241, 237
+local BUILD, MEDIA_BUILD = 242, 237
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31876,6 +31876,23 @@ local function PlateOf(unit)
   if not ok or type(plate) ~= "table" or Forbidden(plate) then return nil end
   return plate
 end
+-- (242) Where her pieces go, as offsets from the skeleton's bar (116 x 13) to the bar the game paints: its middle is
+-- 1 left and 11 below, and it is 117 x 16 on an ordinary plate, 122 x 18 on your target's (measured on 223's shot).
+-- l, r, t, b: how far the painted bar's left, right, top and foot are from the skeleton bar's own.
+function N.Lay(o, mine)
+  local bar = o.bar
+  if not bar then return end
+  local l, r, t, b = -1.5, -0.5, -9.5, -12.5
+  if mine then l, r, t, b = -4, 2, -8.5, -13.5 end
+  local e = o.edges
+  e[1]:ClearAllPoints() e[1]:SetPoint("TOPLEFT", bar, "TOPLEFT", l - 1, t + 1) e[1]:SetPoint("TOPRIGHT", bar, "TOPRIGHT", r + 1, t + 1)
+  e[2]:ClearAllPoints() e[2]:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", l - 1, b - 1) e[2]:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", r + 1, b - 1)
+  e[3]:ClearAllPoints() e[3]:SetPoint("TOPLEFT", bar, "TOPLEFT", l - 1, t + 1) e[3]:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", l - 1, b - 1)
+  e[4]:ClearAllPoints() e[4]:SetPoint("TOPRIGHT", bar, "TOPRIGHT", r + 1, t + 1) e[4]:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", r + 1, b - 1)
+  o.lvlDot:ClearAllPoints() o.lvlDot:SetPoint("CENTER", bar, "LEFT", l - 11, (t + b) / 2)
+  o.questDot:ClearAllPoints() o.questDot:SetPoint("CENTER", bar, "RIGHT", r + 12, (t + b) / 2)
+  o.laid = mine and true or false
+end
 -- her pieces on one plate, made the first time it is used (a plate is handed from one enemy to the next)
 local function Over(plate)
   local o = N.over[plate]
@@ -31903,27 +31920,26 @@ local function Over(plate)
   -- child of the PLATE again (which is in sight), and its pieces hang on a box of her own laid where the painted
   -- bar is. The level circle and the quest disc stand just clear of the bar's ends, since the game paints its bar
   -- over anything of hers that it covers.
+  -- (242) 241's way (hers laid over the whole plate, eleven levels up, its pieces on a box frame of her own) showed
+  -- nothing either (seen: a Young Paletusk targeted, its bar bare). The one thing that has ever drawn is 223's
+  -- recipe, so it is taken back exactly: a child of the plate, laid on the skeleton's bar, three levels above that
+  -- bar, each piece anchored to that bar. Only the offsets are new (Lay, below): they move the pieces from where the
+  -- skeleton's bar is to where the game paints its own.
   o = CreateFrame("Frame", nil, plate)
-  o:SetAllPoints(plate)
-  pcall(function() o:SetFrameLevel((tonumber(Plain(plate:GetFrameLevel())) or 1) + 10) end)
+  o:SetAllPoints(bar)
+  pcall(function() o:SetFrameLevel((tonumber(Plain(bar:GetFrameLevel())) or 1) + 3) end)
   o:EnableMouse(false)
-  o.box = CreateFrame("Frame", nil, o)
-  o.box:SetSize(117, 16)
-  o.box:SetPoint("CENTER", bar, "CENTER", -1, -11)
-  bar = o.box                                   -- every piece below hangs on her box, not on the skeleton's bar
+  o.bar = bar
   o.edges = {}
-  for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true, 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", true, 0, -1 }, { "TOPLEFT", "BOTTOMLEFT", false, -1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", false, 1, 0 } }) do
+  for i = 1, 4 do
     local t = o:CreateTexture(nil, "OVERLAY")
-    t:SetPoint(spec[1], bar, spec[1], spec[4] + (spec[3] and -1 or 0), spec[5] + (spec[3] and 0 or 1))
-    t:SetPoint(spec[2], bar, spec[2], spec[4] + (spec[3] and 1 or 0), spec[5] + (spec[3] and 0 or -1))
-    if spec[3] then t:SetHeight(1) else t:SetWidth(1) end
+    if i <= 2 then t:SetHeight(1) else t:SetWidth(1) end
     t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.8)
-    t.flat = spec[3]
+    t.flat = i <= 2
     o.edges[i] = t
   end
   o.lvlDot = o:CreateTexture(nil, "OVERLAY", nil, 2)
   o.lvlDot:SetSize(24, 24)
-  o.lvlDot:SetPoint("CENTER", bar, "LEFT", -11, 0)
   if art then o.lvlDot:SetTexture(K.LK .. "dot.tga") o.lvlDot:SetVertexColor(NIGHT[1], NIGHT[2], NIGHT[3], 1)
   else o.lvlDot:SetColorTexture(NIGHT[1], NIGHT[2], NIGHT[3], 1) end
   o.lvlRing = o:CreateTexture(nil, "OVERLAY", nil, 3)
@@ -31936,7 +31952,6 @@ local function Over(plate)
   o.lvl:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
   o.questDot = o:CreateTexture(nil, "OVERLAY", nil, 2)
   o.questDot:SetSize(22, 22)
-  o.questDot:SetPoint("CENTER", bar, "RIGHT", 12, 0)
   -- (234) Midnight: the quest disc is its own gold picture, and an elite's ring is the spiked one
   local mn = art and K.mn == true
   if mn then o.questDot:SetTexture(K.LK .. "quest.tga") o.questDot:SetVertexColor(1, 1, 1, 1)
@@ -31954,6 +31969,7 @@ local function Over(plate)
   o.kindRing:SetPoint("CENTER", o.lvlDot, "CENTER", 0, 0)
   if art then o.kindRing:SetTexture(K.LK .. (mn and "elite.tga" or "ring.tga")) else o.kindRing:SetColorTexture(0, 0, 0, 0) end
   o.kindRing:Hide()
+  N.Lay(o, false)
   N.over[plate] = o
   N.made = N.made + 1
   return o
@@ -31966,7 +31982,10 @@ function N.Fill(unit, deep)
   local o = N.over[plate]
   if on and not o then
     local okO, made = pcall(Over, plate)              -- (239) what stops her pieces being made is kept for the probe
-    if okO then o = made else N.err = tostring(made):sub(1, 90) end
+    if okO then o = made else
+      N.err = tostring(made):sub(1, 120)
+      if not N.toldErr then N.toldErr = true O.Print("np2 her nameplate pieces could not be made: " .. N.err) end
+    end
   end
   if not o then return end
   if not on then o:Hide() return end
@@ -31980,9 +31999,16 @@ function N.Fill(unit, deep)
   o.unit = unit
   local mine = Ask("UnitIsUnit", unit, "target") == true
   -- (241) the game paints your target's bar a little larger: her box follows
-  if o.box and o.boxMine ~= mine then
-    o.boxMine = mine
-    o.box:SetSize(mine and 122 or 117, mine and 18 or 16)
+  if o.laid ~= mine then pcall(N.Lay, o, mine) end
+  -- (242) should hers still be out of sight on your target, it says so itself, once: one line, read from the same
+  -- screenshot that shows the bare bar
+  if mine and not N.told then
+    local vis = false
+    pcall(function() vis = Plain(o.lvlDot:IsVisible()) and true or false end)
+    if not vis and N.Few then
+      N.told = true
+      O.Print("np2 hers is out of sight. plate " .. N.Few(plate) .. " | hers " .. N.Few(o) .. " | err " .. tostring(N.err))
+    end
   end
   local threat = Ask("UnitThreatSituation", "player", unit)
   local c = (threat == 3 and RED) or ((threat == 2 or threat == 1) and ORANGE) or GOLD

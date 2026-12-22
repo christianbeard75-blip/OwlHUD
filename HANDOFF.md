@@ -17,6 +17,15 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 242 (Claude): 241 SEEN: 239's bar trough is right (the gold bevel round the target's health bar, lighter empty
+  parts), and 241's nameplate pieces showed NOTHING (child of plate laid over the plate at plate level + 10, pieces
+  on a box frame). Which of those three changes hid it is not known. 242 goes back to 223's recipe exactly (child of
+  plate, `SetAllPoints(skeleton bar)`, bar level + 3, pieces anchored to the skeleton bar) and only moves the pieces
+  by offsets (`N.Lay(o, mine)`: l, r, t, b = -1.5, -0.5, -9.5, -12.5; target -4, 2, -8.5, -13.5; circle 11 left,
+  disc 12 right). If hers is not in sight on the target it prints one "np2 ..." line itself (plate / hers in a few
+  words, N.err), and an error while making her pieces prints "np2 ... could not be made". He is having ChatGPT redo
+  the elite / rare / boss / pvp plates "so it apparent": they drop in if they keep 512 x 128, the round window
+  centred 63.5,63.5 radius 49, and the names plate_elite / plate_rare / plate_boss / plate_pvp.
 - (no build number: files only) **Royal Amethyst expansion**, sent 22 Dec as `Amethyst-Full.zip` ("when ur ready").
   Its RoyalAmethyst folder is byte-for-byte the 42 already in. Its AmethystExpansion folder is 49 NEW pieces plus
   ChatGPT's layout note (sources and note in `art/amethyst-expansion/`, converted by

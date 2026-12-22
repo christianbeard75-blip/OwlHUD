@@ -76,7 +76,7 @@ do  -- (239, 240) the question put to the game about the target's plate
   local n2 = nps() S("  the next target (asked for once only): lines " .. (n2 - n1))
   O.commands.npprobe("auto") plates.target = nil fire("PLAYER_TARGET_CHANGED") for i = 1, 10 do N.driver._OnUpdate(nil, 0.5) end
   S("  asked again, a target that never gets a plate, five seconds: lines " .. (nps() - n2) .. "  says: " .. tostring(said[#said - 1]):sub(1, 70))
-  S("  her box on a plate: " .. tostring(rawget(o2, "box") ~= nil) .. "  sized for a target/another: " .. tostring(rawget(o2, "box") and o2.box._w) .. " / " .. tostring(rawget(o1, "box") and o1.box._w))
+  S("  her pieces laid for a target / another: " .. tostring(rawget(o2, "laid")) .. " / " .. tostring(rawget(o1, "laid")) .. "   said of herself: " .. tostring((function() for _, m in ipairs(said) do if tostring(m):sub(1, 3) == "np2" then return m:sub(1, 60) end end end)()))
   units.target, plates.target = nil, nil
 end
 fight = true O.commands.namestoggle() S("toggle in a fight: on=" .. tostring(OwlHUDDB.names.on)) fight = false
