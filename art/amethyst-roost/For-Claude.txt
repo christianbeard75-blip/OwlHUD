@@ -1,0 +1,11 @@
+OwlHUD | Nel's Roost | Royal Amethyst
+Eight PNG textures, art only. Preview.png is an assembly reference using the existing Vesper wings and Wildheart body. Keep the live owl, animations and wardrobe. No owl or text is baked into the textures.
+Use a square 512 x 512 coordinate space. Coordinates below are from top left, positive y down. Scale all together. The visible arch spans approximately x82..430. For 136 visible pixels of width use a 200 pixel square.
+Back to front
+1. Draw exactly one 512 x 512 scenery at 0,0. C3 Royal Eclipse default. C1 Midnight Veil and C2 Haunted Grove as alternate selectable backgrounds.
+2. Draw arch.png at 0,0 full square. Leave backdrop registered to the arch.
+3. Draw lantern.png twice at 118,130 and 356,130. Each is 38 x 100. For optional sway pivot at top center.
+4. Draw perch.png at 174,372 size 164 x 37. Hide when an equipped perch replaces it.
+5. Draw existing Nel at 128,139 size 256 x 256. Adjust to talons at y384 if needed with different plumage.
+6. Coin and bag masks at 153,418 and 283,418, 28 square. Tint gold #FFD159 and lilac #CCAAFF. Live counter text starts at x190 and x319 baseline 441 in warm ivory. Fit or abbreviate large numbers. Optional small purple separator diamond centered at 256,432.
+These are static PNG layers adapted from the approved concepts. Ambient motion and switching need addon code. Convert with alpha, restart the game and check the fit in client.

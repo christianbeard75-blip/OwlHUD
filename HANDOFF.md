@@ -17,6 +17,23 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 250 (Claude): NEL'S ROOST, the amethyst arch (his zip `OwlHUD-Nels-Roost.zip`, ChatGPT's art; sources and its
+  note in `art/amethyst-roost/`, converter `tools/convert-amethyst-roost.py`). NEW FILES, so a full game restart:
+  `am_roost_arch/c1/c2/c3/lantern/perch.tga`, `marks\art4.ogg` (`K.RoostArt()`, `OwlHUDDB.artSeen4`), `m250.ogg`
+  (MEDIA_BUILD 250). The pack's coin and bag are the expansion's `am_icon_coin/bag` again (checked), not rewritten.
+  What was there: `OwlHUDBox` (the "roost box": borders and backdrops, measured round `OwlHUDPerch`, her friends'
+  owls and her trophies) and `OwlHUDStatus` (the row under her: bag room, a half-dial with the hour, coin). Now,
+  with Royal Amethyst and the pictures found: `OwlHUDArch` (strata BACKGROUND, parent UIParent, hung from her
+  frame: the art's square of 512 has her 256 square at 128,139, so the arch is twice her width, TOPLEFT at
+  -128k, +139k with k = her width / 256) carries scenery, arch, two lanterns (118 and 356, 130; 38 x 100) and the
+  perch stone (174,372; 164 x 37; hidden while `Owl.PerchWorn()`). The old box goes on measuring with alpha 0
+  (`Owl.arch.on`), so everything that asks about the box still works; weather inside the box is not seen. Status
+  lays coin (gold) and bag room (lilac, red when nearly full) on the arch's plate in ivory numbers, no dial (its
+  tooltip still gives the hour). `OwlHUDDB.roostArch = false` puts the box back; `OwlHUDDB.roostScene` c3 (default)
+  | c1 | c2. `/owl arch`, `/owl arch scene`; Settings group "Her roost" (added beside Status, because
+  `Owl.moreSets` does not exist yet where the box's code runs). Rig: `tests/harness-roost.py`. NOT known: how
+  her friends' owls and the trophies row sit against the arch; the small round badge at the old box's corner.
+  NOT yet seen in the game. 249 was not seen either before this went on.
 - 249 (Claude): "lets fix where it says quest on screen and name it something else in diff font". Seen on a
   screenshot: the expansion's tracker panel has a line under its header band and it ran through the title, and
   "Quests" stood twice (the title, and the grey name of the one group all quests share: this Questie's

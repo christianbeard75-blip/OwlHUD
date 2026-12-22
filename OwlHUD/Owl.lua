@@ -7535,6 +7535,7 @@ if perchStack then
   perchStack.perch:SetAllPoints(perchFrame)
   perchStack.aura:SetPoint("CENTER", perchFrame, "CENTER", 0, 0)
 end
+Owl.PerchWorn = function() return perchStack and perchStack.look and perchStack.look.perch and true or false end
 
 local function BestTier(c)
   local best = 0
@@ -18811,11 +18812,104 @@ local function Measure()
   B.stats.owls = owls
   return l, r, t, b, size
 end
+-- (250) Nel's roost, Royal Amethyst ("working on roost box", then the pack of 22 Dec): an arch of purple stone and
+-- gold with a scenery behind it, two lanterns, a perch stone, and a plate at its foot for coin and bag room. It
+-- stands in place of the box above (which goes on measuring, out of sight, so everything that asks about the box
+-- still gets its answer). The art is drawn on a square of 512: her own square (256) lies at 128,139 in it, so the
+-- arch is twice her size and hangs from her frame, and follows it when she is moved.
+--   the scenery: OwlHUDDB.roostScene = "c3" Royal Eclipse (the art's own choice) | "c1" Midnight Veil | "c2" Haunted Grove
+--   the perch stone shows only while she wears no perch of her own (the art's note)
+--   OwlHUDDB.roostArch = false puts the old box back.  /owl arch, /owl arch scene, and two lines in Settings.
+-- The row under her (Status, further down) lays its coin and bag room on the arch's plate while Owl.arch.on.
+Owl.arch = { on = false, SCENES = { "c3", "c1", "c2" }, NAMES = { c3 = "Royal Eclipse", c1 = "Midnight Veil", c2 = "Haunted Grove" } }
+local AR = Owl.arch
+local function ArchWant()
+  local K = Owl.look
+  return OwlHUDDB.roostArch ~= false and type(K) == "table" and type(K.RoostArt) == "function" and K.RoostArt() and true or false
+end
+function AR.Scene() local v = OwlHUDDB.roostScene return AR.NAMES[v] and v or "c3" end
+local function ArchBuild()
+  local K = Owl.look
+  local f = CreateFrame("Frame", "OwlHUDArch", UIParent)
+  if f.SetFrameStrata then pcall(f.SetFrameStrata, f, "BACKGROUND") end
+  f.scene = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+  f.scene:SetAllPoints(f)
+  f.art = f:CreateTexture(nil, "BORDER")
+  f.art:SetAllPoints(f)
+  f.art:SetTexture(K.LK .. "roost_arch.tga")
+  f.lamps = {}
+  for i = 1, 2 do
+    f.lamps[i] = f:CreateTexture(nil, "ARTWORK")
+    f.lamps[i]:SetTexture(K.LK .. "roost_lantern.tga")
+  end
+  f.slab = f:CreateTexture(nil, "ARTWORK", nil, 1)
+  f.slab:SetTexture(K.LK .. "roost_perch.tga")
+  f:Hide()
+  AR.f = f
+end
+local function Arch()
+  if AR.f == nil then
+    local ok, err = pcall(ArchBuild)
+    if not ok then Owl.Oops("roost arch", err) AR.f = AR.f or false end
+  end
+  local f = AR.f
+  if not f then return false end
+  local size = Num(perchFrame:GetWidth()) or 86
+  local scene = AR.Scene()
+  local key = size .. ":" .. scene
+  if key ~= AR.key then
+    AR.key = key
+    local k = size / 256
+    AR.k = k
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", perchFrame, "TOPLEFT", -128 * k, 139 * k)
+    f:SetSize(512 * k, 512 * k)
+    f.scene:SetTexture(Owl.look.LK .. "roost_" .. scene .. ".tga")
+    for i, x in ipairs({ 118, 356 }) do
+      f.lamps[i]:ClearAllPoints()
+      f.lamps[i]:SetPoint("TOPLEFT", f, "TOPLEFT", x * k, -130 * k)
+      f.lamps[i]:SetSize(38 * k, 100 * k)
+    end
+    f.slab:ClearAllPoints()
+    f.slab:SetPoint("TOPLEFT", f, "TOPLEFT", 174 * k, -372 * k)
+    f.slab:SetSize(164 * k, 37 * k)
+  end
+  local worn = Owl.PerchWorn and Owl.PerchWorn() or false
+  if worn ~= AR.worn then
+    AR.worn = worn
+    if worn then f.slab:Hide() else f.slab:Show() end
+  end
+  if not f:IsShown() then f:Show() end
+  return true
+end
+local function ArchOff()
+  if AR.f and AR.f:IsShown() then AR.f:Hide() end
+  if AR.on then
+    AR.on = false
+    if B.frame then B.frame:SetAlpha(1) end
+  end
+end
+O.commands.arch = function(arg)
+  arg = type(arg) == "string" and arg:lower():match("^%s*(.-)%s*$") or ""
+  local K = Owl.look
+  local there = type(K) == "table" and type(K.RoostArt) == "function" and K.RoostArt() and true or false
+  if arg == "scene" or arg == "back" or arg == "next" then
+    local cur = AR.Scene()
+    for i, n in ipairs(AR.SCENES) do if n == cur then OwlHUDDB.roostScene = AR.SCENES[i % #AR.SCENES + 1] end end
+    OwlHUDDB.roostArch = true
+    O.Print("her roost's scenery: |cffffd100" .. AR.NAMES[AR.Scene()] .. "|r." .. (there and "" or "  (The arch's pictures are not found yet: exit the game fully and start it again.)"))
+  elseif arg == "on" or arg == "off" or arg == "" or arg == "toggle" then
+    if arg == "on" then OwlHUDDB.roostArch = true elseif arg == "off" then OwlHUDDB.roostArch = false else OwlHUDDB.roostArch = OwlHUDDB.roostArch == false end
+    O.Print("her roost, the amethyst arch" .. (OwlHUDDB.roostArch and (": |cff40ff40on|r" .. (there and "" or "  (Its pictures are not found yet: exit the game fully and start it again.)")) or ": |cffff4040off|r, the box is back."))
+  else O.Print("/owl arch on or off, /owl arch scene for the next scenery.") end
+end
+O.commands.archtoggle = function() O.commands.arch("toggle") end
+O.commands.archscene = function() O.commands.arch("scene") end
 local ticker = CreateFrame("Frame")
 ticker:SetScript("OnUpdate", function(_, e)
   if not perchFrame then return end
   local want = OwlHUDDB.box ~= false and OwlHUDDB.tips and OwlHUDDB.perch and (perchFrame:IsShown() or (pal and pal:IsShown()))
-  if not want then if B.frame and B.frame:IsShown() then B.frame:Hide() end return end
+  if not want then if B.frame and B.frame:IsShown() then B.frame:Hide() end ArchOff() return end
   if not B.frame then local ok, err = pcall(Build) if not ok then Owl.Oops("roost box", err) B.frame = B.frame or false end end
   if not B.frame then return end
   B.slow = B.slow + e
@@ -18846,6 +18940,10 @@ ticker:SetScript("OnUpdate", function(_, e)
     Arrange(math.max(w, c * 2), math.max(h, c * 2), c)
   end
   if not B.frame:IsShown() then B.frame:Show() end
+  -- (250) the arch in the box's place: the box stays, clear
+  if ArchWant() and Arch() then
+    if not AR.on then AR.on = true B.frame:SetAlpha(0) end
+  else ArchOff() end
 end)
 O.defaults.box = true
 O.commands.box = function(arg)
@@ -19575,6 +19673,14 @@ local function Rain(e)
   end
 end
 
+-- (250) the amethyst arch's two lines in Settings (here, not beside the arch's own code: the list of Settings groups
+-- does not exist yet up there)
+if Owl.moreSets and Owl.arch then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Her roost", {
+    { "Her roost: the amethyst arch", "archtoggle", function() return OwlHUDDB.roostArch ~= false end },
+    { "The arch's scenery (click for the next)", "archscene", function() return Owl.arch.NAMES[Owl.arch.Scene()] end },
+  } }
+end
 -- ---------- under him: bag room in a number, the hour on a half-dial with the sun or moon riding it, a star for rested ----------
 local function BuildStatus()
   -- it hangs under his perch but is not his child, so it stays put while the talking owl stands in for him
@@ -19631,6 +19737,45 @@ local function Status()
   A.clock = h12 .. ":" .. string.format("%02d", m) .. (h < 12 and " am" or " pm")
   local size = Num(perchFrame:GetWidth()) or 86
   local f = A.status
+  -- (250) with the amethyst arch: coin and bag room on the plate at its foot, in the art's own places (on its
+  -- square of 512: the coin's picture at 153,418 and the bag's at 283,418, 28 across; the numbers from 190 and
+  -- 319, on a line 432 down), the coin gold, the bag lilac (red when nearly full), the numbers ivory. No dial:
+  -- the hour is under the map, and in this row's own box when pointed at.
+  local AR = Owl.arch
+  if AR and AR.on and AR.f and AR.k then
+    local k, a, K = AR.k, AR.f, Owl.look
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", a, "TOPLEFT", 136 * k, -408 * k)
+    f:SetSize(240 * k, 48 * k)
+    f.dial:Hide() f.orb:Hide() f.time:Hide() f.rest:Hide()
+    f.archLaid = true
+    local font = math.max(8, math.floor(24 * k + 0.5))
+    for _, fs in ipairs({ f.count, f.coin }) do if fs.SetFont then pcall(fs.SetFont, fs, "Fonts\\FRIZQT__.TTF", font, "") end end
+    local low = slots > 0 and free / slots <= 0.12
+    f.gem:SetTexture(K.LK .. "icon_coin.tga")
+    if f.gem.SetVertexColor then f.gem:SetVertexColor(1, 0.82, 0.35, 1) end
+    f.gem:ClearAllPoints() f.gem:SetPoint("TOPLEFT", a, "TOPLEFT", 153 * k, -418 * k) f.gem:SetSize(28 * k, 28 * k)
+    local copper = Num(Owl.Money and Owl.Money()) or Num(Plain(Q("GetMoney"))) or 0
+    local gold, silver = math.floor(copper / 10000), math.floor(copper / 100) % 100
+    A.coinLong = gold .. "g " .. silver .. "s " .. (copper % 100) .. "c"
+    f.coin:ClearAllPoints() f.coin:SetPoint("LEFT", a, "TOPLEFT", 188 * k, -432 * k)
+    f.coin:SetText(gold >= 1000 and (string.format("%.1f", gold / 1000) .. "k") or (gold > 0 and tostring(gold) or (silver .. "s")))
+    f.coin:SetTextColor(1, 0.96, 0.84)
+    f.bag:SetTexture(K.LK .. "icon_bag.tga")
+    if f.bag.SetVertexColor then if low then f.bag:SetVertexColor(1, 0.4, 0.35, 1) else f.bag:SetVertexColor(0.8, 0.67, 1, 1) end end
+    f.bag:ClearAllPoints() f.bag:SetPoint("TOPLEFT", a, "TOPLEFT", 283 * k, -418 * k) f.bag:SetSize(28 * k, 28 * k)
+    f.count:ClearAllPoints() f.count:SetPoint("LEFT", a, "TOPLEFT", 317 * k, -432 * k)
+    f.count:SetText(tostring(free))
+    if low then f.count:SetTextColor(1, 0.4, 0.35) else f.count:SetTextColor(1, 0.96, 0.84) end
+    f:Show()
+    Owl.statusRowShown = true
+    return
+  elseif f.archLaid then          -- the old row again: its own pictures in their own colours
+    f.archLaid = nil
+    f.dial:Show() f.orb:Show() f.time:Show() f.rest:Show()
+    if f.gem.SetVertexColor then f.gem:SetVertexColor(1, 1, 1, 1) f.bag:SetVertexColor(1, 1, 1, 1) end
+    f.gem:SetTexture(MEDIA .. "pip_gem.tga")
+  end
   local dw = size * 0.6
   local rowH = dw * 0.5
   f:ClearAllPoints()
@@ -23361,7 +23506,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 249, 246
+local BUILD, MEDIA_BUILD = 250, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26397,6 +26542,14 @@ do
     return K.mn == true
   end
   function K.Midnight() return K.Ready() and K.mn == true end
+  -- (250) Nel's roost (22 Dec: an arch, three sceneries, a lantern, a perch stone), put on the PC after the rest,
+  -- so with their own "has the game been started with them there" sound (art4.ogg).
+  function K.RoostArt()
+    if K.roostArt ~= nil then return K.roostArt end
+    K.roostArt = false
+    if K.Midnight() and K.art and K.art.key == "am" then K.roostArt = Found({ sound = "art4", seen = "artSeen4" }) end
+    return K.roostArt
+  end
   -- (246) Royal Amethyst's expansion (49 more pieces, 22 Dec: panels, tabs, a typing line, an experience track, round
   -- buttons, line icons). They were put on the PC after the set itself, so they have their own "has the game been
   -- started with them there" sound (art3.ogg). K.More(): Royal Amethyst is in use and the expansion is found.
