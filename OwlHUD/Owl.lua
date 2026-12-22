@@ -23361,7 +23361,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 247, 246
+local BUILD, MEDIA_BUILD = 248, 246
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26421,7 +26421,86 @@ do
     xp      = { "xp_track", 1024, 64, 60, 0, 60, 0, 0.39 },
     tooltip = { "tooltip", 512, 256, 48, 40, 48, 40, 0.3 },          -- (247) small boxes: small corners
     cast    = { "cast_track", 512, 32, 24, 0, 24, 0, 0.5 },
+    compass = { "compass_strip", 1024, 64, 96, 0, 96, 0, 0.47 },    -- (248) a stone and a gold taper at each end
   }
+  -- (248) low health, in the set's red chevrons (am_low: a white mask, two chevrons pointing left). One mark for a
+  -- plate, made by K.LowMake and kept by K.Low from the plate's own reading of health:
+  --   numbers in the open: shown under 35 in a hundred, pulsing; hidden above that and for the dead;
+  --   numbers hidden (a fight in which the game keeps them): the game is asked for the health through a curve
+  --   that is 1 under 35 in a hundred and 0 above, and its answer, unread, is handed to the mark as how solid it
+  --   is. Where the game has no curves the mark stays hidden in those fights (K.lowHow says which way it went).
+  K.LOW = 0.35
+  function K.LowMake(parent, size)
+    if not (K.mn and K.art and K.art.key == "am") then return nil end
+    local t = parent:CreateTexture(nil, "OVERLAY", nil, 6)
+    t:SetTexture(K.LK .. "low.tga")
+    t:SetSize(size, size)
+    if t.SetVertexColor then t:SetVertexColor(1, 0.17, 0.3, 1) end
+    t:Hide()
+    pcall(function()
+      local g = t:CreateAnimationGroup()
+      local a = g:CreateAnimation("Alpha")
+      a:SetFromAlpha(1) a:SetToAlpha(0.3) a:SetDuration(0.45)
+      g:SetLooping("BOUNCE")
+      t.pulse = g
+    end)
+    return t
+  end
+  local function LowCurve()
+    if K.lowCurve ~= nil then return K.lowCurve or nil end
+    K.lowCurve = false
+    pcall(function()
+      local cu = rawget(_G, "C_CurveUtil")
+      if type(cu) ~= "table" or type(cu.CreateCurve) ~= "function" then return end
+      local c = cu.CreateCurve()
+      c:AddPoint(0, 1) c:AddPoint(K.LOW - 0.01, 1) c:AddPoint(K.LOW, 0) c:AddPoint(1, 0)
+      K.lowCurve = c
+    end)
+    return K.lowCurve or nil
+  end
+  local function LowPulse(t, on)
+    if t.pulsing == on then return end
+    t.pulsing = on
+    if t.pulse then pcall(on and t.pulse.Play or t.pulse.Stop, t.pulse) end
+  end
+  function K.Low(t, unit, cur, max, dead)
+    if not t then return end
+    if t.peek then
+      if GetTime() < t.peek then return end
+      t.peek, t.lowOn = nil, nil
+      LowPulse(t, false) t:Hide()
+    end
+    local sec = rawget(_G, "issecretvalue")
+    local hid = type(sec) == "function" and (sec(cur) or sec(max)) and true or false
+    if dead or (not hid and not (type(cur) == "number" and type(max) == "number" and max > 0)) then
+      if t.lowOn ~= false then t.lowOn = false LowPulse(t, false) t:Hide() end
+      return
+    end
+    if not hid then
+      local low = cur > 0 and cur / max < K.LOW
+      if low ~= t.lowOn then
+        t.lowOn = low
+        if low then t:SetAlpha(1) t:Show() LowPulse(t, true) else LowPulse(t, false) t:Hide() end
+      end
+      return
+    end
+    t.lowOn = nil
+    LowPulse(t, false)
+    local c, hp, ok = LowCurve(), rawget(_G, "UnitHealthPercent"), false
+    if c and type(hp) == "function" then
+      local got, a = pcall(hp, unit, true, c)
+      if got and a ~= nil and pcall(t.SetAlpha, t, a) then ok = true end
+    end
+    K.lowHow = ok and "curve" or (c and "refused" or "no curves")
+    if ok then t:Show() else t:Hide() end
+  end
+  -- shown once, for a few seconds after the build that brought it: where it sits can be seen without being hurt
+  function K.LowPeek(t)
+    if not t or OwlHUDDB.lowPeek == 248 then return end
+    OwlHUDDB.lowPeek = 248
+    t.peek = GetTime() + 12
+    t:SetAlpha(1) t:Show() LowPulse(t, true)
+  end
   -- (247) a round button of hers (an emote, the whistle, a place on her wheel) in the expansion's own round plate:
   -- the plate has its rim painted on, so her tinted ring stands down. Returns true where it was done.
   function K.Round(b, file)
@@ -26890,6 +26969,10 @@ do
     -- (221) the tucked corner, out for twenty seconds: the bag slots, for swapping a bag
     { "Bag slots", "INV_Misc_Bag_10", function() if Owl.corner and Owl.corner.Reveal then Owl.corner.Reveal(20) end end },
   }
+  -- (248) on the expansion's plates these wear its line pictures in place of the game's (W.Lay), named here by
+  -- what the place is called on the ring
+  W.LINE = { Bags = "bag", Character = "sword", Spells = "book", Talents = "spark", ["Quest log"] = "quest", Map = "pin", Friends = "heart",
+    Guild = "flag", ["Bag slots"] = "bag", Emotes = "chat", Menus = "home", Back = "up" }
   -- her own small pictures are numbered in the order these first stood; a newcomer (raw) wears the game's picture
   do local n = 0 for _, item in ipairs(W.ITEMS) do if not item.raw then n = n + 1 item.slot = n end end end
   W.list = W.ITEMS
@@ -26996,13 +27079,19 @@ do
         local angle = math.pi / 2 - (i - 1) * 2 * math.pi / #list          -- the first at the top, then clockwise
         b:ClearAllPoints()
         b:SetPoint("CENTER", f, "CENTER", math.cos(angle) * RADIUS, math.sin(angle) * RADIUS)
-        if W.sky and item.slot then
+        local line = rawget(b, "more") and item.raw and W.LINE[item[1]] or nil
+        if line then
+          b.icon:SetTexture(Owl.look.LK .. "icon_" .. line .. ".tga")
+          if b.icon.SetTexCoord then b.icon:SetTexCoord(0, 1, 0, 1) end
+        elseif W.sky and item.slot then
           b.icon:SetTexture(Owl.look.LK .. "icons.tga")
           if b.icon.SetTexCoord then b.icon:SetTexCoord((item.slot - 1) * 0.0625, item.slot * 0.0625, 0, 1) end
         else
           b.icon:SetTexture(item[2])
           if b.icon.SetTexCoord then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
         end
+        if rawget(b, "more") then b.icon:SetSize(line and 26 or SIZE - 6, line and 26 or SIZE - 6) end
+        b.line = line and true or false
         b.label:SetText(item[1])
         b:Show()
       else
@@ -27056,7 +27145,8 @@ do
           b.lit = on
           b.rim:SetTexture(Owl.look.LK .. (on and "shortcut_on.tga" or "wheel_slot.tga"))
         end
-        Owl.look.Tint(b.icon, on and { 1, 1, 1 } or Owl.look.dim, 1)
+        if rawget(b, "line") then Owl.look.Tint(b.icon, on and { 1, 0.9, 0.6 } or { 0.78, 0.66, 1 }, 1)          -- (248) lilac, gold when lit
+        else Owl.look.Tint(b.icon, on and { 1, 1, 1 } or Owl.look.dim, 1) end
         if b.SetScale then b:SetScale(on and 1.18 or 1) end
         b:SetAlpha(on and 1 or 0.85)
       else
@@ -28158,6 +28248,22 @@ local function Draw(heading)
   if f.sky == nil then          -- once, after the game is in: her star for the place she is leading you to
     f.sky = Owl.look and Owl.look.Ready() or false
     if f.sky then f.star:SetTexture(Owl.look.STAR) if f.star.SetVertexColor then f.star:SetVertexColor(1, 0.82, 0.32, 1) end end
+    -- (248) Royal Amethyst: the strip is the set's own (am_compass_strip: gold rails, a stone at each end, laid 24
+    -- past each end so the letters never run under the stones), and the notch its two gold points, one from the
+    -- top and one from the foot, with the letters passing between them
+    local K = Owl.look
+    if f.sky and K.Piece and K.art and K.art.key == "am" then
+      f.strip = K.Piece(f, f, "compass", "BACKGROUND", 1, -24, 1, 24, -1)
+      if f.strip then
+        f.bg:SetColorTexture(0.03, 0.03, 0.10, 0) f.top:Hide() f.bot:Hide()
+        for _, n in ipairs({ { f.notchTop, 0, 0.42 }, { f.notchBot, 0.58, 1 } }) do
+          n[1]:SetTexture(K.LK .. "compass_notch.tga")
+          if n[1].SetTexCoord then n[1]:SetTexCoord(0, 1, n[2], n[3]) end
+          if n[1].SetVertexColor then n[1]:SetVertexColor(1, 1, 1, 1) end
+          n[1]:SetSize(10, 8.5)
+        end
+      end
+    end
   end
   for _, m in ipairs(f.marks) do Put(m.region, C.Off(m.at, heading), m.y) end
   -- the place she is leading you to: asked five times a second, drawn every frame from where it was last
@@ -28222,7 +28328,7 @@ driver:SetScript("OnUpdate", function(_, e)
   tick = 0
   if not C.on then return end
   local free = (C.unlocked or O.unlocked) and true or false
-  if free ~= C.mouse then C.mouse = free f:EnableMouse(free) f.bg:SetColorTexture(0.03, 0.03, 0.10, free and 0.85 or 0.5) end
+  if free ~= C.mouse then C.mouse = free f:EnableMouse(free) f.bg:SetColorTexture(0.03, 0.03, 0.10, rawget(f, "strip") and (free and 0.4 or 0) or (free and 0.85 or 0.5)) end
   -- "only while she is leading you" (/owl compass leading, or the tidy screen): the strip comes out with the gold star
   -- and goes away again when you arrive; the rest of the time only your map numbers show, small, beside the map
   local leading = Owl.ai and Owl.ai.guide and true or false
@@ -29201,6 +29307,12 @@ local function Dress(f)
       f.hpBack:SetTexture(K.LK .. "bar_back.tga")
       f.hpBack:SetPoint("TOPLEFT", f.hp, "TOPLEFT", -dx, dy)
       f.hpBack:SetPoint("BOTTOMRIGHT", f.hp, "BOTTOMRIGHT", dx, -dy)
+      -- (248) low health on your own plate: the set's red chevrons in the plate's dark end, between the bar's
+      -- point and the stone (measured on a screenshot of 22 Dec: 29 clear there), pointing back at the bar
+      if f.unit == "player" and K.LowMake then
+        f.low = K.LowMake(f, 18)
+        if f.low then f.low:SetPoint("LEFT", f.hp, "RIGHT", 15, 0) K.LowPeek(f.low) end
+      end
     end
     f.plate:SetAlpha(0)
     -- an elite's ring: the spiked one, its line just outside the gold ring (0.77 of its half-width is 38.5)
@@ -29384,6 +29496,8 @@ local function Values(f)
   local unit = f.unit
   local cur, max = Raw("UnitHealth", unit), Raw("UnitHealthMax", unit)
   Fill(f.hp, cur, max)
+  local low = rawget(f, "low")          -- (248) the red chevrons: on your own plate, with Royal Amethyst
+  if low then Owl.look.Low(low, unit, cur, max, Ask("UnitIsDeadOrGhost", unit) == true) end
   local plain = not Secret(cur) and not Secret(max) and type(cur) == "number" and type(max) == "number" and max > 0
   if plain then
     local pct = math.floor(cur / max * 100 + 0.5)
@@ -29622,10 +29736,13 @@ local function Init(button, look)
   if look.glow and art then
     local glow = button:CreateTexture(nil, "BACKGROUND")
     glow:SetPoint("CENTER", button, "CENTER", 0, 0)
-    glow:SetSize(size * 2.1, size * 2.1)
-    glow:SetTexture(K.LK .. "glow.tga")
-    if glow.SetBlendMode then glow:SetBlendMode("ADD") end
-    if glow.SetVertexColor then glow:SetVertexColor(col[1], col[2], col[3], 0.7) end
+    -- (248) Royal Amethyst: the set's own teal ring in place of the soft glow (am_cleanse: its line lies 0.8 of
+    -- the way out, so at 1.36 of the badge it stands just clear of the badge's rim)
+    local ring = K.mn and K.art and K.art.key == "am" and true or false
+    glow:SetSize(size * (ring and 1.36 or 2.1), size * (ring and 1.36 or 2.1))
+    glow:SetTexture(K.LK .. (ring and "cleanse.tga" or "glow.tga"))
+    if not ring and glow.SetBlendMode then glow:SetBlendMode("ADD") end
+    if glow.SetVertexColor then glow:SetVertexColor(col[1], col[2], col[3], ring and 1 or 0.7) end
   end
   local icon = button:CreateTexture(nil, "BORDER")
   icon:SetPoint("CENTER", button, "CENTER", 0, 0)
@@ -31786,11 +31903,20 @@ local function Dress(f)
     -- (239) the bars' empty part a lighter indigo, readable on the dark picture
     if f.hp and f.hp.bg then f.hp.bg:SetColorTexture(0.13, 0.09, 0.26, 0.95) end
     if f.mp and f.mp.bg then f.mp.bg:SetColorTexture(0.1, 0.08, 0.22, 0.95) end
+    -- (248) Royal Amethyst: red chevrons over the far end of the health bar when it is low (that end is empty
+    -- then), and the set's shield for a tank, a healer or a damage dealer in place of the level where the game
+    -- knows the part (the art's note: "role shield if known, otherwise use the level"; see Who)
+    if K.art.key == "am" and K.LowMake then
+      f.low = K.LowMake(f.hp, 15)
+      if f.low then f.low:SetPoint("RIGHT", f.hp, "RIGHT", -1, 0) end
+      f.roleArt = true
+    end
     f.plate:SetAlpha(0)
     for _, t in ipairs(f.edges) do t:SetAlpha(0) end
     f.ring:SetAlpha(0)
   end
 end
+local ROLE = { TANK = "role_tank", HEALER = "role_healer", DAMAGER = "role_damage" }
 -- who it is: the picture, the name in the class's colour, the level
 local function Who(f)
   local unit = f.unit
@@ -31807,6 +31933,16 @@ local function Who(f)
   if type(c) == "table" and c.r then f.name:SetTextColor(c.r, c.g, c.b) else f.name:SetTextColor(1, 1, 1) end
   local lvl = Ask("UnitLevel", unit)
   f.lvl:SetText((type(lvl) == "number" and lvl > 0) and tostring(lvl) or "??")
+  if rawget(f, "roleArt") then          -- (248) the shield for a known part, else the level on its stone
+    local file = ROLE[Ask("UnitGroupRolesAssigned", unit) or ""]
+    if file ~= rawget(f, "roleFile") then
+      f.roleFile = file
+      local K = Owl.look
+      f.lvlDot:SetTexture(K.LK .. (file or "gem") .. ".tga")
+      f.lvlDot:SetSize(file and 24 or 21, file and 24 or 21)
+      if file then f.lvl:Hide() f.lvlRing:Hide() else f.lvl:Show() f.lvlRing:Show() end
+    end
+  end
 end
 local function Fill(sb, cur, max)
   if cur == nil or max == nil then return false end
@@ -31819,6 +31955,8 @@ local function Values(f)
   local dead = not gone and Ask("UnitIsDeadOrGhost", unit) == true
   local cur, max = Raw("UnitHealth", unit), Raw("UnitHealthMax", unit)
   Fill(f.hp, cur, max)
+  local low = rawget(f, "low")          -- (248) the red chevrons, with Royal Amethyst
+  if low then Owl.look.Low(low, unit, cur, max, gone or dead) end
   local col = (gone or dead) and GREY or GREEN
   f.hp:SetStatusBarColor(col[1], col[2], col[3])
   if gone then f.hp.text:SetText("Offline")

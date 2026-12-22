@@ -17,6 +17,26 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 248 (Claude): "working on roost box the rest good to go": the rest of the Royal Amethyst pieces, code only
+  (/reload; every file was already loaded). He said of 247 "it looks amazing" (not screenshotted). LOW HEALTH:
+  `K.LowMake(parent, size)`, `K.Low(t, unit, cur, max, dead)`, `K.LowPeek(t)` in the look module: `am_low` tinted
+  red, pulsing under 35 in a hundred; when the game hides the numbers it asks `UnitHealthPercent(unit, true,
+  curve)` with a curve from `C_CurveUtil.CreateCurve` (1 under 0.35, 0 above) and hands the answer to SetAlpha
+  unread (`K.lowHow` = "curve" | "refused" | "no curves"; NOT known whether this game has curves). On his own plate
+  the mark sits between the bar's point and the stone (`f.low`, LEFT of it 15 past the bar; 29 units clear there,
+  measured on a screenshot), and it shows once for 12 s after the first reload (`OwlHUDDB.lowPeek = 248`) so its
+  place can be seen. On party plates it lies over the far end of the health bar. SHIELDS: a party plate shows
+  `am_role_tank/healer/damage` in place of the level where `UnitGroupRolesAssigned` says TANK/HEALER/DAMAGER
+  (`f.roleArt`, `f.roleFile`; the level and its stone otherwise). CLEANSE: the teal badges wear `am_cleanse` at 1.36
+  of the badge in place of the soft glow. COMPASS: SKIN `compass` (3 pieces of `am_compass_strip`, laid 24 past each
+  end), the flat ground and its two lines stand down, the notch is the top and the foot of `am_compass_notch`.
+  WHEEL: `W.LINE` names a line picture for the Menus ring, Emotes, Menus and Back (`b.line`; lilac, gold when lit,
+  26 across). NOT wired on purpose: `am_roost` and `am_counter` (his owl box already shows bag space, the clock and
+  gold inside it, and he is redrawing that box); the bag, coin and clock line pictures wait for it too. New flags
+  are read with rawget, because the rigs' made-up frames answer every unset field with a function. Rigs:
+  `tests/harness-low.py` (new), the frames and party rigs report marks and shields, `run-both-art.py`'s stub counts
+  them. The compass strip and the wheel's pictures were checked with one-off variants of their rigs (not kept).
+  `tools/mock-amethyst-248.py` draws the preview sent to him (a mock, not the game). NOT yet seen in the game.
 - 247 (Claude): 246 SEEN after his restart, every piece in place (chat panel with tab pills, XP track with the level
   in its left end and the stone on the earned end, the zone pill, the tracker panel, the Settings button with its
   cog). SECOND BATCH ("yee next!"), all by /reload since the files are loaded: tooltips wear `am_tooltip`

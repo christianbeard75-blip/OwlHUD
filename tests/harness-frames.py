@@ -110,6 +110,7 @@ do
     TKIND = "elite"
   end
 end
+out[#out + 1] = "low marks made: " .. tostring(LOWS) .. "  kept (calls): " .. tostring(LOWCALLS) .. "  for: " .. tostring(LOWUNIT) .. "  shown once after the build: " .. tostring(PEEKS) .. "  on the target's plate: " .. tostring(rawget(it, "low") ~= nil)
 out[#out + 1] = "midnight art: " .. tostring(Owl.look.mn == true) .. "   plate picture: mine=" .. tostring(rawget(me, "art") ~= nil) .. " target=" .. tostring(rawget(it, "art") ~= nil)
   .. "  target turned round=" .. tostring(rawget(it, "art") and rawget(it, "art")._calls.SetTexCoord or 0) .. "  mine turned=" .. tostring(rawget(me, "art") and (rawget(me, "art")._calls.SetTexCoord or 0) or 0) .. "  target's plate picture: " .. tostring(rawget(it, "artFile"))
 for _, e in ipairs(errors) do out[#out + 1] = "ERROR " .. e end

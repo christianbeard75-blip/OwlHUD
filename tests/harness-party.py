@@ -40,6 +40,7 @@ function UnitName(u) return units[u] and units[u].name end
 function UnitClass(u) return "x", units[u] and units[u].class end
 function UnitLevel(u) return units[u] and units[u].level end
 function UnitHealth(u) return units[u] and units[u].hp end
+function UnitGroupRolesAssigned(u) return u == "party1" and "TANK" or "NONE" end
 function UnitHealthMax(u) return units[u] and units[u].max end
 function UnitPower(u) return units[u] and units[u].power end
 function UnitPowerMax(u) return units[u] and units[u].pmax end
@@ -72,6 +73,7 @@ local f = OwlHUDParty1
 S("  plate 1 at " .. tostring(f._at) .. "  plate 3 at " .. tostring(OwlHUDParty3._at) .. "  unit=" .. tostring(f._attr.unit) .. " left click=" .. tostring(f._attr["*type1"]) .. " right click=" .. tostring(f._attr["*type2"]))
 S("  watched by the game: " .. tostring(watched.OwlHUDParty1) .. "/" .. tostring(watched.OwlHUDParty4) .. "  shown 1=" .. tostring(f._shown) .. " 2=" .. tostring(OwlHUDParty2._shown))
 S("  MelloUI's group frames on=" .. tostring(mods.GroupFrames) .. "  the game's party frame driven: " .. tostring(driven.PartyFrame))
+SHIELDS = "shields with the party as it first stood: plate 1 (a tank) " .. tostring(rawget(OwlHUDParty1, "roleFile")) .. " level shown " .. tostring(f.lvl._shown) .. ", plate 2 (part unknown) " .. tostring(rawget(OwlHUDParty2, "roleFile")) .. " level shown " .. tostring(OwlHUDParty2.lvl._shown)
 S("  name '" .. tostring(f.name._text) .. "' colour " .. tostring(f.name._col) .. "  level " .. tostring(f.lvl._text))
 P.driver._OnUpdate(nil, 0.2)
 S("  health bar " .. tostring(f.hp._val) .. "/" .. tostring(f.hp._max) .. " '" .. tostring(f.hp.text._text) .. "'  power " .. tostring(f.mp._val) .. "/" .. tostring(f.mp._max) .. "  alpha " .. f._a)
@@ -86,6 +88,7 @@ S("sample away: plate 1 unit=" .. tostring(OwlHUDParty1._attr.unit))
 fight = true O.commands.partytoggle() S("toggle in a fight: on=" .. tostring(OwlHUDDB.party.on)) fight = false
 O.commands.partytoggle()
 S("off: watched=" .. tostring(watched.OwlHUDParty1) .. " shown=" .. tostring(f._shown) .. "  MelloUI's on=" .. tostring(mods.GroupFrames) .. "  the game's driven: " .. tostring(driven.PartyFrame))
+S("low marks made: " .. tostring(LOWS) .. "  kept (calls): " .. tostring(LOWCALLS) .. "  last for: " .. tostring(LOWUNIT) .. "  " .. tostring(SHIELDS))
 S("midnight art: " .. tostring(Owl.look.mn == true) .. "   plate picture on plate 1: " .. tostring(rawget(OwlHUDParty1, "art") ~= nil) .. "  on plate 4: " .. tostring(rawget(OwlHUDParty4, "art") ~= nil))
 S("errors: " .. #errs .. (errs[1] and ("  " .. errs[1]) or ""))
 return table.concat(out, "\n")
