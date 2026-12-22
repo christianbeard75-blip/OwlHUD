@@ -23359,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 239, 237
+local BUILD, MEDIA_BUILD = 240, 237
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -32025,7 +32025,16 @@ N.Few = Few
 function N.Probe(quiet)
   local plate = PlateOf("target")
   local out = {}
-  if not plate then out[1] = "np: the target has no plate I may touch" else
+  local seen, mine = 0, 0
+  pcall(function() seen = #C_NamePlate.GetNamePlates() end)
+  for _ in pairs(N.over) do mine = mine + 1 end
+  if not plate then
+    local okG, raw = pcall(function() return C_NamePlate.GetNamePlateForUnit("target") end)
+    local okF, forb = pcall(function() return raw:IsForbidden() end)
+    out[1] = "np: no plate for the target. asked=" .. tostring(okG) .. " got=" .. type(raw) .. " forbidden=" .. tostring(okF and Plain(forb)) .. " (asked " .. tostring(okF) .. ")"
+    out[2] = "np: plates in sight " .. seen .. ", hers made " .. mine .. ", err=" .. tostring(N.err) .. ", token=" .. tostring(type(raw) == "table" and rawget(raw, "namePlateUnitToken"))
+  else
+    out[#out + 1] = "np: plates in sight " .. seen .. ", hers made " .. mine .. ", token=" .. tostring(rawget(plate, "namePlateUnitToken")) .. ", UF=" .. type(rawget(plate, "UnitFrame"))
     local uf = rawget(plate, "UnitFrame")
     local bar = Bar(plate)
     local o = N.over[plate]
@@ -32066,12 +32075,12 @@ function N.Probe(quiet)
   return out
 end
 O.commands.npprobe = function() O.Try("her nameplate probe", N.Probe) end
+-- (240) 239 asked only if the plate was there at the instant of targeting, and said nothing when it was not (seen:
+-- a Young Paletusk targeted, its plate up, not one line). Now the wish is kept: the question is put as soon as the
+-- target has a plate, and after four seconds without one it says so, with what the game answered.
 O.On("PLAYER_TARGET_CHANGED", function()
-  if not Wanted() or (N.probed or 0) >= 2 then return end
-  if Ask("UnitCanAttack", "player", "target") ~= true or not PlateOf("target") then return end
-  N.probed = (N.probed or 0) + 1
-  local function go() O.Try("her nameplate probe", N.Probe) end
-  if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(0.6, go) else go() end
+  if not Wanted() or (N.probed or 0) >= 2 then N.wantProbe = nil return end
+  N.wantProbe = Ask("UnitCanAttack", "player", "target") == true and 0.8 or nil
 end)
 O.On("NAME_PLATE_UNIT_ADDED", function(unit)
   unit = Plain(unit)
@@ -32091,6 +32100,14 @@ N.acc = 0
 N.driver:SetScript("OnUpdate", function(_, elapsed)
   if not Wanted() then return end
   elapsed = tonumber(elapsed) or 0
+  if N.wantProbe then
+    N.wantProbe = N.wantProbe - elapsed
+    if N.wantProbe <= 0 and (PlateOf("target") or N.wantProbe < -3.2) then
+      N.wantProbe = nil
+      N.probed = (N.probed or 0) + 1
+      O.Try("her nameplate probe", N.Probe)
+    end
+  end
   if N.deepAt then
     N.deepAt = N.deepAt - elapsed
     if N.deepAt <= 0 then N.deepAt = nil N.All(true) end

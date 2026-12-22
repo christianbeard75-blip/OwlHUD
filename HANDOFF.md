@@ -17,6 +17,14 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 240 (Claude): 239 SEEN loaded, and its probe said nothing with a Young Paletusk targeted and its plate up. The
+  probe only ran if `PlateOf("target")` answered at the instant of targeting and was silent otherwise. Now the wish is
+  kept (`N.wantProbe`) and the driver puts the question once the target has a plate, or after four seconds says
+  "np: no plate for the target" with what `C_NamePlate.GetNamePlateForUnit("target")` gave, whether it is forbidden,
+  how many plates are in sight, how many of hers are made, and the plate's `namePlateUnitToken`. If THAT line is what
+  comes, `PlateOf` is refusing the plate (the lock-on star in Classic.lua anchors to the same plate without asking
+  IsForbidden and shows), and that is the whole reason nothing of hers has drawn. 239's trough is unseen still
+  (his bars were full in the shot).
 - 239 (Claude): two "look"s on 22 Dec, in and after a fight. SEEN: 238's chat tabs (General, Combat Log, Chat,
   party, Guild above the box); the Amethyst target plate turned round on a hostile beast (red ring, level on the gem,
   name, 7%, "! QUEST: LOOT", the Hammer notch); 236's name box counted 1,221 let through. The "37" over the enemy in

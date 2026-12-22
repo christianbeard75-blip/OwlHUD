@@ -62,6 +62,21 @@ fire("QUEST_LOG_UPDATE") fire("QUEST_LOG_UPDATE") units.nameplate1.quest = nil N
 S("  quest done: disc=" .. tostring(o1.questDot._shown))
 fire("NAME_PLATE_UNIT_REMOVED", "nameplate1") S("  plate let go: shown=" .. tostring(o1._shown))
 units.nameplate1 = { attack = true, level = 12 } fire("NAME_PLATE_UNIT_ADDED", "nameplate1") S("  handed to another: shown=" .. tostring(o1._shown) .. " level '" .. tostring(o1.lvl._text) .. "'")
+do  -- (239, 240) the question put to the game about the target's plate
+  local function nps() local n, first = 0, nil for _, m in ipairs(said) do if tostring(m):sub(1, 2) == "np" then n = n + 1 first = first or m end end return n, first end
+  local n0 = nps()
+  units.target = { attack = true, level = 38 } plates.target = nil
+  fire("PLAYER_TARGET_CHANGED") N.driver._OnUpdate(nil, 0.5) N.driver._OnUpdate(nil, 0.5)
+  S("probe: targeted, no plate yet, one second on: lines " .. (nps() - n0))
+  plates.target = plates.nameplate2 N.driver._OnUpdate(nil, 0.1)
+  local n1 = nps() S("  its plate arrives: lines " .. (n1 - n0) .. "  kept " .. tostring(#OwlHUDDB.names.probe) .. "  last: " .. tostring(said[#said]):sub(1, 60))
+  for i = 1, 4 do N.driver._OnUpdate(nil, 0.5) end S("  no second saying for the same target: lines " .. (nps() - n1))
+  plates.target = nil fire("PLAYER_TARGET_CHANGED") for i = 1, 10 do N.driver._OnUpdate(nil, 0.5) end
+  local n2 = nps() S("  a target that never gets a plate, five seconds: lines " .. (n2 - n1) .. "  says: " .. tostring(said[#said - 1]):sub(1, 70))
+  plates.target = plates.nameplate1 fire("PLAYER_TARGET_CHANGED") for i = 1, 4 do N.driver._OnUpdate(nil, 0.5) end
+  S("  a third target this session: lines " .. (nps() - n2))
+  units.target, plates.target = nil, nil
+end
 fight = true O.commands.namestoggle() S("toggle in a fight: on=" .. tostring(OwlHUDDB.names.on)) fight = false
 O.commands.namestoggle() S("off: MelloUI's Nameplates=" .. tostring(mods.Nameplates) .. "  hers shown=" .. tostring(o1._shown) .. "/" .. tostring(o2._shown))
 S("errors: " .. #errs .. (errs[1] and ("  " .. errs[1]) or ""))
