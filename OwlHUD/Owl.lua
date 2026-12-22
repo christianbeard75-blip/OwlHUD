@@ -23359,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 242, 237
+local BUILD, MEDIA_BUILD = 243, 237
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26313,11 +26313,9 @@ Owl.look = { LK = "Interface\\AddOns\\OwlHUD\\Media\\lk_", STAR = "Interface\\Ad
 -- level against yours (grey: no experience; green: easy; yellow: your match; orange: hard; red: very hard or unknown)
 function Owl.LevelColor(lvl)
   if type(lvl) ~= "number" or lvl <= 0 then return 1, 0.2, 0.2 end
-  local fn = rawget(_G, "GetCreatureDifficultyColor")
-  if type(fn) == "function" then
-    local ok, c = pcall(fn, lvl)
-    if ok and type(c) == "table" and type(c.r) == "number" then return c.r, c.g, c.b end
-  end
+  -- (243) the game's own GetCreatureDifficultyColor was asked first, and in this game it called a level 36 grey for
+  -- a level 45 while the game's own name box wrote "Level 36" in green (seen side by side, 22 Dec). The classic rule
+  -- below agrees with the name box, so it is the one used.
   local mine = type(UnitLevel) == "function" and tonumber(Plain(UnitLevel("player"))) or lvl
   local d = lvl - mine
   if d >= 5 then return 1, 0.2, 0.2 end
@@ -31882,8 +31880,11 @@ end
 function N.Lay(o, mine)
   local bar = o.bar
   if not bar then return end
-  local l, r, t, b = -1.5, -0.5, -9.5, -12.5
-  if mine then l, r, t, b = -4, 2, -8.5, -13.5 end
+  -- (243) Seen at last, 22 Dec, on a targeted Young Paletusk: the line and the circle drew, the line a little
+  -- loose (5 wide of the bar on the left, 3 on the right, 2 and 3 above and below). Measured again on that shot:
+  -- the painted bar is the skeleton bar's own width, a unit and a half taller, 10.75 lower. The target's plate is
+  -- scaled as a whole, so the same numbers serve it.
+  local l, r, t, b = 0, 0, -10, -11.5
   local e = o.edges
   e[1]:ClearAllPoints() e[1]:SetPoint("TOPLEFT", bar, "TOPLEFT", l - 1, t + 1) e[1]:SetPoint("TOPRIGHT", bar, "TOPRIGHT", r + 1, t + 1)
   e[2]:ClearAllPoints() e[2]:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", l - 1, b - 1) e[2]:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", r + 1, b - 1)

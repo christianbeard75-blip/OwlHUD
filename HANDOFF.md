@@ -17,6 +17,14 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 243 (Claude): 242 SEEN and it DRAWS: on a targeted Young Paletusk the gold line stands round the painted bar and
+  the level circle "36" at its left end. So the rule for nameplates in this game is settled: a child of the PLATE,
+  `SetAllPoints(skeleton bar)`, bar level + 3, pieces anchored to the skeleton bar and moved by `N.Lay`'s offsets.
+  (241's version, laid over the whole plate at plate level + 10 with a box frame, drew nothing.) The line was a
+  little loose, so the offsets are re-measured: l, r, t, b = 0, 0, -10, -11.5 for every plate. Level colours:
+  `GetCreatureDifficultyColor` called a 36 grey for a 45 while the game's name box wrote it green, so
+  `Owl.LevelColor` uses the classic rule alone. Also SEEN: 236's name box for an enemy, in her tooltip colours.
+  Not yet seen: the quest disc on a plate, an elite's ring, the plates of enemies that are not the target.
 - 242 (Claude): 241 SEEN: 239's bar trough is right (the gold bevel round the target's health bar, lighter empty
   parts), and 241's nameplate pieces showed NOTHING (child of plate laid over the plate at plate level + 10, pieces
   on a box frame). Which of those three changes hid it is not known. 242 goes back to 223's recipe exactly (child of
