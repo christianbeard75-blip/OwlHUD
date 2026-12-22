@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 245 (Claude): 243 and 244 SEEN on a Twilight Raider (an ordinary enemy): the nameplate line snug above and below,
+  the level circle and the target plate's gem both showing 39 in GREEN with a green ring (the classic rule), the
+  plain plate with the red ring. The line stood two units wide on the right and one on the left: `N.Lay` is now
+  l, r, t, b = 1, -2, -10, -11.5. Still unseen: any of the four kind plates, the quest disc on a nameplate.
 - 244 (Claude, art by ChatGPT): `OwlHUD-Final-Targets.zip`: the four kind plates redrawn "so it apparent" (elite: an
   orange ring with horns; rare: ice-blue with diamonds; boss: magenta, spiked, a crowned owl, trim along the body;
   pvp: red with crossed swords), same names, 512 x 128, window still 63.5,63.5 r 49, crest from 420 (boss 330).

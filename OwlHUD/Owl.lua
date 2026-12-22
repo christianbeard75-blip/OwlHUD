@@ -23359,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 244, 237
+local BUILD, MEDIA_BUILD = 245, 237
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -31950,7 +31950,9 @@ function N.Lay(o, mine)
   -- loose (5 wide of the bar on the left, 3 on the right, 2 and 3 above and below). Measured again on that shot:
   -- the painted bar is the skeleton bar's own width, a unit and a half taller, 10.75 lower. The target's plate is
   -- scaled as a whole, so the same numbers serve it.
-  local l, r, t, b = 0, 0, -10, -11.5
+  -- (245) 243 seen on a Twilight Raider: snug above and below, two units wide on the right and one on the left
+  -- (the painted bar is 112 or so wide, not the skeleton's 116). Drawn in by that much.
+  local l, r, t, b = 1, -2, -10, -11.5
   local e = o.edges
   e[1]:ClearAllPoints() e[1]:SetPoint("TOPLEFT", bar, "TOPLEFT", l - 1, t + 1) e[1]:SetPoint("TOPRIGHT", bar, "TOPRIGHT", r + 1, t + 1)
   e[2]:ClearAllPoints() e[2]:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", l - 1, b - 1) e[2]:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", r + 1, b - 1)
