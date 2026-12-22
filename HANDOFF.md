@@ -17,6 +17,17 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 252 (Claude): "the talk bubble needs a fix", "its out of place" (asked which and what: her speech box, both its
+  place and its look). Nothing was on screen to look at, so both boxes she speaks from were done. THE ANSWER PANEL
+  (`Owl.panel`, the AI's answers): his saved place was {0, 965}, just above the old box; the arch stands 37 higher,
+  so long answers lay across its crown. With the arch up it now docks on top of the arch (BOTTOMLEFT at the arch's
+  TOPLEFT + 82k - 2, +3: left edge on the arch's, growing upward) and wears `am_tooltip` (`P.Dress`, `P.skin`; its
+  own ground and lines go clear). A drag sets `aiPanelDock = false` and his own place rules again; `/owl panel
+  reset` docks it. `P.Place()` now runs at each opening. THE OLD TEXT BOX (pal.bubble, style "ocarina", her own
+  remarks): it stood beside the box, which is out of sight and not the arch's size; it now stands 7 from the
+  arch's own stone (`Owl.arch.Edges()`: left, right, top, foot of what is drawn) and wears `am_tooltip` too
+  (`T.skin`), its mark lilac. Rig: harness-roost covers Edges and the panel. NOT yet seen in the game, and which
+  of the two he meant is not known.
 - 251 (Claude): 249 and 250 SEEN after his restart ("look"). The arch stands round Nel with Royal Eclipse behind,
   both lanterns, coin and bag room on its plate (76 and 18), her own perch in place of the stone; the fit is right.
   The quest list's title is above the band's line in MORPHEUS (the face exists in this game), the lilac quest

@@ -8,6 +8,8 @@ a = src.index('Owl.arch = { on = false'); b = src.index('local ticker = CreateFr
 lua.globals().ARCH = src[a:b]
 a = src.index('local function BuildStatus()'); b = src.index('-- ---------- the world dimmed behind the Roost', a)
 lua.globals().STATUS = src[a:b]
+a = src.index('  function P.Place()'); b = src.index('  function P.Frame()', a)
+lua.globals().PANEL = src[a:b]
 a = src.index('  function K.RoostArt()'); b = src.index('  -- (246) Royal Amethyst', a)
 lua.globals().LOOK = src[a:b]
 print(lua.execute(r'''
@@ -29,6 +31,9 @@ local function obj(name)
     if k == "SetFont" then return function(s, file, size) s._font = size end end
     if k == "SetSize" then return function(s, w, h) s._w, s._h = w, h end end
     if k == "GetWidth" then return function(s) return s._w end end
+    if k == "GetLeft" then return function(s) return s._left end end
+    if k == "GetTop" then return function(s) return s._top end end
+    if k == "SetScale" then return function(s, v) s._scale = v end end
     if k == "ClearAllPoints" then return function(s) s._pt = nil end end
     if k == "SetPoint" then return function(s, p, rel, rp, x, y) s._pt = p .. " of " .. tostring(type(rel) == "table" and rel._name or rel) .. " " .. tostring(rp) .. " " .. ("%.1f,%.1f"):format(x or 0, y or 0) end end
     if k == "CreateTexture" or k == "CreateFontString" then return function() return obj("piece") end end
@@ -85,6 +90,22 @@ FREE, MONEY = 3, 12345678 Status() S("  three slots left, 1,234 gold: " .. row()
 MONEY = 4321 Status() S("  43 silver: coin '" .. tostring(A.status.coin._text) .. "'  long: " .. tostring(A.coinLong))
 O.commands.archtoggle() tick() Status() S("arch off, the old row: " .. row())
 O.commands.archtoggle() tick() Status() S("arch on again: dial shown " .. tostring(A.status.dial._shown) .. "  coin " .. tostring(A.status.gem._tex))
+-- (252) where the arch's stone stands, and the answer panel on top of it
+AR.f._left, AR.f._top = 12.7, 666
+local l, r, t, b = AR.Edges()
+S(("the arch's stone on the screen: left %.1f right %.1f top %.1f foot %.1f (k %.3f)"):format(l, r, t, b, AR.k))
+local P = { f = obj("OwlHUDAnswer") }
+P.f.bg = obj("bg") P.f.edges = { obj("e1"), obj("e2") }
+Owl.look.Piece = function(f, box, name, layer, sub) PIECES = (PIECES or 0) + 1 return { obj("p1"), obj("p2") } end
+assert(loadstring("local P = ... " .. PANEL))(P)
+local function panel() return "panel at " .. tostring(P.f._pt) .. "  its own ground alpha " .. tostring(P.f.bg._a) .. " line alpha " .. tostring(P.f.edges[1]._a) .. "  arch panel " .. (P.skin and ("shown " .. tostring(P.skin[1]._shown)) or "not made") .. "  made " .. tostring(PIECES) .. " time(s)" end
+OwlHUDDB.aiPanelPos = { 0, 965 }
+P.Place() S("answer panel, arch up, his old place saved: " .. panel())
+P.Place() S("  placed again: " .. panel())
+OwlHUDDB.aiPanelDock = false P.Place() S("  after he drags it: " .. panel())
+OwlHUDDB.aiPanelDock = nil O.commands.archtoggle() tick() P.Place() S("  arch off: " .. panel())
+O.commands.archtoggle() tick() P.Place() S("  arch on again: " .. panel())
+OwlHUDDB.aiPanelSize = 1.5 P.Place() S("  at one and a half times the size: " .. tostring(P.f._pt) .. " scale " .. tostring(P.f._scale)) OwlHUDDB.aiPanelSize = nil
 -- the look's own test for the pictures
 local K = { Midnight = function() return MID end, art = { key = "am" } }
 local found = 0

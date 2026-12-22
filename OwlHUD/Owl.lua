@@ -18828,6 +18828,15 @@ local function ArchWant()
   return OwlHUDDB.roostArch ~= false and type(K) == "table" and type(K.RoostArt) == "function" and K.RoostArt() and true or false
 end
 function AR.Scene() local v = OwlHUDDB.roostScene return AR.NAMES[v] and v or "c3" end
+-- (252) where the arch's stone really stands on the screen (its square is wider than what is drawn: the art runs
+-- from 82 to 431 across and 507 down): left, right, top, foot. Nil while the arch is not up.
+function AR.Edges()
+  local f, k = AR.f, AR.k
+  if not (AR.on and f and k) then return nil end
+  local left, top = Num(f:GetLeft()), Num(f:GetTop())
+  if not (left and top) then return nil end
+  return left + 82 * k, left + 431 * k, top, top - 507 * k
+end
 local function ArchBuild()
   local K = Owl.look
   local f = CreateFrame("Frame", "OwlHUDArch", UIParent)
@@ -19414,6 +19423,8 @@ local function Apply()
   if on and not T.parts then local ok, err = pcall(Build) if not ok then Owl.Oops("old text box", err) return end end
   if not T.parts then return end
   for _, t in ipairs(T.parts) do if on then t:Show() else t:Hide() end end
+  T.arch = nil          -- (252) the arch's dress is looked at again the next time she speaks
+  if not on and T.skin then for _, p in ipairs(T.skin) do p:Hide() end end
   if not on then
     T.mark:Hide()
     if T.was then
@@ -19458,6 +19469,13 @@ local function Layout()
   local l, r, t, b
   local box = _G.OwlHUDBox
   if box and box.IsShown and box:IsShown() then l, r, t, b = Rect(box, us) end
+  -- (252) "the talk bubble needs a fix, its out of place": with the amethyst arch up the box is out of sight and
+  -- not the arch's size, so the words stand beside the arch's own stone
+  local AR = Owl.arch
+  if type(AR) == "table" and AR.Edges then
+    local al, ar = AR.Edges()
+    if al then l, r = al, ar end
+  end
   local pl, pr, pt, pb = Rect(perchFrame, us)
   if not pl then return end
   if not l then l, r = pl - 4, pr + 4 end
@@ -19491,6 +19509,20 @@ end
 local ticker = CreateFrame("Frame")
 ticker:SetScript("OnUpdate", function(_, e)
   if not On() or not T.parts or not pal:IsShown() or not bubble:IsShown() then if T.mark then T.mark:Hide() end return end
+  -- (252) with the arch up the box she speaks from wears the set's own panel (am_tooltip: night sky, a gold rim,
+  -- a feather at two corners) in place of the dark cartridge box, and its mark is lilac
+  local arch = type(Owl.arch) == "table" and Owl.arch.on and true or false
+  if arch ~= T.arch then
+    T.arch = arch
+    if arch and T.skin == nil then
+      local K = Owl.look
+      T.skin = type(K) == "table" and type(K.Piece) == "function" and K.Piece(bubble, bubble, "tooltip", "BACKGROUND", -2) or false
+    end
+    local hers = arch and T.skin and true or false
+    if T.skin then for _, p in ipairs(T.skin) do if hers then p:Show() else p:Hide() end end end
+    for _, t in ipairs(T.parts) do if hers then t:Hide() else t:Show() end end
+    if T.mark and T.mark.SetVertexColor then if hers then T.mark:SetVertexColor(0.85, 0.7, 1, 1) else T.mark:SetVertexColor(1, 1, 1, 1) end end
+  end
   local ok, err = pcall(Layout)
   if not ok then Owl.Oops("old text box", err) end
   -- the mark: an arrow bobbing while the letters are still coming, a square once they have stopped
@@ -23506,7 +23538,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 251, 250
+local BUILD, MEDIA_BUILD = 252, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26838,9 +26870,30 @@ do
     f:SetScale(sc)
     f:ClearAllPoints()
     local perch = _G.OwlHUDPerch
-    if pos then f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (Num(pos[1]) or 300) / sc, (Num(pos[2]) or 600) / sc)
+    -- (252) with the amethyst arch up: the answer stands on top of the arch, its foot just clear of the crown and
+    -- its left edge on the arch's, and grows upward however long it is (he had dragged it to just above the old
+    -- box, and the arch stands 37 higher than that box did, so long answers lay across the crown). It wears the
+    -- arch's panel. A drag puts it wherever he likes again (aiPanelDock = false); /owl panel reset docks it.
+    local AR = Owl.arch
+    local arch = type(AR) == "table" and AR.on and AR.f and AR.k and true or false
+    P.Dress(arch)
+    if arch and OwlHUDDB.aiPanelDock ~= false then f:SetPoint("BOTTOMLEFT", AR.f, "TOPLEFT", (82 * AR.k - 2) / sc, 3 / sc)
+    elseif pos then f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (Num(pos[1]) or 300) / sc, (Num(pos[2]) or 600) / sc)
     elseif type(perch) == "table" then f:SetPoint("BOTTOMLEFT", perch, "TOPRIGHT", 4, -30)
     else f:SetPoint("LEFT", UIParent, "LEFT", 260, 80) end
+  end
+  function P.Dress(arch)
+    local f = P.f
+    if not f or arch == P.arch then return end
+    P.arch = arch
+    if arch and P.skin == nil then
+      local K = Owl.look
+      P.skin = type(K) == "table" and type(K.Piece) == "function" and K.Piece(f, f, "tooltip", "BACKGROUND", 1) or false
+    end
+    if not P.skin then return end
+    for _, p in ipairs(P.skin) do if arch then p:Show() else p:Hide() end end
+    if f.bg then f.bg:SetAlpha(arch and 0 or 1) end
+    for _, e in ipairs(f.edges or {}) do e:SetAlpha(arch and 0 or 1) end
   end
   function P.Frame()
     if P.f then return P.f end
@@ -26891,7 +26944,7 @@ do
       local okT, top = pcall(self.GetTop, self)
       local okS, sc = pcall(self.GetScale, self)
       left, top, sc = okL and Num(Plain(left)), okT and Num(Plain(top)), okS and Num(Plain(sc)) or 1
-      if left and top then OwlHUDDB.aiPanelPos = { left * sc, top * sc } P.Place() end
+      if left and top then OwlHUDDB.aiPanelPos, OwlHUDDB.aiPanelDock = { left * sc, top * sc }, false P.Place() end
     end)
     f:SetScript("OnMouseUp", function(self, button) if button == "RightButton" and not P.Moving() then self:Hide() end end)
     -- earlier answers: the two arrows, or the mouse wheel over the box
@@ -26958,6 +27011,7 @@ do
     P.till = Now() + P.span
     P.have = true
     P.Layout()
+    P.Place()          -- (252) the arch may have come or gone since it was last placed
     P.f:SetAlpha(1)
     P.f:Show()
     return true
@@ -27045,7 +27099,7 @@ do
     if w == "off" then OwlHUDDB.aiPanel = false if P.f then P.f:Hide() end
     elseif w == "on" then OwlHUDDB.aiPanel = nil
     elseif w == "chat" then OwlHUDDB.aiPanelChat = (not OwlHUDDB.aiPanelChat) or nil
-    elseif w == "reset" then OwlHUDDB.aiPanelPos, OwlHUDDB.aiPanelSize = nil, nil P.Place()
+    elseif w == "reset" then OwlHUDDB.aiPanelPos, OwlHUDDB.aiPanelSize, OwlHUDDB.aiPanelDock = nil, nil, nil P.Place()
     elseif w == "size" and tonumber(n) then OwlHUDDB.aiPanelSize = math.max(0.6, math.min(2, tonumber(n))) P.Place()
     elseif w == "move" or w == "lock" then
       P.move = (w == "move" and not P.move) or nil
