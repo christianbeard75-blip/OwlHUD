@@ -17,6 +17,18 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 239 (Claude): two "look"s on 22 Dec, in and after a fight. SEEN: 238's chat tabs (General, Combat Log, Chat,
+  party, Guild above the box); the Amethyst target plate turned round on a hostile beast (red ring, level on the gem,
+  name, 7%, "! QUEST: LOOT", the Hammer notch); 236's name box counted 1,221 let through. The "37" over the enemy in
+  the first shot was the game's floating damage number across the lock-on star, not hers.
+  Fixed: the bars' empty part was as dark as the plate picture (his own bar at 72% read as a bar that just stops):
+  hp/mp backgrounds are a lighter indigo on player, target and party plates with either later set, and with Royal
+  Amethyst the health bar lies in `am_bar_back` (f.hpBack, drawn so its straight inside is exactly the bar).
+  STILL NOT SHOWING: her nameplate pieces (line, level circle, quest disc), on the target and on a far plate alike.
+  `N.Probe()` (twice a session on targeting an enemy with a plate; `/owl npprobe`) says in chat, as "np ..." lines,
+  the plate's and unit frame's children with shown / seen / alpha / scale / size / level, the bar's parent chain, and
+  how hers stands; kept in `OwlHUDDB.names.probe`. An error while her pieces are made is kept in `N.err` and said
+  there. Read those lines (screenshot or saved settings) before the next attempt.
 - 238 (Claude): "look" on 22 Dec, after the restart. SEEN: Royal Amethyst is live and fits (his plate with the gem
   under the portrait, bars inside the body; minimap ring with its N; quest list, zone plate and chat box in gold and
   lilac lines; star sockets; party not grouped, no target: the kind plates, party plate and nameplates are still

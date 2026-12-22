@@ -23359,7 +23359,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 238, 237
+local BUILD, MEDIA_BUILD = 239, 237
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -29090,6 +29090,20 @@ local function Dress(f)
       if f.lvlDot.SetVertexColor then f.lvlDot:SetVertexColor(1, 1, 1, 1) end
       f.lvlDot:SetSize(30, 30)
     end
+    -- (239) Seen 22 Dec on a target at 7%: the bars' empty part was the same dark as the picture under it, so the
+    -- bar's length could not be read. The empty part is now a lighter indigo, and with Royal Amethyst the health
+    -- bar lies in the set's own bevelled trough (am_bar_back, 256 x 32: a gold-rimmed bar with pointed ends, its
+    -- straight inside 14..242 across and 5..27 down; drawn so that inside is exactly the bar).
+    if f.hp and f.hp.bg then f.hp.bg:SetColorTexture(0.13, 0.09, 0.26, 0.95) end
+    if f.mp and f.mp.bg then f.mp.bg:SetColorTexture(0.1, 0.08, 0.22, 0.95) end
+    if K.art.key == "am" and f.hp then
+      local w, h = WIDE, 18
+      local dx, dy = w * 14 / 228, h * 5 / 22
+      f.hpBack = f:CreateTexture(nil, "ARTWORK", nil, 4)
+      f.hpBack:SetTexture(K.LK .. "bar_back.tga")
+      f.hpBack:SetPoint("TOPLEFT", f.hp, "TOPLEFT", -dx, dy)
+      f.hpBack:SetPoint("BOTTOMRIGHT", f.hp, "BOTTOMRIGHT", dx, -dy)
+    end
     f.plate:SetAlpha(0)
     -- an elite's ring: the spiked one, its line just outside the gold ring (0.77 of its half-width is 38.5)
     if f.eliteRing then f.eliteRing:SetTexture(K.LK .. "elite.tga") f.eliteRing:SetSize(PORT + 30, PORT + 30) end
@@ -31556,6 +31570,9 @@ local function Dress(f)
       if f.lvlDot.SetVertexColor then f.lvlDot:SetVertexColor(1, 1, 1, 1) end
       f.lvlDot:SetSize(21, 21)
     end
+    -- (239) the bars' empty part a lighter indigo, readable on the dark picture
+    if f.hp and f.hp.bg then f.hp.bg:SetColorTexture(0.13, 0.09, 0.26, 0.95) end
+    if f.mp and f.mp.bg then f.mp.bg:SetColorTexture(0.1, 0.08, 0.22, 0.95) end
     f.plate:SetAlpha(0)
     for _, t in ipairs(f.edges) do t:SetAlpha(0) end
     f.ring:SetAlpha(0)
@@ -31934,7 +31951,11 @@ function N.Fill(unit, deep)
   local plate = PlateOf(unit)
   if not plate then return end
   local on = Wanted() and Ask("UnitCanAttack", "player", unit) == true
-  local o = on and Over(plate) or N.over[plate]
+  local o = N.over[plate]
+  if on and not o then
+    local okO, made = pcall(Over, plate)              -- (239) what stops her pieces being made is kept for the probe
+    if okO then o = made else N.err = tostring(made):sub(1, 90) end
+  end
   if not o then return end
   if not on then o:Hide() return end
   o:Show()
@@ -31980,6 +32001,78 @@ local function Each(fn)
   end
 end
 function N.All(deep) Each(function(unit) O.Try("her nameplate", N.Fill, unit, deep) end) end
+-- (239) Her line, level circle and quest disc have not shown on a nameplate since 229 (seen again 22 Dec: a target at
+-- arm's length, the game's bar and nothing of hers). Three guesses at where to hang them have failed, so the game is
+-- asked instead: for the target's plate, what frames it holds, which are in sight, at what scale and alpha, and how
+-- hers stands among them. Said in the chat as a few short "np" lines (read back from a screenshot) and kept in
+-- OwlHUDDB.names.probe. Twice a session by itself, the first two times an enemy with a plate is targeted.
+local function Few(f)
+  if type(f) ~= "table" then return "none" end
+  local function g(m)
+    local ok, v = pcall(function() return f[m](f) end)
+    if not ok then return "x" end
+    v = Plain(v)
+    if type(v) == "number" then return tostring(math.floor(v * 100 + 0.5) / 100) end
+    if type(v) == "boolean" then return v and "y" or "n" end
+    return v == nil and "?" or tostring(v)
+  end
+  local w, h = "?", "?"
+  pcall(function() local a, b = f:GetSize() a, b = Plain(a), Plain(b) if type(a) == "number" then w = tostring(math.floor(a + 0.5)) end if type(b) == "number" then h = tostring(math.floor(b + 0.5)) end end)
+  return g("GetObjectType") .. " shown=" .. g("IsShown") .. " seen=" .. g("IsVisible") .. " a=" .. g("GetAlpha") .. "/" .. g("GetEffectiveAlpha")
+    .. " s=" .. g("GetScale") .. "/" .. g("GetEffectiveScale") .. " " .. w .. "x" .. h .. " L" .. g("GetFrameLevel")
+end
+N.Few = Few
+function N.Probe(quiet)
+  local plate = PlateOf("target")
+  local out = {}
+  if not plate then out[1] = "np: the target has no plate I may touch" else
+    local uf = rawget(plate, "UnitFrame")
+    local bar = Bar(plate)
+    local o = N.over[plate]
+    local function named(holder, child)
+      if type(holder) ~= "table" then return "?" end
+      for k, v in pairs(holder) do if v == child and type(k) == "string" then return k end end
+      local okN, nm = pcall(function() return child:GetName() end)
+      return okN and type(nm) == "string" and nm or "-"
+    end
+    out[#out + 1] = "np plate " .. Few(plate) .. " err=" .. tostring(N.err)
+    local okK, kids = pcall(function() return { plate:GetChildren() } end)
+    for i, c in ipairs(okK and kids or {}) do
+      if i > 6 then break end
+      out[#out + 1] = "np p" .. i .. " " .. named(plate, c) .. (c == uf and "(UF)" or "") .. (c == o and "(HERS)" or "") .. " " .. Few(c)
+    end
+    if type(uf) == "table" then
+      local okU, ukids = pcall(function() return { uf:GetChildren() } end)
+      for i, c in ipairs(okU and ukids or {}) do
+        if i > 8 then break end
+        out[#out + 1] = "np u" .. i .. " " .. named(uf, c) .. (c == bar and "(BAR)" or "") .. (c == o and "(HERS)" or "") .. " " .. Few(c)
+      end
+    end
+    if type(bar) == "table" then
+      local chain, f, guard = {}, bar, 0
+      while type(f) == "table" and guard < 6 do
+        guard = guard + 1
+        chain[#chain + 1] = (f == plate and "plate") or (f == uf and "UF") or (f == bar and "bar") or "box"
+        local okP, p = pcall(function() return f:GetParent() end)
+        f = okP and p or nil
+        if chain[#chain] == "plate" then break end
+      end
+      out[#out + 1] = "np bar " .. Few(bar) .. " up: " .. table.concat(chain, ">")
+    end
+    out[#out + 1] = "np hers " .. (o and Few(o) or "not made") .. (o and (" dot seen=" .. tostring((pcall(function() return o.lvlDot:IsVisible() end)) and Plain(o.lvlDot:IsVisible()))) or "")
+  end
+  DB().probe = out
+  if not quiet then for _, line in ipairs(out) do O.Print(line) end end
+  return out
+end
+O.commands.npprobe = function() O.Try("her nameplate probe", N.Probe) end
+O.On("PLAYER_TARGET_CHANGED", function()
+  if not Wanted() or (N.probed or 0) >= 2 then return end
+  if Ask("UnitCanAttack", "player", "target") ~= true or not PlateOf("target") then return end
+  N.probed = (N.probed or 0) + 1
+  local function go() O.Try("her nameplate probe", N.Probe) end
+  if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(0.6, go) else go() end
+end)
 O.On("NAME_PLATE_UNIT_ADDED", function(unit)
   unit = Plain(unit)
   if type(unit) == "string" and (Wanted() or N.made > 0) then O.Try("her nameplate", N.Fill, unit, true) end
