@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 257 (Claude): 256 SEEN ("look"): the wheel is clean, names outside the ring, the lit name gold, the middle
+  plate with its gold line. Then "the xp bar i cant tell where it ends": on the expansion's track the part still
+  to earn was as dark as the plate (xpBar.bg was clear), so the bar seemed to stop at the rested stripe.
+  Journey.lua: the trough shows again in a lighter indigo (0.2, 0.14, 0.4), a gold mark 2 x 17 stands at the full
+  end and three faint marks at the quarters (`xpBar.marks`, put away with the track). Owl.lua only carries the
+  build number. NOT yet seen in the game.
 - 256 (Claude): 255 SEEN ("look", with her wheel and the AI settings page open): the controller bar's slots,
   violet sockets and art brackets; Chess on his card; the wheel's plates with the lilac line pictures on Menus and
   Emotes. Then "the wheels jumbled feeling": with twelve places each name hung under its place, so the side names

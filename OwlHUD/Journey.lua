@@ -101,6 +101,7 @@ local function UpdateXP(e)
       xpBar.moreOn = nil
       for _, t in ipairs(xpBar.track or {}) do t:Hide() end
       if xpBar.tip then xpBar.tip:Hide() end
+      if xpBar.marks then for _, t in ipairs(xpBar.marks) do t:Hide() end xpBar.marksOff = true end
       if xpBar.kills then xpBar.kills:SetText("") end
       pcall(xpBar.SetStatusBarTexture, xpBar, "Interface\\Buttons\\WHITE8X8")
       if xpBar.rest then xpBar.rest:SetColorTexture(0.45, 0.9, 0.8, 0.45) end
@@ -140,7 +141,28 @@ local function UpdateXP(e)
     xpBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 99, 13)
     xpBar:SetSize(300, 11)
     xpBar:SetStatusBarColor(0.68, 0.35, 1, 1)
-    xpBar.bg:SetAlpha(0)
+    -- (257) "the xp bar i cant tell where it ends" (seen 22 Dec: the part still to earn was as dark as the plate it
+    -- lies on, so the bar seemed to stop at the rested stripe). The whole length now has a trough of lighter indigo
+    -- under it, a gold mark stands at its far end (a full level), and three faint marks stand at the quarters.
+    xpBar.bg:SetColorTexture(0.2, 0.14, 0.4, 0.95)
+    xpBar.bg:SetAlpha(1)
+    if not xpBar.marks then
+      xpBar.marks = {}
+      for i = 1, 4 do
+        local t = xpBar:CreateTexture(nil, "OVERLAY", nil, -1)
+        if i == 4 then
+          t:SetColorTexture(1, 0.82, 0.35, 0.95)
+          t:SetSize(2, 17)
+          t:SetPoint("CENTER", xpBar, "RIGHT", 0, 0)
+        else
+          t:SetColorTexture(0.85, 0.75, 1, 0.3)
+          t:SetSize(1, 11)
+          t:SetPoint("CENTER", xpBar, "LEFT", 75 * i, 0)
+        end
+        xpBar.marks[i] = t
+      end
+    end
+    if xpBar.marksOff then xpBar.marksOff = nil for _, t in ipairs(xpBar.marks) do t:Show() end end
     xpBar.tip:ClearAllPoints()
     xpBar.tip:SetPoint("CENTER", xpBar, "LEFT", 300 * cur / max, 0)
     local rest = type(GetXPExhaustion) == "function" and Plain(GetXPExhaustion()) or nil
