@@ -17,6 +17,14 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 261 (Claude): "now connecting my health bars and style to be cohesive maybe health bars can connect to
+  bottom". Three mock-ups first (`tools/mock-amethyst-vitals.py`); he chose A, a foot inside the box. Owl.lua
+  (`Owl.cluster`): with `OwlHUDDB.cueVitals ~= false` the box's foot is at -104 (was -70) and holds two
+  StatusBars, health 12 high and mana 8, in `am_cast_track` (new `K.SKIN.vital`, `vital2`) with `am_cast_fill`
+  tinted red and blue and the percent after each; filled by QoL.lua's own `Fill` and `Percent`, now also
+  `O.sidesFill`, `O.sidesPercent`. QoL.lua: the upright side bars, the enemy's with them, hide while
+  `O.cueRow.vitals` (I had said I would drop the enemy's bar unless he wanted it; he answered only "A").
+  `/owl cuevitals`, Settings "Cooldown area". Not yet seen in his game.
 - 260 (Claude): "oke now the triangle making it feel like a box that makes sense cohesion and look". Three
   mock-ups first (`tools/mock-amethyst-cluster.py`); he chose "A fo sho": one row in one box, the seal the last
   circle. Owl.lua: new block "the box round the cooldown cluster" (`Owl.cluster`, frame `OwlHUDCueBox`, a child

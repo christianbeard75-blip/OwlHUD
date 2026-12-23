@@ -12,13 +12,16 @@ src = open('OwlHUD/Owl.lua', encoding='utf-8').read()
 a = src.index('  function K.Tex(parent, file, layer, add, sub)'); b = src.index('  -- dress a box: the sky behind it', a)
 G = lua.globals()
 G.HUD, G.LOOK, G.ART = hud, src[a:b], ART
-a = src.index('-- ---- the Hammer of Wrath prompt ----'); b = src.index('-- ---- the compass ----', a)
+a = src.index('-- ---- the Hammer of Wrath prompt ----'); b = src.index('-- ---- the box round the cooldown cluster ----', a)
 G.HAMMER = src[a:b]
 a = src.index('-- ---- the seal counter ----'); b = src.index('-- ---- the Hammer of Wrath prompt ----', a)
 G.SEALS = src[a:b]
 a = src.index('-- ---- the box round the cooldown cluster ----'); b = src.index('-- ---- the compass ----', a)
 G.BOX = src[a:b]
 G.NOBOX = len(sys.argv) > 2 and sys.argv[2] == "nobox"
+qol = open('OwlHUD/QoL.lua', encoding='utf-8').read()
+a = qol.index('local function Percent(fn, ...)'); b = qol.index('local sidesAcc, sidesDead', a)
+G.QFILL = qol[a:b]
 print(lua.execute(r'''
 local out, said, FRAMES = {}, {}, {}
 local function S(s) out[#out + 1] = s end
@@ -41,6 +44,11 @@ local function obj(kind, name, parent)
       return function(s, v, yes, no) if issecretvalue(v) then s._a = "game" else s._a = v and yes or no end end
     end
     if k == "SetTexture" then return function(s, v) s._tex = v return true end end
+    if k == "SetValue" then return function(s, v) s._v = v end end
+    if k == "SetMinMaxValues" then return function(s, lo, hi) s._max = hi end end
+    if k == "SetFormattedText" then return function(s, fmt, v) if issecretvalue(v) then s._text = "(the game's own number)%" else s._text = fmt:format(v) end end end
+    if k == "SetStatusBarColor" then return function(s, r, g, b2) s._tint = ("%.2f %.2f %.2f"):format(r, g, b2) end end
+    if k == "SetStatusBarTexture" then return function(s, v) s._tex = v end end
     if k == "GetTexture" then return function(s) return s._tex end end
     if k == "GetEffectiveScale" then return function(s) return s._scale or 1 end end
     if k == "SetColorTexture" then return function(s, r, g, b2, a2) s._tex = ("colour %.2f %.2f %.2f %.2f"):format(r, g, b2, a2 or 1) end end
@@ -98,8 +106,13 @@ function UnitAffectingCombat() return W.combat end
 function UnitExists(u) return u == "target" and W.target end
 function UnitCanAttack() return true end
 function UnitIsDeadOrGhost() return W.dead end
-function UnitHealth() if W.hide then return { secret = true } end return W.hp end
-function UnitHealthMax() if W.hide then return { secret = true } end return W.max end
+function UnitHealth(u) if W.hide then return { secret = true } end if u == "player" then return W.php or 760 end return W.hp end
+function UnitHealthMax(u) if W.hide then return { secret = true } end if u == "player" then return 1000 end return W.max end
+function UnitPower() if W.hide then return { secret = true } end return 970 end
+function UnitPowerMax() if W.hide then return { secret = true } end return W.nomana and 0 or 1000 end
+CurveConstants = { ScaleTo100 = {} }
+function UnitHealthPercent(u) if W.hide then return { secret = true } end return (W.php or 760) / 10 end
+function UnitPowerPercent() if W.hide then return { secret = true } end return 97 end
 function InCombatLockdown() return W.combat end
 function PlaySound() end
 C_Spell = {
@@ -125,6 +138,7 @@ local K = { LK = (ART == "none" and "lk" or ART) .. "_", mn = ART == "am" or ART
 function K.Ready() return ART ~= "none" end
 function K.More() return ART == "am" end
 K.teal = { 0.3, 0.9, 0.8 }
+K.SKIN = {}
 function K.Piece(f, box, name) local list = {} for i = 1, 9 do local t = f:CreateTexture(nil, "BACKGROUND") t._tex = "piece of " .. name list[i] = t end PIECES = (PIECES or 0) + 1 return list end
 O = { defaults = {}, commands = {}, unlockHooks = {}, unlocked = false,
   On = function(ev, fn) handlers[ev] = handlers[ev] or {} table.insert(handlers[ev], fn) end,
@@ -137,6 +151,7 @@ OwlHUDDB = { cues = true, hammer = { pos = { 1061.6, 461.1 } }, seals = { pos = 
 if NOBOX then OwlHUDDB.cueBox = false end
 assert(loadstring("local K = ... " .. LOOK))(K)
 assert(loadstring(HUD, "HUD.lua"))("OwlHUD", O)
+assert(loadstring("local O = ... " .. QFILL, "qol fill"))(O)
 assert(loadstring(SEALS, "seals"))()
 assert(loadstring(HAMMER, "hammer"))()
 assert(loadstring(BOX, "box"))()
@@ -222,6 +237,14 @@ local function boxline(label)
   S(t .. ("box %s, %s, level %s (row %s); Hammer's place %s; line %s; warnings over %s; cluster on %s"):format(seen(bx) and "SHOWN" or "hidden", tostring(bx._pt), tostring(bx._level), tostring(root._level),
     bx.sock._shown and ("kept (" .. tostring(bx.sockIcon._tex) .. ", alpha " .. n1(bx.sockIcon._a) .. ")") or "none", bx.line._shown and tostring(bx.line._pt) or "none", tostring(row.boxed and row.mid), tostring(Owl.cluster.on)))
 end
+local function foot(label)
+  local bx = rawget(_G, "OwlHUDCueBox")
+  local t = "  " .. ("%-46s"):format(label)
+  if not bx or not rawget(bx, "hp") then S(t .. "no foot;  side bars stand down: " .. tostring(O.cueRow.vitals)) return end
+  local function one(b) if not seen(b.hold) then return "hidden" end return ("%s, fill %s %s, value %s of %s, words '%s' at %s size %s"):format(tostring(b.hold._pt), tostring(b._tex), tostring(b._tint), type(b._v) == "table" and "(hidden)" or tostring(b._v), type(b._max) == "table" and "(hidden)" or tostring(b._max), tostring(b.text._text), tostring(b.text._pt), tostring(b.text._font)) end
+  S(t .. "health: " .. one(bx.hp))
+  S(t .. "mana:   " .. one(bx.mp) .. ";  side bars stand down: " .. tostring(O.cueRow.vitals))
+end
 local function sealline(label)
   local t = "  " .. ("%-46s"):format(label)
   if not seals._shown then S(t .. "seal hidden") return end
@@ -234,7 +257,10 @@ local function sealline(label)
 end
 S("the box and the seal:")
 pump(2) boxline("nothing targeted, no fight") sealline("")
-W.target = true pump(2) boxline("an enemy targeted") sealline("")
+W.target = true pump(2) boxline("an enemy targeted") sealline("") foot("  its foot")
+W.hide = true pump(2) foot("  with the numbers hidden") W.hide = false
+W.nomana = true pump(2) foot("  a character with no mana") W.nomana = false pump(2)
+O.commands.cuevitals() pump(2) boxline("/owl cuevitals (off)") foot("") O.commands.cuevitals() pump(2) foot("/owl cuevitals (on again)")
 fire("PLAYER_REGEN_DISABLED") W.combat = true fire("PLAYER_SWING", 2, 1) fire("PLAYER_SWING", 2, 1) pump(2) sealline("in a fight, two swings with Command")
 fire("PLAYER_SWING", 2, 1) pump(2) sealline("a third swing")
 W.seal = "Seal of Righteousness" fire("UNIT_AURA", "player") pump(2) sealline("Righteousness cast")

@@ -405,9 +405,15 @@ local function Fill(bar, current, maximum, percent)
   end
 end
 
+O.sidesFill, O.sidesPercent = Fill, Percent      -- (261) the box round the cooldowns fills its two bars the same way
+
 local sidesAcc, sidesDead = 0, false
 local function UpdateSides()
   if not OwlHUDDB.sides then sides:Hide(); return end
+  -- (261) "connecting my health bars ... maybe health bars can connect to bottom": while his health and mana are in
+  -- the foot of the box round the cooldowns (Owl.cluster says so in O.cueRow.vitals), these upright bars stand
+  -- down, the enemy's with them: her target plate shows that health already. Box or foot off, they are back.
+  if type(O.cueRow) == "table" and O.cueRow.vitals then sides:Hide(); return end
   local inCombat = O.Plain(UnitAffectingCombat("player")) and true or false
   local hasTarget = false
   if O.Plain(UnitExists("target")) then

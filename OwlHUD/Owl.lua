@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 260, 250
+local BUILD, MEDIA_BUILD = 261, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28633,9 +28633,14 @@ do (function()
 -- (HUD.lua's OwlHUDFrame), one frame level under it, so it moves and scales with the row and lies under the glows.
 -- Royal Amethyst with its expansion only; without them, or with the box off (/owl cuebox, Settings), the row, the
 -- Hammer sign and the seal counter are as they were in 259. The row tells it what it needs in O.cueRow.
+-- (261) "now connecting my health bars and style to be cohesive maybe health bars can connect to bottom", and of
+-- three drawings, A: a foot inside the box. The box is 34 taller, and in the foot lie his health (red, 12 high) and
+-- under it his mana (blue, 8 high) in the set's cast track, each with its percent after it. They are filled as the
+-- upright side bars were (QoL.lua's own Fill and Percent: the game's widgets do it, the numbers being hidden in a
+-- fight), and those side bars, the enemy's too, stand down while these are up. /owl cuevitals, Settings.
 local CL = { on = false }
 Owl.cluster = CL
-local TOP, FOOT = 49, -70                     -- from Judge's middle: over the rings, and under the words
+local TOP, FOOT, FOOT2 = 49, -70, -104        -- from Judge's middle: over the rings, under the words, under the two bars
 local VIOLET, GOLD = { 0.57, 0.38, 0.84 }, { 1, 0.82, 0.32 }
 local box
 local function Root() local r = rawget(_G, "OwlHUDFrame") return type(r) == "table" and r or nil end
@@ -28681,11 +28686,32 @@ local function Build()
   box.sockRing:SetSize(56 * 1.32, 56 * 1.32)
   box.sockRing:SetPoint("CENTER", root, "CENTER", -78, 0)
   K.Tint(box.sockRing, VIOLET, 0.45)
+  -- (261) the two bars of the foot: the cast track cut for a bar this high, the fill inside it, the percent after it
+  K.SKIN.vital = K.SKIN.vital or { "cast_track", 512, 32, 24, 0, 24, 0, 0.375 }
+  K.SKIN.vital2 = K.SKIN.vital2 or { "cast_track", 512, 32, 24, 0, 24, 0, 0.25 }
+  local function Bar(skin, h, r, g, b, size, tr, tg, tb)
+    local hold = CreateFrame("Frame", nil, box)
+    hold.skin = K.Piece(hold, hold, skin, "BACKGROUND")
+    local bar = CreateFrame("StatusBar", nil, hold)
+    bar:SetPoint("TOPLEFT", hold, "TOPLEFT", h * 0.32, -h * 0.2)
+    bar:SetPoint("BOTTOMRIGHT", hold, "BOTTOMRIGHT", -h * 0.32, h * 0.2)
+    bar:SetStatusBarTexture(K.LK .. "cast_fill.tga")
+    bar:SetStatusBarColor(r, g, b, 1)
+    bar.text = hold:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    bar.text:SetPoint("LEFT", hold, "RIGHT", 5, 0)
+    pcall(bar.text.SetFont, bar.text, "Fonts\\FRIZQT__.TTF", size, "OUTLINE")
+    bar.text:SetTextColor(tr, tg, tb)
+    bar.hold = hold
+    hold:Hide()
+    return bar
+  end
+  box.hp = Bar("vital", 12, 0.89, 0.18, 0.2, 11, 1, 0.94, 0.94)
+  box.mp = Bar("vital2", 8, 0.28, 0.53, 1, 9, 0.78, 0.86, 1)
   box:Hide()
 end
 local function Off()
   CL.on, CL.key = false, nil
-  if type(O.cueRow) == "table" then O.cueRow.boxed = false end
+  if type(O.cueRow) == "table" then O.cueRow.boxed, O.cueRow.vitals = false, false end
   if box then box:Hide() end
 end
 function CL.Tick()
@@ -28702,19 +28728,42 @@ function CL.Tick()
   local sock = type(H) == "table" and type(H.Socket) == "function" and H.Socket() and true or false
   local seal = type(SE) == "table" and type(SE.Docked) == "function" and SE.Docked() and true or false
   local left, right = sock and -129 or -51, seal and (sealX + 55) or (edge + 16)
-  local key = left .. ":" .. right .. ":" .. tostring(seal)
+  local vit = OwlHUDDB.cueVitals ~= false and type(O.sidesFill) == "function" and type(O.sidesPercent) == "function"
+  local key = left .. ":" .. right .. ":" .. tostring(seal) .. ":" .. tostring(vit)
   if key ~= CL.key then
     CL.key = key
     box:ClearAllPoints()
     box:SetPoint("TOPLEFT", root, "CENTER", left, TOP)
-    box:SetPoint("BOTTOMRIGHT", root, "CENTER", right, FOOT)
+    box:SetPoint("BOTTOMRIGHT", root, "CENTER", right, vit and FOOT2 or FOOT)
+    if vit then
+      box.hp.hold:ClearAllPoints()
+      box.hp.hold:SetPoint("TOPLEFT", root, "CENTER", left + 11, -71)
+      box.hp.hold:SetPoint("BOTTOMRIGHT", root, "CENTER", right - 46, -83)
+      box.mp.hold:ClearAllPoints()
+      box.mp.hold:SetPoint("TOPLEFT", root, "CENTER", left + 11, -88)
+      box.mp.hold:SetPoint("BOTTOMRIGHT", root, "CENTER", right - 46, -96)
+      box.hp.hold:Show()
+    else
+      box.hp.hold:Hide() box.mp.hold:Hide()
+    end
     box.line:ClearAllPoints() box.line:SetPoint("CENTER", root, "CENTER", edge + 20, 2)
     box.gem:ClearAllPoints() box.gem:SetPoint("CENTER", root, "CENTER", edge + 20, 2)
     if seal then box.line:Show() box.gem:Show() else box.line:Hide() box.gem:Hide() end
     if sock then box.sock:Show() box.sockIcon:Show() box.sockRing:Show() else box.sock:Hide() box.sockIcon:Hide() box.sockRing:Hide() end
     row.mid = (left + right) / 2
   end
-  row.boxed = true
+  row.boxed, row.vitals = true, vit and true or false
+  if vit and row.shown then
+    local P, curve = O.sidesPercent, CurveConstants and CurveConstants.ScaleTo100
+    O.sidesFill(box.hp, UnitHealth("player"), UnitHealthMax("player"), P(rawget(_G, "UnitHealthPercent"), "player", true, curve))
+    local maxMana = UnitPowerMax("player", 0)
+    if O.Plain(maxMana) == 0 then
+      box.mp.hold:Hide()
+    else
+      box.mp.hold:Show()
+      O.sidesFill(box.mp, UnitPower("player", 0), maxMana, P(rawget(_G, "UnitPowerPercent"), "player", 0, false, curve))
+    end
+  end
   if sock then
     local icon = H.icon or "Interface\\Icons\\Ability_ThunderClap"
     if icon ~= box.iconWas then box.iconWas = icon box.sockIcon:SetTexture(icon) end
@@ -28743,7 +28792,14 @@ O.commands.cuebox = function()
     O.Print("the box is off: the cooldown row and the seal counter stand by themselves.")
   end
 end
-if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Cooldown area", { { "One box round the cooldowns, the Hammer and the seal", "cuebox", function() return OwlHUDDB.cueBox ~= false end } } } end
+O.commands.cuevitals = function()
+  OwlHUDDB.cueVitals = not (OwlHUDDB.cueVitals ~= false)
+  O.Print(OwlHUDDB.cueVitals and "your health and mana are in the foot of the box round the cooldowns." or "your health and mana are back on the upright bars beside your character.")
+end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Cooldown area", {
+  { "One box round the cooldowns, the Hammer and the seal", "cuebox", function() return OwlHUDDB.cueBox ~= false end },
+  { "Your health and mana in the foot of that box", "cuevitals", function() return OwlHUDDB.cueVitals ~= false end },
+} } end
 end)() end
 
 -- ---- the compass ----
