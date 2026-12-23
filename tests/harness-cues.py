@@ -86,6 +86,9 @@ local function obj(kind, name, parent)
     end end
     if k == "SetScript" then return function(s, what, fn) s._scripts[what] = fn end end
     if k == "SetCooldownFromDurationObject" then return function(s, d) s._cd = d end end
+    if k == "SetCooldown" then return function(s, at, secs) s._from, s._for = at, secs s._starts = (s._starts or 0) + 1 end end
+    if k == "SetSwipeColor" then return function(s, r, g, b2) s._swipeCol = ("%.2f %.2f %.2f"):format(r, g, b2) end end
+    if k == "SetReverse" then return function(s, v) s._reverse = v end end
     if k == "SetSwipeTexture" then return function(s, v) s._swipe = v end end
     if k == "SetUseCircularEdge" then return function(s, v) s._round = v end end
     if k:sub(1, 3) == "Set" or k:sub(1, 3) == "Get" or k:sub(1, 2) == "Is" or k:sub(1, 6) == "Enable" or k:sub(1, 8) == "Register" or k:sub(1, 4) == "Stop" or k:sub(1, 5) == "Start" then return function() end end
@@ -100,7 +103,7 @@ local W = { combat = false, target = false, dead = false, hp = 1000, max = 1000,
 SlashCmdList = {}
 C_UnitAuras = { GetAuraDataByIndex = function(unit, i) if i == 1 and W.seal then return { name = W.seal } end return nil end }
 local CD = {}                                       -- spell -> seconds left
-local IDS = { Judgement = 20271, ["Holy Strike"] = 501, Consecration = 26573, ["Hammer of Wrath"] = 24275, ["Hammer of Justice"] = 853, ["Divine Protection"] = 498, ["Lay on Hands"] = 633 }
+local IDS = { ["Seal of Command"] = 20375, ["Seal of Righteousness"] = 21084, Judgement = 20271, ["Holy Strike"] = 501, Consecration = 26573, ["Hammer of Wrath"] = 24275, ["Hammer of Justice"] = 853, ["Divine Protection"] = 498, ["Lay on Hands"] = 633 }
 local NAMES = {} for k, v in pairs(IDS) do NAMES[v] = k end
 function UnitClass() return "Paladin", "PALADIN" end
 function UnitAffectingCombat() return W.combat end
@@ -146,10 +149,16 @@ O = { defaults = {}, commands = {}, unlockHooks = {}, unlocked = false,
   Print = function(m) said[#said + 1] = m end,
   Try = function(label, fn, ...) local ok, err = pcall(fn, ...) if not ok then said[#said + 1] = "ERROR in " .. label .. ": " .. tostring(err) end end,
   SpellName = function(id) return NAMES[id] end }
-Owl = { look = K, moreSets = {} }
+local CURE = { calls = 0 }
+Owl = { look = K, moreSets = {}, rows = { BoxCure = function()
+  CURE.calls = CURE.calls + 1
+  local x, y, sc = Owl.cluster.CureSpot()
+  CURE.last = x and (n1(x) .. ", " .. n1(y) .. " at scale " .. n1(sc)) or "put away"
+end } }
 O.Owl = Owl
 OwlHUDDB = { cues = true, hammer = { pos = { 1061.6, 461.1 } }, seals = { pos = { 1194.4, 463.3 }, moved = true } }
 if NOBOX then OwlHUDDB.cueBox = false end
+OwlHUDDB.rows = { on = true }
 assert(loadstring("local K = ... " .. LOOK))(K)
 assert(loadstring(HUD, "HUD.lua"))("OwlHUD", O)
 assert(loadstring("local O = ... " .. QFILL, "qol fill"))(O)
@@ -170,6 +179,7 @@ fire("PLAYER_LOGIN")
 
 -- ---- finding the pieces (the files keep them to themselves) ----
 local root, hammer = OwlHUDFrame, OwlHUDHammer
+root._cx, root._cy = 1757, 856
 local judge, small = nil, {}
 for _, f in ipairs(root._kids) do
   if f._kind == "frame" then
@@ -291,6 +301,44 @@ else
   pump(2)
 end
 O.commands.cuevitals() pump(2) boxline("/owl cuevitals (off)") foot("") O.commands.cuevitals() pump(2) foot("/owl cuevitals (on again)")
+-- (264) the place for Cleanse, and the swing on the seal's ring
+do
+  local bx = rawget(_G, "OwlHUDCueBox")
+  if bx and rawget(bx, "cure") then
+    S(("  Cleanse's place                               %s at %s, picture %s alpha %s, ring %s x%s; the game's badge asked for %d time(s), last: %s"):format(bx.cure._shown and "kept" or "none", tostring(bx.cure._pt), tostring(bx.cureIcon._tex), n1(bx.cureIcon._a), tostring(bx.cureRing._tint), n1(bx.cureRing._ta), CURE.calls, tostring(CURE.last)))
+    local was = CURE.calls
+    pump(5) S("  five ticks on, nothing moved                  asked " .. (CURE.calls - was) .. " more time(s)")
+    root._cx = root._cx + 40 pump(1) S("  the row moved 40 to the right                 asked " .. (CURE.calls - was) .. " more time(s), last: " .. tostring(CURE.last)) root._cx = root._cx - 40 pump(1)
+    O.commands.cuecleanse() pump(2) boxline("/owl cuecleanse (off)") S("                                                the game's badge: " .. tostring(CURE.last))
+    O.commands.cuecleanse() pump(2) boxline("/owl cuecleanse (on again)")
+    OwlHUDDB.rows.on = false pump(2) boxline("her game-drawn rows switched off") OwlHUDDB.rows.on = true pump(2)
+  else
+    S("  Cleanse's place                               no box, so none; the game's badge asked for " .. CURE.calls .. " time(s)")
+  end
+  local function tag(label)
+    local t = rawget(seals, "tag")
+    S(("  %-46s"):format(label) .. (t and ("%s, picture '%s', ring %s, at %s, level %s over the sweep's %s"):format(t._shown and "SHOWN" or "hidden", tostring(t.icon._tex), tostring(t.ring._tint), tostring(t._pt), tostring(t._level), tostring(seals.sweep and seals.sweep._level)) or "no badge (the seal is not in the box)"))
+  end
+  pump(2) tag("which seal: Command on")
+  W.seal = "Seal of Righteousness" fire("UNIT_AURA", "player") pump(2) tag("Righteousness cast")
+  W.seal = "Seal of Light" fire("UNIT_AURA", "player") pump(2) tag("a seal with no picture to be had")
+  W.seal = nil fire("UNIT_AURA", "player") pump(2) tag("no seal")
+  W.seal = "Seal of Command" fire("UNIT_AURA", "player") pump(2) tag("Command again")
+  local function swing(label)
+    local sw = rawget(seals, "sweep")
+    S(("  %-46s"):format(label) .. (sw and ("sweep %s, started %s time(s), runs %s s, fills (reverse) %s, colour %s; the ring under it x%s"):format(sw._shown and "shown" or "hidden", tostring(sw._starts or 0), tostring(sw._for), tostring(sw._reverse), tostring(sw._swipeCol), n1(seals.ring._ta)) or "no sweep (the seal is not in the box)"))
+  end
+  pump(2) swing("the swing: before any swing")
+  fire("PLAYER_SWING", 3.4, 0) pump(1) swing("a main-hand swing, 3.4 s to the next")
+  now = now + 2 pump(1) swing("two seconds on")
+  now = now + 1.5 pump(1) swing("3.6 s on (the next is due)")
+  fire("PLAYER_SWING", 2.1, 1) pump(1) swing("an off-hand swing")
+  fire("PLAYER_SWING", 1.8, 2) pump(1) swing("a ranged shot")
+  fire("PLAYER_SWING", { secret = true }, 0) pump(1) swing("a swing with the seconds hidden")
+  SlashCmdList["OWLSEALS"]("swing") fire("PLAYER_SWING", 3.4, 0) pump(1) swing("/owl seals swing (off)")
+  SlashCmdList["OWLSEALS"]("swing") fire("PLAYER_SWING", 3.4, 0) pump(1) swing("/owl seals swing (on again)")
+  now = now + 20 fire("PLAYER_DEAD") W.seal = "Seal of Command" fire("UNIT_AURA", "player") pump(2)
+end
 fire("PLAYER_REGEN_DISABLED") W.combat = true fire("PLAYER_SWING", 2, 1) fire("PLAYER_SWING", 2, 1) pump(2) sealline("in a fight, two swings with Command")
 fire("PLAYER_SWING", 2, 1) pump(2) sealline("a third swing")
 W.seal = "Seal of Righteousness" fire("UNIT_AURA", "player") pump(2) sealline("Righteousness cast")

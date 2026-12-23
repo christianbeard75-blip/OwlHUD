@@ -14,6 +14,8 @@ local function obj(name)
     if k == "SetShown" then return function(self, v) self._shown = v and true or false end end
     if k == "SetPoint" then return function(self, ...) self._point = { ... } end end
     if k == "SetEnabled" then return function(self, v) self._enabled = v end end
+    if k == "SetScale" then return function(self, v) self._scale = v end end
+    if k == "SetFrameStrata" then return function(self, v) self._strata = v end end
     if k == "SetAuraGroupEnabled" then return function(self, key, v) ALLON = (ALLON or "") .. " " .. key .. "=" .. tostring(v) end end
     if k == "AddAuraGroup" then return function(self, key, filter, o) local g = rawget(self, "_groups") or {} rawset(self, "_groups", g) g[#g + 1] = { key = key, filter = filter, o = o } end end
     if k == "CreateTexture" or k == "CreateFontString" or k == "CreateMaskTexture" then return function() return obj() end end
@@ -37,7 +39,7 @@ function Plain(v) return v end
 O = { Print = function(m) said[#said + 1] = m end, commands = {}, unlockHooks = {}, On = function() end,
   Try = function(label, fn, ...) local ok, err = pcall(fn, ...) if not ok then errors[#errors + 1] = label .. ": " .. tostring(err) end return ok end }
 OwlHUDDB = { frames = { takeover = true } }
-Owl = { moreSets = {}, look = { LK = "lk_", Ready = function() return true end },
+Owl = { moreSets = {}, look = { LK = "lk_", Ready = function() return true end, Tex = function(p, file) local t = p:CreateTexture() TEX = (TEX or "") .. " " .. file return t end, Tint = function() end },
   auras = { GameRows = function(hide) log[#log + 1] = "game bars " .. (hide and "away" or "back") end } }
 MelloUI = { NotifySettingChanged = function(self, m, k, v) log[#log + 1] = "their " .. m .. "." .. k .. "=" .. tostring(v) end }
 assert(loadstring(BLOCK))()
@@ -84,6 +86,24 @@ P("locked: handle shown=" .. tostring(rawget(h, "_shown")))
 O.commands.rows("")
 P("chat: " .. said[#said]:sub(1, 260))
 P("errors: " .. #errors .. (errors[1] and ("  " .. errors[1]) or ""))
+-- (264) the badge in the box round the cooldowns
+do
+  local function box() local c = rawget(_G, "OwlHUDRowboxcure") if not c then return "not made" end
+    local pt = c._point or {}
+    return ("%s, enabled %s, at %s of %s %s %s,%s, scale %s, layer %s, groups %d"):format(c._shown and "shown" or "hidden", tostring(c._enabled), tostring(pt[1]), tostring(pt[2] and pt[2]._name), tostring(pt[3]), tostring(pt[4]), tostring(pt[5]), tostring(c._scale), tostring(c._strata), #(rawget(c, "_groups") or {})) end
+  ALLON = nil P("(264) no box yet: " .. tostring(R.BoxCure()) .. "  " .. box())
+  local spot = true
+  Owl.cluster = { CureSpot = function() if spot then return 1573, 884, 0.65 end return nil end }
+  ALLON = nil P("  the box has a place for it: " .. tostring(R.BoxCure()) .. "  " .. box() .. "  |" .. tostring(ALLON))
+  local c = OwlHUDRowboxcure
+  local g = rawget(c, "_groups")[1]
+  TEX = nil local button = obj("button") g.o.initializeFrame(button)
+  P("  its button dressed with:" .. tostring(TEX) .. "  (would not dress: " .. tostring(R.stats.initErr) .. ")")
+  fight = true spot = false ALLON = nil P("  the place goes in a fight: " .. tostring(R.BoxCure()) .. "  " .. box() .. "  waiting for the end: " .. tostring(R.pending) .. "  |" .. tostring(ALLON))
+  fight = false ALLON = nil P("  the fight over: " .. tostring(R.BoxCure()) .. "  " .. box() .. "  |" .. tostring(ALLON))
+  spot = true ALLON = nil R.Apply() P("  the place back, the rows laid again: " .. box() .. "  |" .. tostring(ALLON))
+  spot = false R.Apply() Owl.cluster = nil
+end
 ALLON = nil OwlHUDDB.rows.all = nil R.Apply() P("(253) the row of every debuff, nothing chosen: " .. tostring(ALLON))
 ALLON = nil O.commands.rowsall() P("  the Settings line clicked once: " .. tostring(ALLON) .. " saved " .. tostring(OwlHUDDB.rows.all))
 ALLON = nil O.commands.rowsall() P("  and again: " .. tostring(ALLON) .. " saved " .. tostring(OwlHUDDB.rows.all))

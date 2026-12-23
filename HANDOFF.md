@@ -17,6 +17,21 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 264 (Claude): "how do we get cleanse in that box and my swing timer" (mock-ups first,
+  `tools/mock-amethyst-cleanse-swing.py`; for the swing he chose A, "well b seems nice but maybe a works
+  overall"), then "some diff icon showing which seal is on out of my 2". Owl.lua, three things:
+  (1) Swing: `S.SwingStart(seconds)` from PLAYER_SWING (seconds, hand; the main hand's only) starts a Cooldown
+  frame over the docked seal's ring (`f.sweep`: `am_ring` as its swipe, reversed so it fills); the ring under it
+  is dimmed to 0.36 while a swing runs. `OwlHUDDB.seals.swing`, `/owl seals swing`, Settings. His swing ring so
+  far is MelloUI's Swing Badge (module "SwingTimers"); it is NOT switched off: MelloUI holds the game's own
+  `showSwingTimer` setting while its module is on, and letting go might bring the game's bars out. His call.
+  (2) Cleanse: the box keeps a dim place at the far left (`CL.CureWanted`, `CL.CureSpot`); the badge itself is
+  a new game-drawn row `boxcure` (`R.BoxCure()`: one HARMFUL|RAID badge, 56, HIGH strata, the cue look in
+  `Init`), placed by the screen's corner at the row's scale and never anchored to the row (a guarded frame
+  anchored to it would stop the row moving in a fight); it is re-put out of a fight whenever the place moves;
+  the old debuff row's large "cure" group is off while it stands. `/owl cuecleanse`, Settings.
+  (3) Which seal: `f.tag`, a 26 badge on the seal circle's upper right with the active seal's own spell
+  picture, ringed in the seal's colour. Rigs: `harness-cues.py`, `harness-rows.py`. Not yet seen in his game.
 - 263 (Claude): "is there a way i could move it with my mouse whenever and if it has a sizing option i could
   like use my mouse wheel to scroll for size percent" (262 seen in his game: "perfect!"). HUD.lua:
   `O.cueRow.Drag(start)` and `O.cueRow.Size(delta)` (0.05 a notch, 0.4 to 2.5, `OwlHUDDB.scale`; holds the

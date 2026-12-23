@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 263, 250
+local BUILD, MEDIA_BUILD = 264, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28082,6 +28082,19 @@ f:Hide()
 -- /owl seals reset puts it back in the box.
 local DS = 56
 local BLUE, RED, HOT, IDLE = { 0.35, 0.65, 1 }, { 1, 0.35, 0.28 }, { 1, 0.82, 0.32 }, { 0.57, 0.38, 0.84 }
+-- (264) "how do we get cleanse in that box and my swing timer", and of three drawings for the swing, A ("maybe a
+-- works overall"): the seal's own ring is the swing timer. The game says, as each swing begins, how many seconds it
+-- is to the next (PLAYER_SWING: the seconds, then the hand: 0 main, 1 off, 2 ranged), and its own cooldown sweep
+-- draws the ring filling over that time, so nothing is counted here. While it fills, the ring under it is dimmed;
+-- full, it is the bright ring it always was. Only in the box (that is where the ring is). /owl seals swing.
+local function Call(o, m, ...) local fn = o[m] if type(fn) == "function" then pcall(fn, o, ...) end end
+function S.SwingStart(seconds)
+  if DB().swing == false then return end
+  S.swingAt = Now()
+  if not Secret(seconds) and type(seconds) == "number" and seconds > 0 then S.swingFor = seconds end
+  -- (seconds the game will not show are handed to its sweep all the same; if it will not take them, no dimming)
+  if f.sweep and not pcall(f.sweep.SetCooldown, f.sweep, S.swingAt, seconds) then S.swingAt = nil end
+end
 local function Docked()
   local CL = Owl.cluster
   return DB().dock ~= false and DB().on ~= false and type(CL) == "table" and CL.on == true and type(CL.sealX) == "number"
@@ -28171,15 +28184,80 @@ local function Draw()
       f.ring = K.Tex(f, "ring", "OVERLAY")
       f.ring:SetSize(DS * 1.32, DS * 1.32)
       f.ring:SetPoint("CENTER", f, "CENTER", 0, 0)
+      pcall(function()                    -- (264) the swing: the same ring, swept on by the game's own clock
+        local cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
+        cd:SetSize(DS * 1.32, DS * 1.32)
+        cd:SetPoint("CENTER", f, "CENTER", 0, 0)
+        Call(cd, "SetSwipeTexture", K.LK .. "ring.tga")
+        Call(cd, "SetUseCircularEdge", true)
+        Call(cd, "SetReverse", true)      -- it fills as the time passes, where a cooldown's sweep drains
+        Call(cd, "SetDrawEdge", false)
+        Call(cd, "SetDrawBling", false)
+        Call(cd, "SetHideCountdownNumbers", true)
+        cd.noCooldownCount = true
+        f.sweep = cd
+      end)
+      -- (264) "some diff icon showing which seal is on out of my 2": the seal's own picture from the spellbook as
+      -- a small round badge on the circle's upper right corner, ringed in the seal's colour. Over the sweep.
+      pcall(function()
+        local tag = CreateFrame("Frame", nil, f)
+        tag:SetSize(26, 26)
+        tag:SetPoint("CENTER", f, "CENTER", 27, 27)
+        local lv = f.sweep and f.sweep.GetFrameLevel and f.sweep:GetFrameLevel()
+        if type(lv) == "number" and tag.SetFrameLevel then pcall(tag.SetFrameLevel, tag, lv + 1) end
+        tag.back = K.Tex(tag, "dot", "BACKGROUND")
+        tag.back:SetSize(26 * 1.2, 26 * 1.2)
+        tag.back:SetPoint("CENTER", tag, "CENTER", 0, 0)
+        K.Tint(tag.back, { 0.04, 0.02, 0.09 }, 1)
+        tag.icon = tag:CreateTexture(nil, "ARTWORK")
+        tag.icon:SetSize(22, 22)
+        tag.icon:SetPoint("CENTER", tag, "CENTER", 0, 0)
+        if tag.icon.SetTexCoord then tag.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+        pcall(function()
+          local mask = tag:CreateMaskTexture()
+          mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+          mask:SetPoint("CENTER", tag.icon, "CENTER", 0, 0) mask:SetSize(22 * 1.235, 22 * 1.235)
+          tag.icon:AddMaskTexture(mask)
+        end)
+        tag.ring = K.Tex(tag, "ring", "OVERLAY")
+        tag.ring:SetSize(26 * 1.22, 26 * 1.22)
+        tag.ring:SetPoint("CENTER", tag, "CENTER", 0, 0)
+        tag:Hide()
+        f.tag = tag
+      end)
     end
     if dock then
       f.slot:Show() f.ring:Show() f.plate:Hide()
       f.halo:SetSize(DS * 1.9, DS * 1.9)
       f.halo:ClearAllPoints() f.halo:SetPoint("CENTER", f, "CENTER", 0, 0)
       K.Tint(f.halo, hot and HOT or col, S.active and (0.3 + 0.1 * S.stacks) or 0)
-      if not S.active then K.Tint(f.ring, IDLE, 0.6) elseif hot then K.Tint(f.ring, HOT, beat) else K.Tint(f.ring, col, 1) end
+      -- (264) between a swing and the next the ring under the sweep is dim, so the part that has filled stands out
+      local swinging = DB().swing ~= false and f.sweep and S.swingAt and S.swingFor and Now() < S.swingAt + S.swingFor and true or false
+      local dim = swinging and 0.36 or 1
+      if not S.active then K.Tint(f.ring, IDLE, 0.6 * dim) elseif hot then K.Tint(f.ring, HOT, beat * dim) else K.Tint(f.ring, col, dim) end
+      if f.tag then
+        -- which seal: its picture, asked for when the seal changes (nothing when there is none, or no picture)
+        if S.active ~= f.tagFor then
+          f.tagFor, f.tagTex = S.active, nil
+          if S.active and C_Spell and C_Spell.GetSpellTexture then
+            local ok, tex = pcall(C_Spell.GetSpellTexture, S.active)
+            if ok and tex and not Secret(tex) then f.tagTex = tex end
+          end
+          if f.tagTex then f.tag.icon:SetTexture(f.tagTex) K.Tint(f.tag.ring, col, 1) f.tag:Show() else f.tag:Hide() end
+        end
+      end
+      if f.sweep then
+        local sc = (not S.active) and IDLE or (hot and HOT or col)
+        local key = (DB().swing ~= false) and (sc[1] .. sc[2] .. sc[3]) or "off"
+        if key ~= f.sweepKey then
+          f.sweepKey = key
+          if key == "off" then f.sweep:Hide() else f.sweep:Show() Call(f.sweep, "SetSwipeColor", math.min(1, sc[1] + 0.15), math.min(1, sc[2] + 0.15), math.min(1, sc[3] + 0.1), 1) end
+        end
+      end
     else
       if f.ring then f.slot:Hide() f.ring:Hide() end
+      if f.sweep then f.sweep:Hide() f.sweepKey = nil end
+      if f.tag then f.tag:Hide() f.tagFor = false end
       f.halo:SetSize(150, 150)
       f.halo:ClearAllPoints() f.halo:SetPoint("CENTER", f.tri, "CENTER", 0, -2)
       K.Tint(f.halo, col, S.active and (0.25 + 0.1 * S.stacks) or 0)
@@ -28277,6 +28355,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3)
   elseif event == "PLAYER_SWING" then
     -- (duration, kind): kind 2 is a ranged shot, which stores nothing
     if Secret(a2) then S.secretSwings = S.secretSwings + 1 elseif a2 == 2 then return end
+    if Secret(a2) or a2 ~= 1 then S.SwingStart(a1) end       -- (264) the main hand's swing turns the seal's ring
     S.Swing()
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     S.Cast(a3)
@@ -28306,6 +28385,9 @@ SlashCmdList["OWLSEALS"] = function(msg)
     S.placed = nil
     Place()
     Print(S.laidOut and "back in the box on the cooldown row." or "back to its starting place and size.")
+  elseif msg == "swing" then
+    DB().swing = DB().swing == false
+    Print("your swing on the seal's ring (in the box): " .. (DB().swing and "|cff40ff40on|r" or "|cffff4040off|r"))
   elseif msg == "sound" then
     DB().sound = DB().sound == false
     Print("the soft tick at three copies: " .. (DB().sound and "|cff40ff40on|r" or "|cffff4040off|r"))
@@ -28318,6 +28400,7 @@ SlashCmdList["OWLSEALS"] = function(msg)
     Print("counter " .. (DB().on and "|cff40ff40on|r" or "|cffff4040off|r"))
   elseif msg == "test" then
     S.active, S.stored, S.stacks, S.expire, S.demoUntil = MAIN, MAIN, MAX, Now() + 8, Now() + 8
+    S.SwingStart(3.5)
     Print("this is what three copies looks like. It clears in a few seconds.")
   elseif msg == "status" then
     Print("seal: " .. tostring(S.active) .. "  stored: " .. tostring(S.stored) .. " x" .. S.stacks .. "  swings seen: " .. S.swings
@@ -28329,7 +28412,11 @@ SlashCmdList["OWLSEALS"] = function(msg)
 end
 O.commands.seals = function(arg) SlashCmdList["OWLSEALS"](tostring(arg or "")) end
 O.commands.sealstoggle = function() SlashCmdList["OWLSEALS"](DB().on == false and "on" or "off") end
-if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Seal counter", { { "Seal counter in a fight (paladins)", "sealstoggle", function() return DB().on ~= false end } } } end
+O.commands.sealsswing = function() SlashCmdList["OWLSEALS"]("swing") end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Seal counter", {
+  { "Seal counter in a fight (paladins)", "sealstoggle", function() return DB().on ~= false end },
+  { "Your swing timer on the seal's ring (in the box)", "sealsswing", function() return DB().swing ~= false end },
+} } end
 end)()
 
 -- ---- the Hammer of Wrath prompt ----
@@ -28649,11 +28736,40 @@ do (function()
 -- mouse wheel to scroll for size percent": the box takes the mouse. Dragging it anywhere moves the whole cluster,
 -- in a fight as well; the wheel over it sizes the cluster a twentieth a notch (the row does both: O.cueRow.Drag,
 -- O.cueRow.Size). While the pointer is on it a line under it says so, with the size as a percent.
+-- (264) "how do we get cleanse in that box": a place at the far left, beside the Hammer's. Dim, with Cleanse's own
+-- picture faint in it, until a debuff his cure takes off is on him; then the game's own badge for that debuff
+-- stands there in the set's teal ring with CLEANSE under it. That badge is one of her game-drawn rows (Owl.rows,
+-- "boxcure"): the game fills it, so it holds in a fight; and being a guarded frame it is placed out of a fight
+-- only, by the screen's own corner (never anchored to the row, which must stay free to move in a fight). So if
+-- the box is dragged or sized mid-fight the badge follows when the fight ends. /owl cuecleanse, Settings.
 local CL = { on = false }
 Owl.cluster = CL
 local TOP, FOOT, FOOT2 = 49, -70, -104        -- from Judge's middle: over the rings, under the words, under the two bars
-local VIOLET, GOLD = { 0.57, 0.38, 0.84 }, { 1, 0.82, 0.32 }
+local VIOLET, GOLD, TEAL = { 0.57, 0.38, 0.84 }, { 1, 0.82, 0.32 }, { 0.45, 0.9, 0.8 }
 local box
+-- is a place for Cleanse wanted, and can the game-drawn badge be made?
+function CL.CureWanted()
+  local R = Owl.rows
+  return OwlHUDDB.cueCleanse ~= false and type(R) == "table" and type(R.BoxCure) == "function" and not R.boxCureFailed
+    and type(OwlHUDDB.rows) == "table" and OwlHUDDB.rows.on == true
+end
+-- where that badge's top left corner goes, from the screen's bottom left in the row's own units, and the row's scale
+function CL.CureSpot()
+  local r = rawget(_G, "OwlHUDFrame")
+  if not (CL.on and type(CL.cureX) == "number" and type(r) == "table") then return nil end
+  local cx, cy = r:GetCenter()
+  if type(cx) ~= "number" or type(cy) ~= "number" then return nil end
+  return cx + CL.cureX - 28, cy + 28, tonumber(r:GetScale()) or 1
+end
+local function CureIcon()
+  for _, name in ipairs({ "Cleanse", "Purify" }) do
+    if C_Spell and C_Spell.GetSpellTexture then
+      local ok, tex = pcall(C_Spell.GetSpellTexture, name)
+      if ok and tex and not (type(issecretvalue) == "function" and issecretvalue(tex)) then return tex end
+    end
+  end
+  return "Interface\\Icons\\Spell_Holy_Renew"
+end
 local function Root() local r = rawget(_G, "OwlHUDFrame") return type(r) == "table" and r or nil end
 local function Am()
   local K = Owl.look
@@ -28697,6 +28813,26 @@ local function Build()
   box.sockRing:SetSize(56 * 1.32, 56 * 1.32)
   box.sockRing:SetPoint("CENTER", root, "CENTER", -78, 0)
   K.Tint(box.sockRing, VIOLET, 0.45)
+  -- (264) Cleanse's place, dim: its points are set with the layout (it stands left of the Hammer's, or in its stead)
+  box.cure = K.Tex(box, "slot_back", "BORDER")
+  box.cure:SetSize(56 * 1.12, 56 * 1.12)
+  K.Tint(box.cure, { 1, 1, 1 }, 0.55)
+  box.cureIcon = box:CreateTexture(nil, "ARTWORK")
+  box.cureIcon:SetSize(56 * 0.86, 56 * 0.86)
+  if box.cureIcon.SetTexCoord then box.cureIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+  if box.cureIcon.SetDesaturated then pcall(box.cureIcon.SetDesaturated, box.cureIcon, true) end
+  box.cureIcon:SetAlpha(0.3)
+  box.cureIcon:SetTexture(CureIcon())
+  pcall(function()
+    local mask = box:CreateMaskTexture()
+    mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetPoint("CENTER", box.cureIcon, "CENTER", 0, 0)
+    mask:SetSize(56 * 1.062, 56 * 1.062)
+    box.cureIcon:AddMaskTexture(mask)
+  end)
+  box.cureRing = K.Tex(box, "ring", "OVERLAY")
+  box.cureRing:SetSize(56 * 1.32, 56 * 1.32)
+  K.Tint(box.cureRing, TEAL, 0.4)
   -- (261) the two bars of the foot: the cast track cut for a bar this high, the fill inside it, the percent after it
   -- (262) "and fancy up the health bars": in the way of the experience bar he chose (ten raised blocks, a shine
   -- along the top of what is there, the set's gold star at the far end), with the set's heart before his health
@@ -28786,6 +28922,8 @@ local function Build()
 end
 local function Off()
   CL.on, CL.key = false, nil
+  CL.cureX, CL.cureKey = nil, nil
+  if type(Owl.rows) == "table" and type(Owl.rows.BoxCure) == "function" then pcall(Owl.rows.BoxCure) end      -- its badge goes with the box
   if type(O.cueRow) == "table" then O.cueRow.boxed, O.cueRow.vitals = false, false end
   if box then box:Hide() end
 end
@@ -28803,8 +28941,12 @@ function CL.Tick()
   local sock = type(H) == "table" and type(H.Socket) == "function" and H.Socket() and true or false
   local seal = type(SE) == "table" and type(SE.Docked) == "function" and SE.Docked() and true or false
   local left, right = sock and -129 or -51, seal and (sealX + 55) or (edge + 16)
+  local cure = CL.CureWanted() and true or false
+  local cureX = cure and (sock and -156 or -78) or nil
+  if cure then left = cureX - 51 end
+  CL.cureX = cureX
   local vit = OwlHUDDB.cueVitals ~= false and type(O.sidesFill) == "function" and type(O.sidesPercent) == "function"
-  local key = left .. ":" .. right .. ":" .. tostring(seal) .. ":" .. tostring(vit)
+  local key = left .. ":" .. right .. ":" .. tostring(seal) .. ":" .. tostring(vit) .. ":" .. tostring(cureX)
   if key ~= CL.key then
     CL.key = key
     box:ClearAllPoints()
@@ -28828,6 +28970,10 @@ function CL.Tick()
     box.gem:ClearAllPoints() box.gem:SetPoint("CENTER", root, "CENTER", edge + 20, 2)
     if seal then box.line:Show() box.gem:Show() else box.line:Hide() box.gem:Hide() end
     if sock then box.sock:Show() box.sockIcon:Show() box.sockRing:Show() else box.sock:Hide() box.sockIcon:Hide() box.sockRing:Hide() end
+    for _, t in ipairs({ box.cure, box.cureIcon, box.cureRing }) do
+      t:ClearAllPoints()
+      if cure then t:SetPoint("CENTER", root, "CENTER", cureX, 0) t:Show() else t:Hide() end
+    end
     row.mid, row.vmid = (left + right) / 2, (TOP + (vit and FOOT2 or FOOT)) / 2
   end
   row.boxed, row.vitals = true, vit and true or false
@@ -28847,6 +28993,13 @@ function CL.Tick()
     if icon ~= box.iconWas then box.iconWas = icon box.sockIcon:SetTexture(icon) end
   end
   if row.shown then box:Show() else box:Hide() end
+  -- (264) the game's badge is put where the place is, and again whenever the place has moved on the screen
+  local sx, sy, ssc = CL.CureSpot()
+  local spot = sx and (math.floor(sx * 4 + 0.5) .. ":" .. math.floor(sy * 4 + 0.5) .. ":" .. tostring(ssc)) or "none"
+  if spot ~= CL.cureKey then
+    CL.cureKey = spot
+    if type(Owl.rows) == "table" and type(Owl.rows.BoxCure) == "function" then Owl.rows.BoxCure() end
+  end
 end
 local tick = 0
 local driver = CreateFrame("Frame")
@@ -28874,9 +29027,14 @@ O.commands.cuevitals = function()
   OwlHUDDB.cueVitals = not (OwlHUDDB.cueVitals ~= false)
   O.Print(OwlHUDDB.cueVitals and "your health and mana are in the foot of the box round the cooldowns." or "your health and mana are back on the upright bars beside your character.")
 end
+O.commands.cuecleanse = function()
+  OwlHUDDB.cueCleanse = not (OwlHUDDB.cueCleanse ~= false)
+  O.Print(OwlHUDDB.cueCleanse and "Cleanse has a place at the left of the box round the cooldowns: it lights teal when there is something to cleanse." or "Cleanse's place in the box is gone: what to cleanse shows left of your character, as before.")
+end
 if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Cooldown area", {
   { "One box round the cooldowns, the Hammer and the seal", "cuebox", function() return OwlHUDDB.cueBox ~= false end },
   { "Your health and mana in the foot of that box", "cuevitals", function() return OwlHUDDB.cueVitals ~= false end },
+  { "A place for Cleanse in that box", "cuecleanse", function() return OwlHUDDB.cueCleanse ~= false end },
 } } end
 end)() end
 
@@ -30490,6 +30648,44 @@ local function Try(fn, ...) if type(fn) ~= "function" then return false end retu
 local function Init(button, look)
   local size = look.size
   Try(button.SetSize, button, size, size)
+  if look.cue then
+    -- (264) a circle of the cooldown cluster (the place for Cleanse in its box): the set's slot plate, the debuff's
+    -- picture a little smaller in it, the ring in the cue's colour with a soft glow of it behind, the word under it
+    local K, col = Owl.look, look.col
+    local glow = K.Tex(button, "glow", "BACKGROUND", true, -2)
+    glow:SetPoint("CENTER", button, "CENTER", 0, 0)
+    glow:SetSize(size * 2, size * 2)
+    K.Tint(glow, col, 0.5)
+    local back = K.Tex(button, "slot_back", "BACKGROUND", nil, 1)
+    back:SetPoint("CENTER", button, "CENTER", 0, 0)
+    back:SetSize(size * 1.12, size * 1.12)
+    local icon = button:CreateTexture(nil, "BORDER")
+    icon:SetPoint("CENTER", button, "CENTER", 0, 0)
+    icon:SetSize(size * 0.86, size * 0.86)
+    if icon.SetTexCoord then icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+    pcall(function()
+      local mask = button:CreateMaskTexture()
+      mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      mask:SetPoint("CENTER", icon, "CENTER", 0, 0) mask:SetSize(size * 1.062, size * 1.062)
+      icon:AddMaskTexture(mask)
+    end)
+    Try(button.SetIcon, button, icon)
+    local ring = K.Tex(button, "ring", "OVERLAY")
+    ring:SetPoint("CENTER", button, "CENTER", 0, 0)
+    ring:SetSize(size * 1.32, size * 1.32)
+    K.Tint(ring, col, 1)
+    local count = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -1)
+    Try(button.SetApplicationCount, button, count, {})
+    local note = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    pcall(note.SetFont, note, "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+    note:SetPoint("TOP", button, "BOTTOM", 0, -11)
+    note:SetText(look.cue)
+    note:SetTextColor(col[1], col[2], col[3])
+    Try(button.SetHideTooltipInCombat, button, true)
+    Try(button.SetTooltipAnchorPoint, button, "ANCHOR_TOP", 0, 6)
+    return
+  end
   local K = Owl.look
   local art = K and K.Ready and K.Ready() and true or false
   local col = look.col
@@ -30578,6 +30774,10 @@ for i = 1, 4 do
   ROWS["party" .. i] = { unit = "party" .. i, flow = { anchor = "TOPLEFT", gx = 1, gy = -1, line = 3 * 30, spacing = 4, lineSpacing = 4 },
     groups = { { key = "cure", filter = "HARMFUL|RAID", max = 3, look = { size = 24, col = TEAL, glow = true } } } }
 end
+-- (264) the place for Cleanse in the box round the cooldowns: the one debuff his cure takes off first, as a circle
+-- of that box. Over the box (which lies under the cooldown row), so not in the low layer the other rows keep.
+ROWS.boxcure = { unit = "player", strata = "HIGH", flow = { anchor = "TOPLEFT", gx = 1, gy = -1, line = 60, spacing = 4, lineSpacing = 4 },
+  groups = { { key = "cure", filter = "HARMFUL|RAID", max = 1, look = { size = 56, col = TEAL, cue = "CLEANSE" } } } }
 local function Make(key)
   if R.made[key] then return R.made[key] end
   local spec = ROWS[key]
@@ -30607,7 +30807,7 @@ local function Make(key)
       })
     end
     c:SetUnit(spec.unit)
-    if c.SetFrameStrata then c:SetFrameStrata("LOW") end
+    if c.SetFrameStrata then c:SetFrameStrata(spec.strata or "LOW") end
   end)
   if not okAll then R.stats.err = key .. ": " .. tostring(err) pcall(c.Hide, c) return nil end
   R.made[key] = c
@@ -30683,6 +30883,23 @@ function R.Handles()
   end
 end
 if type(O.unlockHooks) == "table" then table.insert(O.unlockHooks, function() O.Try("buff rows", R.Handles) end) end
+-- (264) the badge in the box: put where the box says its place is (Owl.cluster.CureSpot: the screen's own corner,
+-- the row's scale), or put away when there is no such place. Out of a fight only; in one it waits for the end.
+-- While it stands, the old row left of the character no longer shows the same debuff large as well.
+function R.BoxCure()
+  local CL = Owl.cluster
+  local x, y, sc
+  if DB().on == true and type(CL) == "table" and type(CL.CureSpot) == "function" then x, y, sc = CL.CureSpot() end
+  local on = type(x) == "number" and type(y) == "number"
+  if not on and not R.made.boxcure then R.boxCure = false return false end
+  if Fighting() then R.pending = true return R.boxCure end
+  local ok = Put("boxcure", on, "TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+  if on and not ok then R.boxCureFailed = true end
+  if on and ok and R.made.boxcure then pcall(R.made.boxcure.SetScale, R.made.boxcure, tonumber(sc) or 1) end
+  R.boxCure = on and ok and true or false
+  if R.made.debuffs then Try(R.made.debuffs.SetAuraGroupEnabled, R.made.debuffs, "cure", not R.boxCure) end
+  return R.boxCure
+end
 function R.Apply()
   if Fighting() then R.pending = true return false end
   R.pending = nil
@@ -30698,6 +30915,7 @@ function R.Apply()
   -- take off was nowhere on the screen. Every debuff shows again unless switched off (DB().all == false): the ones
   -- to cleanse large and teal on top, then all of them small and red under those (a curable one stands in both).
   if okD and R.made.debuffs then Try(R.made.debuffs.SetAuraGroupEnabled, R.made.debuffs, "all", DB().all ~= false) end
+  R.BoxCure()        -- (264) and the one in the box round the cooldowns, where that box has a place for it
   -- under her target plate, while her plates are the ones standing
   local plate = rawget(_G, "OwlHUDTargetPlate")
   local plates = type(OwlHUDDB.frames) == "table" and OwlHUDDB.frames.takeover == true and OwlHUDDB.frames.on ~= false
