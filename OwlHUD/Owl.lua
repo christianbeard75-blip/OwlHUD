@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 267, 250
+local BUILD, MEDIA_BUILD = 268, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -29096,6 +29096,49 @@ if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Cooldown area", {
   { "A place for Cleanse in that box", "cuecleanse", function() return OwlHUDDB.cueCleanse ~= false end },
   { "The seal named on a plate over that box", "cuebanner", function() return OwlHUDDB.cueBanner ~= false end },
 } } end
+end)() end
+
+-- ---- a question for the game: the ring under his feet ----
+do (function()
+-- (268) "can u edit that rins color at all in game": the yellow ring under his character is the game's own Self
+-- Highlight (findYourselfAnywhere, findYourselfModeCircle and findYourselfModeOutline are on in his settings). Whether
+-- this game has any setting for its colour is asked of the game itself: its whole list of settings is read once,
+-- the ones about self highlight, outlines and their colours are kept in OwlHUDDB.ringProbe and said in the chat.
+-- Nothing is changed. /owl ringprobe asks again.
+local function Probe(quiet)
+  local found, listed = {}, 0
+  local ok, all = pcall(function()
+    if type(rawget(_G, "ConsoleGetAllCommands")) == "function" then return ConsoleGetAllCommands() end
+    if type(C_Console) == "table" and type(C_Console.GetAllCommands) == "function" then return C_Console.GetAllCommands() end
+    return nil
+  end)
+  if ok and type(all) == "table" then
+    for _, c in ipairs(all) do
+      local name = type(c) == "table" and c.command or (type(c) == "string" and c or nil)
+      if type(name) == "string" then
+        listed = listed + 1
+        local low = name:lower()
+        local colour = low:find("color", 1, true) or low:find("colour", 1, true)
+        if low:find("findyourself", 1, true) or low:find("selfhighlight", 1, true) or (colour and (low:find("outline", 1, true) or low:find("highlight", 1, true) or low:find("circle", 1, true))) then
+          local okV, val = pcall(function() return (C_CVar and C_CVar.GetCVar and C_CVar.GetCVar(name)) or (GetCVar and GetCVar(name)) end)
+          found[#found + 1] = name .. "=" .. tostring(okV and val or "?")
+        end
+      end
+    end
+  end
+  table.sort(found)
+  OwlHUDDB.ringProbe = { at = BUILD, listed = listed, found = found }
+  if not quiet or #found > 0 or listed == 0 then
+    O.Print("the ring under your feet: " .. (listed == 0 and "the game would not list its settings." or (listed .. " game settings read; about that ring: " .. (#found > 0 and table.concat(found, ", ") or "none"))))
+  end
+end
+O.commands.ringprobe = function() Probe(false) end
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function()
+  if type(OwlHUDDB.ringProbe) == "table" and OwlHUDDB.ringProbe.at == BUILD then return end
+  if C_Timer and C_Timer.After then C_Timer.After(6, function() pcall(Probe, false) end) else pcall(Probe, false) end
+end)
 end)() end
 
 -- ---- the compass ----

@@ -17,6 +17,14 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 268 (Claude): "oh my aura under me" turned out (asked, twice) to be the yellow ring under his character: the
+  game's own Self Highlight (`findYourselfAnywhere`, `findYourselfModeCircle`, `findYourselfModeOutline` = 1 in
+  his config-cache). He wants "only in fight and maybe whole time i want new design"; an addon cannot draw on
+  the ground and this client makes no player nameplate to anchor to (MelloUI's own probe), so he was told so and
+  offered the game's ring in fights only, or a flat ring of ours at his feet's usual place. Then "can u edit that
+  rins color at all in game": build 268 only ASKS the game (new block "a question for the game": reads
+  `ConsoleGetAllCommands()` once per build, keeps the self-highlight / outline / colour settings in
+  `OwlHUDDB.ringProbe` and says them in chat; `/owl ringprobe`). Nothing is changed. Open: read the answer.
 - 267 (Claude): "can cleanse thing be smaller like itll be empty most of the time trying to not have so much
   open space" (said while three "calmer box" mock-ups were waiting for his letter: `tools/mock-amethyst-calmer.py`,
   A spotlight on the next press, B tinted zones, C both; still open). Cleanse's place and its game-drawn badge
