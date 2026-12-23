@@ -1,0 +1,234 @@
+# The cooldown cluster (build 259): HUD.lua whole, with the shared look (K.Tex, K.Tint, K.Cue) and the Hammer of
+# Wrath sign cut from Owl.lua, run against made-up frames. Usage: harness-cues.py [am|mn|lk|none]
+# What it shows: how each circle is dressed in a set of pictures, what lights when (in the open, with the game's
+# hidden values, without duration objects), and where the Hammer sign stands, arrives, dims and goes.
+import sys
+from lupa import lua51
+ART = sys.argv[1] if len(sys.argv) > 1 else "am"
+lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+hud = open('OwlHUD/HUD.lua', encoding='utf-8').read()
+src = open('OwlHUD/Owl.lua', encoding='utf-8').read()
+a = src.index('  function K.Tex(parent, file, layer, add, sub)'); b = src.index('  -- dress a box: the sky behind it', a)
+G = lua.globals()
+G.HUD, G.LOOK, G.ART = hud, src[a:b], ART
+a = src.index('-- ---- the Hammer of Wrath prompt ----'); b = src.index('-- ---- the compass ----', a)
+G.HAMMER = src[a:b]
+print(lua.execute(r'''
+local out, said, FRAMES = {}, {}, {}
+local function S(s) out[#out + 1] = s end
+local now = 1000
+function GetTime() return now end
+function issecretvalue(v) return type(v) == "table" and rawget(v, "secret") == true end
+local NOALPHABOOL = false
+local function n1(v) return type(v) == "number" and (("%.2f"):format(v):gsub("0$", ""):gsub("%.0$", "")) or tostring(v) end
+local function obj(kind, name, parent)
+  local o = { _kind = kind, _name = name, _parent = parent, _shown = true, _a = 1, _kids = {}, _scripts = {}, _level = parent and (parent._level or 0) + 1 or 0 }
+  if parent and parent._kids then parent._kids[#parent._kids + 1] = o end
+  return setmetatable(o, { __index = function(t, k)
+    if type(k) ~= "string" or k:sub(1, 1) == "_" then return nil end
+    if k == "Show" then return function(s) s._shown = true end end
+    if k == "Hide" then return function(s) s._shown = false end end
+    if k == "IsShown" then return function(s) return s._shown end end
+    if k == "SetAlpha" then return function(s, v) if type(v) ~= "number" then error("SetAlpha wants a number") end s._a = v end end
+    if k == "SetAlphaFromBoolean" then
+      if NOALPHABOOL then return nil end
+      return function(s, v, yes, no) if issecretvalue(v) then s._a = "game" else s._a = v and yes or no end end
+    end
+    if k == "SetTexture" then return function(s, v) s._tex = v end end
+    if k == "SetColorTexture" then return function(s, r, g, b2, a2) s._tex = ("colour %.2f %.2f %.2f %.2f"):format(r, g, b2, a2 or 1) end end
+    if k == "SetText" then return function(s, v) s._text = v end end
+    if k == "SetTextColor" then return function(s, r, g, b2) s._col = ("%.2f %.2f %.2f"):format(r, g, b2) end end
+    if k == "SetVertexColor" then return function(s, r, g, b2, a2) s._tint = ("%.2f %.2f %.2f"):format(r, g, b2) s._ta = a2 or 1 end end
+    if k == "SetFont" then return function(s, file, size) s._font = size end end
+    if k == "SetSize" then return function(s, w, h) s._w, s._h = w, h end end
+    if k == "SetScale" then return function(s, v) s._scale = v end end
+    if k == "GetScale" then return function(s) return s._scale or 1 end end
+    if k == "SetFrameLevel" then return function(s, v) s._level = v end end
+    if k == "GetFrameLevel" then return function(s) return s._level end end
+    if k == "SetBlendMode" then return function(s, v) s._blend = v end end
+    if k == "SetDesaturated" then return function(s, v) s._grey = v end end
+    if k == "ClearAllPoints" then return function(s) s._pt = nil s._all = nil end end
+    if k == "SetAllPoints" then return function(s, rel) s._all = rel or s._parent s._pt = "all of " .. tostring(s._all and (s._all._name or s._all._kind)) end end
+    if k == "SetPoint" then return function(s, p, rel, rp, x, y)
+      if type(rel) == "number" then rel, rp, x, y = nil, nil, rel, rp end
+      s._pt = p .. " of " .. tostring(type(rel) == "table" and (rel._name or rel._kind) or (rel or "its frame")) .. " " .. tostring(rp or p) .. " " .. n1(x or 0) .. "," .. n1(y or 0)
+    end end
+    if k == "GetPoint" then return function(s) return "CENTER", UIParent, "CENTER", 0, 0 end end
+    if k == "GetCenter" then return function(s) return s._cx, s._cy end end
+    if k == "CreateTexture" then return function(s, _, layer) local x = obj("texture", nil, s) x._layer = layer or "ARTWORK" return x end end
+    if k == "CreateMaskTexture" then return function(s) local x = obj("mask", nil, s) return x end end
+    if k == "AddMaskTexture" then return function(s, m) s._mask = m end end
+    if k == "CreateFontString" then return function(s, _, layer) local x = obj("text", nil, s) return x end end
+    if k == "CreateAnimationGroup" then return function(s)
+      local g = obj("anim", nil, s) g._playing = false
+      rawset(g, "CreateAnimation", function() return obj("a") end)
+      rawset(g, "Play", function(q) q._playing = true q._plays = (q._plays or 0) + 1 end)
+      rawset(g, "Stop", function(q) q._playing = false end)
+      rawset(g, "IsPlaying", function(q) return q._playing end)
+      return g
+    end end
+    if k == "SetScript" then return function(s, what, fn) s._scripts[what] = fn end end
+    if k == "SetCooldownFromDurationObject" then return function(s, d) s._cd = d end end
+    if k == "SetSwipeTexture" then return function(s, v) s._swipe = v end end
+    if k == "SetUseCircularEdge" then return function(s, v) s._round = v end end
+    if k:sub(1, 3) == "Set" or k:sub(1, 3) == "Get" or k:sub(1, 2) == "Is" or k:sub(1, 6) == "Enable" or k:sub(1, 8) == "Register" or k:sub(1, 4) == "Stop" or k:sub(1, 5) == "Start" then return function() end end
+    return nil
+  end })
+end
+function CreateFrame(kind, name, parent) local f = obj(kind:lower(), name, parent) if name then _G[name] = f end FRAMES[#FRAMES + 1] = f return f end
+UIParent = obj("frame", "UIParent")
+
+-- ---- the game, as far as these two files ask ----
+local W = { combat = false, target = false, dead = false, hp = 1000, max = 1000, usable = false, far = false, hide = false, durations = true }
+local CD = {}                                       -- spell -> seconds left
+local IDS = { Judgement = 20271, ["Holy Strike"] = 501, Consecration = 26573, ["Hammer of Wrath"] = 24275, ["Hammer of Justice"] = 853, ["Divine Protection"] = 498, ["Lay on Hands"] = 633 }
+local NAMES = {} for k, v in pairs(IDS) do NAMES[v] = k end
+function UnitClass() return "Paladin", "PALADIN" end
+function UnitAffectingCombat() return W.combat end
+function UnitExists(u) return u == "target" and W.target end
+function UnitCanAttack() return true end
+function UnitIsDeadOrGhost() return W.dead end
+function UnitHealth() if W.hide then return { secret = true } end return W.hp end
+function UnitHealthMax() if W.hide then return { secret = true } end return W.max end
+function InCombatLockdown() return W.combat end
+function PlaySound() end
+C_Spell = {
+  GetSpellTexture = function(name) return IDS[name] and ("icon of " .. name) or nil end,
+  GetSpellInfo = function(name) local id = IDS[name] or (NAMES[name] and name) if not id then return nil end return { spellID = id, iconID = "icon of " .. (NAMES[id] or name) } end,
+  GetSpellName = function(id) return NAMES[id] end,
+  GetSpellCooldown = function(id) local left = CD[NAMES[id] or id] or 0 return { isOnGCD = false, duration = left, isActive = left > 0, startTime = left > 0 and now or 0 } end,
+  IsSpellUsable = function() return W.usable end,
+  IsSpellInRange = function() return not W.far end,
+}
+local function durations(on)
+  W.durations = on
+  C_Spell.GetSpellCooldownDuration = on and function(id)
+    local zero = (CD[NAMES[id]] or 0) <= 0
+    return { IsZero = function() if W.hide then return { secret = true, v = zero } end return zero end }
+  end or nil
+end
+durations(true)
+
+-- ---- the addon's own table, as Core.lua hands it over ----
+local handlers = {}
+local K = { LK = (ART == "none" and "lk" or ART) .. "_", mn = ART == "am" or ART == "mn", art = { key = ART } }
+function K.Ready() return ART ~= "none" end
+O = { defaults = {}, commands = {}, unlockHooks = {}, unlocked = false,
+  On = function(ev, fn) handlers[ev] = handlers[ev] or {} table.insert(handlers[ev], fn) end,
+  Print = function(m) said[#said + 1] = m end,
+  Try = function(label, fn, ...) local ok, err = pcall(fn, ...) if not ok then said[#said + 1] = "ERROR in " .. label .. ": " .. tostring(err) end end,
+  SpellName = function(id) return NAMES[id] end }
+Owl = { look = K, moreSets = {} }
+O.Owl = Owl
+OwlHUDDB = { cues = true, hammer = { pos = { 1061.6, 461.1 } } }
+assert(loadstring("local K = ... " .. LOOK))(K)
+assert(loadstring(HUD, "HUD.lua"))("OwlHUD", O)
+assert(loadstring(HAMMER, "hammer"))()
+local function fire(ev, ...)
+  for _, fn in ipairs(handlers[ev] or {}) do fn(...) end
+  for _, f in ipairs(FRAMES) do if f._scripts.OnEvent then f._scripts.OnEvent(f, ev, ...) end end
+end
+local function pump(n, step)
+  for _ = 1, n or 1 do
+    now = now + (step or 0.11)
+    for _, f in ipairs(FRAMES) do if f._scripts.OnUpdate then f._scripts.OnUpdate(f, step or 0.11) end end
+  end
+end
+fire("PLAYER_LOGIN")
+
+-- ---- finding the pieces (the files keep them to themselves) ----
+local root, hammer = OwlHUDFrame, OwlHUDHammer
+local judge, small = nil, {}
+for _, f in ipairs(root._kids) do
+  if f._kind == "frame" then
+    if rawget(f, "spell") then small[#small + 1] = f elseif not judge then judge = f end
+  end
+end
+local function kid(f, kind, pred) for _, x in ipairs(f._kids) do if x._kind == kind and (not pred or pred(x)) then return x end end end
+local function vis(x) if not x then return "none" end return (x._shown and "shown" or "hidden") .. " alpha " .. tostring(x._a) end
+local function seen(x)            -- shown, and every frame above it shown
+  local p = x
+  while p do if not p._shown then return false end p = p._parent end
+  return true
+end
+local function circle(label, b)
+  local c = rawget(b, "cue")
+  if not c then
+    S(("  %-8s plain: picture %s, no ring (%s)"):format(label, n1(b.tex._w or "all"), b.tex._pt or "?"))
+    return
+  end
+  S(("  %-8s picture %s wide, cut by %s at %s; plate %s; ring %s %s x%s; gold ring %s on the %s layer; glow %s %s, %s level %s under level %s; sweep %s in a %s-wide square, round edge %s"):format(
+    label, n1(b.tex._w or 0), tostring(b.tex._mask and b.tex._mask._tex), n1(b.tex._mask and b.tex._mask._w or 0),
+    c.back and (c.back._tex .. " " .. n1(c.back._w)) or "none",
+    c.ring._tex, c.ring._tint, n1(c.ring._w), c.gold._tint, c.over == rawget(b, "ready") and "ready" or "own",
+    n1(c.glow._w), c.glow._blend or "?", c.glow._tint, tostring(c.under._level), tostring(b._level),
+    tostring(b.cd and b.cd._swipe), n1(b.cd and b.cd._w or 0), tostring(b.cd and b.cd._round)))
+end
+local function row(label)
+  local parts = {}
+  local function one(name, b)
+    if not seen(b) then parts[#parts + 1] = name .. " -" return end
+    local c = rawget(b, "cue")
+    local r = rawget(b, "ready")
+    local lit = r and seen(r) and r._a or 0
+    local under = c and (seen(c.under) and c.under._a or 0) or "n/a"
+    parts[#parts + 1] = ("%s gold %s glow %s"):format(name, tostring(lit), tostring(under))
+  end
+  one("Judge", judge)
+  for i, f in ipairs(small) do if rawget(f, "known") then one(f.spell, f) end end
+  local pulse = rawget(judge, "pulse")
+  S(("  %-46s %s%s"):format(label, table.concat(parts, " | "), pulse and (pulse._playing and "   (Judge's glow beating)" or "") or ""))
+end
+local function ham(label)
+  local c = rawget(hammer, "cue")
+  local text = kid(hammer, "text")
+  local t = "  " .. ("%-46s"):format(label)
+  if not hammer._shown then S(t .. "hammer hidden   (" .. tostring(Owl.hammer.why) .. ")") return end
+  S(t .. ("hammer SHOWN at %s, scale %s, alpha %s, '%s'%s"):format(tostring(hammer._pt), n1(hammer._scale), n1(hammer._a), tostring(text and text._text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""),
+    c and (", gold ring " .. (c.over._shown and ("on x" .. n1(c.gold._ta)) or "off") .. ", glow " .. (c.under._shown and n1(c.glow._w) or "off") .. (hammer.icon._grey and ", grey" or "")) or (", plain square " .. tostring(hammer.edge._tex))))
+end
+
+S("pictures: " .. ART .. "    said at login: " .. tostring(said[#said]))
+S("the row: " .. tostring(root._pt) .. " scale " .. n1(root._scale) .. ", " .. #small .. " small circles made")
+circle("Judge", judge)
+for i, f in ipairs(small) do if rawget(f, "known") then circle(f.spell, f) end end
+local lab = kid(kid(judge, "frame", function(x) return kid(x, "text") end) or judge, "text")
+S("  JUDGE label: " .. tostring(lab and lab._pt) .. " font " .. tostring(lab and lab._font) .. " colour " .. tostring(lab and lab._col) .. "; the game's square alert: " .. tostring(judge.glow and (judge.glow._shown and "showing" or "put away")))
+S("  the hammer's old place: kept " .. tostring(OwlHUDDB.hammer.before259 and OwlHUDDB.hammer.before259.pos and n1(OwlHUDDB.hammer.before259.pos[1])) .. ", pos now " .. tostring(OwlHUDDB.hammer.pos) .. ", marked " .. tostring(OwlHUDDB.hammer.docked))
+
+S("what lights when:")
+pump(2) row("nothing targeted, no fight")
+W.target = true pump(2) row("an enemy targeted, everything ready") ham("")
+CD["Holy Strike"], CD.Consecration = 4, 6 pump(2) row("Holy Strike and Consecration cooling")
+CD.Judgement = 8 pump(2) row("Judge cooling too")
+W.combat, W.hide = true, true pump(2) row("in the fight (the game hides the numbers)")
+W.target = false pump(2) row("in the fight, target lost")
+W.target = true CD = {} pump(2) row("target back, all ready (hidden numbers)")
+NOALPHABOOL = true pump(2) row("the same on a game without SetAlphaFromBoolean") NOALPHABOOL = false
+W.hide = false durations(false) pump(2) row("a game without duration objects") durations(true)
+OwlHUDDB.cues = false pump(2) row("combat cues switched off") OwlHUDDB.cues = true pump(2)
+
+S("the Hammer of Wrath sign:")
+W.hide = false
+W.hp, W.usable = 150, true pump(1, 0.09) ham("target at 15%, the moment it comes")
+pump(4, 0.09) ham("a third of a second on")
+W.far = true pump(1, 0.09) ham("too far away")
+W.far = false pump(1, 0.09) ham("in reach again")
+CD["Hammer of Wrath"] = 6 pump(1, 0.09) ham("thrown: on its cooldown")
+CD = {} W.hide = true pump(1, 0.09) ham("ready again, numbers hidden, game says usable")
+W.usable = false pump(1, 0.09) ham("the game says it cannot be cast")
+W.hide = false W.hp = 600 W.usable = false pump(1, 0.09) ham("target back at 60%")
+O.commands.scale("1") W.hp, W.usable = 100, true pump(1, 0.09) ham("after /owl scale 1 (the row twice as big)")
+O.commands.scale("0.65")
+-- dragged away, and put back
+W.hp = 600 W.usable = false pump(1, 0.09)
+hammer._cx, hammer._cy = 900, 300 hammer._scripts.OnDragStop(hammer)
+W.hp, W.usable = 100, true pump(1, 0.09) ham("after he drags it to 900, 300")
+O.commands.hammer("reset") ham("after /owl hammer reset")
+W.hp = 600 W.usable = false pump(1, 0.09)
+O.commands.hammer("test") pump(1, 0.09) ham("/owl hammer test, nothing to throw it at")
+S("  said: " .. tostring(said[#said - 1]) .. "  ||  " .. tostring(said[#said]))
+local errs = 0 for _, m in ipairs(said) do if m:find("ERROR") or m:find("stopped") or m:find("turned off") then errs = errs + 1 S("  PROBLEM: " .. m) end end
+S("problems: " .. errs)
+return table.concat(out, "\n")
+'''))

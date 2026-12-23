@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 258, 250
+local BUILD, MEDIA_BUILD = 259, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26868,6 +26868,69 @@ do
     return t
   end
   function K.Tint(t, col, a) if t.SetVertexColor then t:SetVertexColor(col[1], col[2], col[3], a or 1) end end
+  -- (259) "lets tidy up my cool down ... that whole area unified": one look for every circle of the cooldown cluster
+  -- (Judge, the small cooldowns, the Hammer of Wrath sign). b.tex is its picture, b.cd its cooldown (or none).
+  --   the picture cut round; in Royal Amethyst on the set's slot plate (am_slot_back), drawn a little smaller so the
+  --   plate's lilac rim and lights show round it;
+  --   a ring round it: violet (#9160D5, the art note's idle colour) in Royal Amethyst, lilac in the older sets;
+  --   two layers for "this can be pressed now", which the caller shows and hides: c.over, a frame over the picture
+  --   with the same ring in gold, and c.under, a frame under it with a soft gold glow.
+  -- Sizes come from the art: the ring's band lies at 0.87 to 0.96 of its half-width, the plate's rim at 0.81 to
+  -- 0.94, the dot fills 0.81 of its square. So with the ring 1.32 wide and the plate 1.12, a picture 0.86 wide sits
+  -- inside the plate's rim, which sits inside the ring.
+  K.CUE_VIOLET, K.CUE_LILAC, K.CUE_GOLD = { 0.57, 0.38, 0.84 }, { 0.72, 0.66, 1 }, { 1, 0.82, 0.32 }
+  function K.Cue(b, size, over)
+    local was = rawget(b, "cue")
+    if was then return was end
+    if not K.Ready() then return nil end
+    local am = K.mn and K.art and K.art.key == "am" and true or false
+    local c = { am = am, size = size }
+    local seen = am and size * 0.86 or size            -- how wide the picture is drawn
+    local cut = am and size * 1.062 or size * 1.1      -- the dot that cuts it round (0.81 of this is the circle)
+    if am then
+      b.tex:ClearAllPoints()
+      b.tex:SetPoint("CENTER", b, "CENTER", 0, 0)
+      b.tex:SetSize(seen, seen)
+      if b.cd then b.cd:ClearAllPoints() b.cd:SetPoint("CENTER", b, "CENTER", 0, 0) b.cd:SetSize(cut, cut) end
+      c.back = K.Tex(b, "slot_back", "BORDER")
+      c.back:SetPoint("CENTER", b, "CENTER", 0, 0)
+      c.back:SetSize(size * 1.12, size * 1.12)
+    end
+    pcall(function()
+      local mask = b:CreateMaskTexture()
+      mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      mask:SetPoint("CENTER", b.tex, "CENTER", 0, 0)
+      mask:SetSize(cut, cut)
+      b.tex:AddMaskTexture(mask)
+    end)
+    c.ring = K.Tex(b, "ring", "OVERLAY")
+    c.ring:SetPoint("CENTER", b, "CENTER", 0, 0)
+    c.ring:SetSize(size * 1.32, size * 1.32)
+    if am then K.Tint(c.ring, K.CUE_VIOLET, 1) else K.Tint(c.ring, K.CUE_LILAC, 0.9) end
+    if b.cd then
+      if b.cd.SetSwipeTexture then pcall(b.cd.SetSwipeTexture, b.cd, K.LK .. "dot.tga") end
+      if b.cd.SetUseCircularEdge then pcall(b.cd.SetUseCircularEdge, b.cd, true) end
+    end
+    if not over then
+      over = CreateFrame("Frame", nil, b)
+      over:SetAllPoints(b)
+    end
+    c.over = over
+    c.gold = K.Tex(over, "ring", "OVERLAY")
+    c.gold:SetPoint("CENTER", b, "CENTER", 0, 0)
+    c.gold:SetSize(size * 1.32, size * 1.32)
+    K.Tint(c.gold, K.CUE_GOLD, 1)
+    c.under = CreateFrame("Frame", nil, b)             -- one level down, so its glow lies under the picture
+    c.under:SetAllPoints(b)
+    local lv = b.GetFrameLevel and b:GetFrameLevel()
+    if type(lv) == "number" and c.under.SetFrameLevel then pcall(c.under.SetFrameLevel, c.under, math.max(0, lv - 1)) end
+    c.glow = K.Tex(c.under, "glow", "BACKGROUND", true)
+    c.glow:SetPoint("CENTER", b, "CENTER", 0, 0)
+    c.glow:SetSize(size * 2.1, size * 2.1)
+    K.Tint(c.glow, K.CUE_GOLD, 0.4)
+    b.cue = c
+    return c
+  end
   -- dress a box: the sky behind it, a violet-to-teal line round it, a star at two corners, and (tail) a tail toward the owl
   function K.Panel(f, tail)
     if f.lookDone or not K.Ready() then return false end
@@ -28173,6 +28236,9 @@ do (function()
 -- Paladins: a round picture of the hammer pops up when Hammer of Wrath can be thrown right now: the enemy you have
 -- targeted is at 20% health or less, you have the mana and the hammer is off its cooldown. It goes the moment that
 -- stops being true. /owl hammer says what it sees; /owl hammer test shows it for a few seconds.
+-- (259) "the hammer sign is too big i like the pop up ... that whole area unified", and of three drawings, A: it
+-- joins the cooldown row at the left of Judge, the same size as Judge and in the same look (K.Cue), and keeps its
+-- burst as it arrives. It stands apart only once he drags it (/owl hammer move); /owl hammer reset puts it back.
 -- The game hides some numbers in a fight, so each thing is asked only as far as the game answers plainly:
 --   usable    the game itself calls the spell usable only under 20% and with mana;
 --   health    the target's health, when it is shown: over 20% always means no;
@@ -28289,8 +28355,9 @@ function H.Check()
 end
 
 -- ---------- the picture ----------
+local S, GAP = 56, 22            -- as wide as the Judge circle; 22 between the two, so their rings do not touch
 local f = CreateFrame("Frame", "OwlHUDHammer", UIParent)
-f:SetSize(96, 112)
+f:SetSize(S, S)
 f:SetPoint("CENTER", UIParent, "CENTER", 0, -60)
 if f.SetFrameStrata then f:SetFrameStrata("HIGH") end
 if f.SetClampedToScreen then f:SetClampedToScreen(true) end
@@ -28307,63 +28374,66 @@ f.back = f:CreateTexture(nil, "BACKGROUND")
 f.back:SetAllPoints()
 f.back:SetColorTexture(0, 0, 0, 0)
 f.edge = f:CreateTexture(nil, "BORDER")          -- plain look: a gold square behind the picture
-f.edge:SetSize(60, 60)
-f.edge:SetPoint("TOP", f, "TOP", 0, -12)
+f.edge:SetSize(S + 6, S + 6)
+f.edge:SetPoint("CENTER", f, "CENTER", 0, 0)
 f.edge:SetColorTexture(1, 0.82, 0.32, 0.9)
 f.icon = f:CreateTexture(nil, "ARTWORK")
-f.icon:SetSize(54, 54)
-f.icon:SetPoint("CENTER", f.edge, "CENTER", 0, 0)
+f.icon:SetSize(S, S)
+f.icon:SetPoint("CENTER", f, "CENTER", 0, 0)
 f.icon:SetTexture(ICON)
 if f.icon.SetTexCoord then f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+f.tex = f.icon                                   -- the name K.Cue looks for
 f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-f.text:SetPoint("TOP", f.edge, "BOTTOM", 0, -8)
-pcall(f.text.SetFont, f.text, "Fonts\\FRIZQT__.TTF", 14, "OUTLINE")
+f.text:SetPoint("TOP", f, "BOTTOM", 0, -11)      -- as far under as JUDGE is under its circle
+pcall(f.text.SetFont, f.text, "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
 f:Hide()
+
+-- the cooldown row (HUD.lua's frame) when it is there, and its scale
+local function Row()
+  local r = rawget(_G, "OwlHUDFrame")
+  if type(r) ~= "table" or type(r.GetScale) ~= "function" then return nil, 0.65 end
+  local ok, sc = pcall(r.GetScale, r)
+  return r, (ok and type(sc) == "number" and not Secret(sc) and sc > 0) and sc or 0.65
+end
 
 local function Place()
   local pos = DB().pos
-  f:SetScale(tonumber(DB().scale) or 1)
+  local row, rowScale = Row()
+  f:SetScale((tonumber(DB().scale) or 1) * rowScale)       -- the row's own size, times his /owl hammer size
   f:ClearAllPoints()
+  H.docked = false
   if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
     f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+  elseif row then
+    f:SetPoint("RIGHT", row, "LEFT", -GAP, 0)              -- on the row, at the left of Judge; it follows the row
+    H.docked = true
   else
     f:SetPoint("CENTER", UIParent, "CENTER", 0, -60)
   end
 end
+H.Place = Place
 
 local function Draw(far)
   local K = Owl.look
-  if f.sky == nil then           -- once, after the game is in: her night-sky look, when its pictures are there
-    f.sky = K and K.Ready() or false
-    if f.sky then
-      f.edge:SetColorTexture(0, 0, 0, 0)
-      f.glow = K.Tex(f, "glow", "BACKGROUND", true)
-      f.glow:SetPoint("CENTER", f.icon, "CENTER", 0, 0)
-      f.rim = K.Tex(f, "badge", "BORDER")
-      f.rim:SetSize(84, 84)
-      f.rim:SetPoint("CENTER", f.icon, "CENTER", 0, 0)
-      pcall(function()
-        local mask = f:CreateMaskTexture()
-        mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        mask:SetPoint("CENTER", f.icon, "CENTER", 0, 0) mask:SetSize(62, 62)
-        f.icon:AddMaskTexture(mask)
-      end)
-      f.ring = K.Tex(f, "ring", "OVERLAY")
-      f.ring:SetSize(84, 84)
-      f.ring:SetPoint("CENTER", f.icon, "CENTER", 0, 0)
-    end
+  if f.sky == nil then           -- once, after the game is in: the cluster's one look, when her pictures are there
+    f.sky = false
+    local ok, c = pcall(function() return K and K.Cue and K.Cue(f, S) or nil end)
+    if ok and c then f.sky = true f.edge:SetColorTexture(0, 0, 0, 0) end
   end
+  local c = f.sky and rawget(f, "cue") or nil
   local beat = 0.5 + 0.5 * math.sin(Now() * 7)
   local age = Now() - (H.cameAt or 0)
   f.icon:SetTexture(H.icon or ICON)
   if f.icon.SetDesaturated then pcall(f.icon.SetDesaturated, f.icon, far and true or false) end
   f:SetAlpha(far and 0.6 or 1)
   f.text:SetText(far and "|cffc8c8c8TOO FAR|r" or "|cffffd24aHAMMER!|r")
-  if f.sky then
-    local g = 150 + (age < 0.3 and (1 - age / 0.3) * 150 or 0)      -- it arrives with a burst
-    f.glow:SetSize(g, g)
-    K.Tint(f.glow, GOLD, far and 0.15 or (0.45 + 0.45 * beat))
-    K.Tint(f.ring, GOLD, far and 0.5 or (0.75 + 0.25 * beat))
+  if c then
+    -- too far: the gold goes and the violet ring under it shows, as on a circle that cannot be pressed
+    if far then c.over:Hide() c.under:Hide() else c.over:Show() c.under:Show() end
+    local g = S * 2.1 + (age < 0.3 and (1 - age / 0.3) * S * 1.6 or 0)      -- it arrives with a burst
+    c.glow:SetSize(g, g)
+    K.Tint(c.glow, GOLD, 0.45 + 0.45 * beat)
+    K.Tint(c.gold, GOLD, 0.8 + 0.2 * beat)
   else
     f.edge:SetColorTexture(1, 0.82, 0.32, far and 0.4 or (0.6 + 0.4 * beat))
   end
@@ -28386,6 +28456,7 @@ driver:SetScript("OnUpdate", function(_, e)
     if not f:IsShown() then
       H.cameAt = Now()
       if ready then H.shown = H.shown + 1 end
+      Place()                 -- (259) each time it comes: the row may have been moved or resized since
       f:Show()
     end
     Draw(ready and far and not demo)
@@ -28400,6 +28471,12 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3)
   if event == "PLAYER_LOGIN" then
     if not IsPaladin() then return end
     H.on = true
+    -- (259) once: it had stood by itself at 1062, 461 at full size ("too big"). Its old place and size are kept
+    -- in before259 (in the old full-size units), and it starts on the row.
+    if DB().docked ~= 259 then
+      if DB().pos ~= nil or DB().scale ~= nil then DB().before259 = { pos = DB().pos, scale = DB().scale } end
+      DB().pos, DB().scale, DB().docked = nil, nil, 259
+    end
     Place()
     pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")
     for _, name in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB" }) do pcall(ev.RegisterEvent, ev, name) end
@@ -28429,7 +28506,7 @@ O.commands.hammer = function(arg)
   elseif cmd == "reset" then
     DB().pos, DB().scale = nil, nil
     Place()
-    Print("back in the middle, normal size.")
+    Print(H.docked and "back on the cooldown row beside Judge, the same size as Judge." or "back in the middle, normal size.")
   elseif cmd == "size" or cmd == "scale" then
     local n = tonumber(rest)
     if not n or n < 0.5 or n > 3 then Print("a size between 0.5 and 3, like /owl hammer size 1.3") return end
@@ -28442,7 +28519,7 @@ O.commands.hammer = function(arg)
   elseif cmd == "test" or cmd == "show" then
     H.demoUntil = Now() + 5
     f:Hide()
-    Print("showing it for five seconds. To move it: /owl hammer move.")
+    Print("showing it for five seconds" .. (H.docked and ", on the cooldown row at the left of Judge" or "") .. ". To move it: /owl hammer move.")
   else
     Print((DB().on == false and "off" or "on") .. ".  Right now: " .. (H.ready and "|cff40ff40showing|r" or "not showing") .. " (" .. tostring(H.why) .. ").  Popped up " .. H.shown .. " times this session.  /owl hammer on | off | test | move | size 1.3 | reset")
   end

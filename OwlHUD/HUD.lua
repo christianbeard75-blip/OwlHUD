@@ -226,6 +226,35 @@ local function ManaPercent()
   return nil
 end
 
+-- (259) The "can be pressed now" look of one circle (its gold ring over the picture, its glow under it): shown and
+-- hidden by the game from the cooldown itself, never by our own comparison. on: there is something to press it at.
+local function Lit(fr, isZero)
+  if not fr then return end
+  fr:Show()
+  if fr.SetAlphaFromBoolean then
+    pcall(fr.SetAlphaFromBoolean, fr, isZero, 1, 0)
+  else
+    local z = Plain(isZero)
+    fr:SetAlpha((z == nil or z) and 1 or 0)
+  end
+end
+local function ReadyLook(b, dur, on)
+  local over, c = rawget(b, "ready"), rawget(b, "cue")
+  local under = c and c.under or nil
+  if not on then
+    if over then over:Hide() end
+    if under then under:Hide() end
+    return
+  end
+  local isZero = true
+  if dur then
+    local ok, z = pcall(dur.IsZero, dur)
+    if ok then isZero = z end
+  end
+  Lit(over, isZero)
+  Lit(under, isZero)
+end
+
 -- ---------- update ----------
 local function Update()
   local inCombat = Plain(UnitAffectingCombat("player")) and true or false
@@ -241,24 +270,16 @@ local function Update()
   if judge.known and active and OwlHUDDB.cues then
     judge:Show()
     local dur = ShowCooldown(judge.cd, judge.spellID, JUDGE)
-    if hasTarget or O.unlocked then
-      judge.ready:Show()
+    local on = (hasTarget or O.unlocked) and true or false
+    local pulse = rawget(judge, "pulse")
+    if on then
       if not glowAG:IsPlaying() then glowAG:Play() end
-      local isZero = true
-      if dur then
-        local ok, z = pcall(dur.IsZero, dur)
-        if ok then isZero = z end
-      end
-      if judge.ready.SetAlphaFromBoolean then
-        pcall(judge.ready.SetAlphaFromBoolean, judge.ready, isZero, 1, 0)
-      else
-        local z = Plain(isZero)
-        judge.ready:SetAlpha((z == nil or z) and 1 or 0)
-      end
+      if pulse and not pulse:IsPlaying() then pulse:Play() end
     else
-      judge.ready:Hide()
       if glowAG:IsPlaying() then glowAG:Stop() end
+      if pulse and pulse:IsPlaying() then pulse:Stop() end
     end
+    ReadyLook(judge, dur, on)
   else
     judge:Hide()
   end
@@ -268,7 +289,10 @@ local function Update()
     local f = small[i]
     if f.known and active and OwlHUDDB.cues then
       f:Show()
-      ShowCooldown(f.cd, f.spellID, f.spell)
+      local dur = ShowCooldown(f.cd, f.spellID, f.spell)
+      -- (259) gold when it can be pressed, as Judge is. Only where the game hands over the cooldown itself: without
+      -- that there is nothing to tell ready from not, and it keeps its violet ring.
+      ReadyLook(f, dur, dur ~= nil and (hasTarget or O.unlocked) and true or false)
     else
       f:Hide()
     end
@@ -347,28 +371,45 @@ end
 
 -- Her round look for the cue icons (once her pictures are there): each picture cut round, a ring round it, the
 -- cooldown swept as a circle. The rest of the screen went round on 20 Dec; these were the last square ones of hers.
+-- (259) "that whole area unified": the look itself is K.Cue in Owl.lua now, shared with the Hammer of Wrath sign
+-- that stands at the left of this row. A ring is violet while its spell is cooling and gold, with a soft gold glow
+-- under the circle, when it can be pressed; the game's square alert that lay over Judge is put away for the round
+-- glow, and JUDGE is written like HAMMER! and as far under its circle.
 local function Round()
   local K = O.Owl and O.Owl.look
-  if not (K and K.Ready and K.Ready()) then return end
+  if not (K and K.Ready and K.Ready() and K.Cue) then return end
   local all = { judge }
   for i = 1, #small do all[#all + 1] = small[i] end
   for _, b in ipairs(all) do
-    if not b.round then
+    if not rawget(b, "round") then
       b.round = true
       pcall(function()
-        local size = b == judge and 56 or SS
-        local mask = b:CreateMaskTexture()
-        mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        mask:SetPoint("CENTER", b.tex, "CENTER", 0, 0)
-        mask:SetSize(size * 1.1, size * 1.1)
-        b.tex:AddMaskTexture(mask)
-        local ring = b:CreateTexture(nil, "OVERLAY")
-        ring:SetTexture(K.LK .. "ring.tga")
-        ring:SetPoint("CENTER", b, "CENTER", 0, 0)
-        ring:SetSize(size * 1.32, size * 1.32)
-        if ring.SetVertexColor then ring:SetVertexColor(0.72, 0.66, 1, 0.9) end
-        if b.cd.SetSwipeTexture then b.cd:SetSwipeTexture(K.LK .. "dot.tga") end
-        if b.cd.SetUseCircularEdge then b.cd:SetUseCircularEdge(true) end
+        local big = b == judge
+        if not big then
+          b.ready = CreateFrame("Frame", nil, b)
+          b.ready:SetAllPoints(b)
+          b.ready:Hide()
+        end
+        local c = K.Cue(b, big and 56 or SS, b.ready)
+        if not c then return end
+        c.under:Hide()
+        if big then
+          judge.glow:Hide()
+          c.glow:SetSize(56 * 2.1, 56 * 2.1)
+          K.Tint(c.glow, K.CUE_GOLD, 0.75)
+          local ag = c.glow:CreateAnimationGroup()
+          ag:SetLooping("BOUNCE")
+          local an = ag:CreateAnimation("Alpha")
+          an:SetFromAlpha(0.45); an:SetToAlpha(1); an:SetDuration(0.45)
+          judge.pulse = ag
+          judge.label:ClearAllPoints()
+          judge.label:SetPoint("TOP", judge, "BOTTOM", 0, -11)
+          pcall(judge.label.SetFont, judge.label, "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+          judge.label:SetTextColor(1, 0.82, 0.32)
+        else
+          c.glow:SetSize(SS * 1.9, SS * 1.9)
+          K.Tint(c.glow, K.CUE_GOLD, 0.3)
+        end
       end)
     end
   end

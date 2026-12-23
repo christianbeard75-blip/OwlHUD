@@ -17,6 +17,20 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 259 (Claude): "lets tidy up my cool down like the hammer sign is too big i like the pop up and the looks like
+  that whole area unified". Three mock-ups sent first (`tools/mock-amethyst-cooldowns.py`); he chose "A cus judge
+  is important too": the Hammer of Wrath sign joins the cooldown row at the left of Judge, the size of Judge.
+  Owl.lua: `K.Cue(b, size, over)` is the one look for a circle of the cluster (picture cut round, `am_slot_back`
+  under it in Royal Amethyst with the picture at 0.86, ring violet / lilac, `c.over` with the ring in gold,
+  `c.under` one frame level down with a gold glow). The hammer frame is 56 wide, anchored RIGHT to
+  `OwlHUDFrame` LEFT -22 at the row's scale, re-placed each time it comes; its burst is 208 to 118 (was 300 to
+  150 at full size). His old dragged place (1062, 461, full size) is kept in `OwlHUDDB.hammer.before259`;
+  `/owl hammer move` still drags it free, `/owl hammer reset` docks it again. HUD.lua: `Round()` dresses Judge
+  and the small circles with `K.Cue`; `ReadyLook()` lights gold ring and glow from the cooldown's own
+  `IsZero()` through `SetAlphaFromBoolean` (small circles only where duration objects exist); the game's square
+  `IconAlert` over Judge is hidden in art sets; JUDGE is written as HAMMER! is. New rig `tests/harness-cues.py
+  [am|mn|lk|none]` (HUD.lua whole plus the hammer block). Not yet seen in his game. Not asked for and not
+  done: the seal counter still has its own look and place.
 - 258 (Claude): "can it have more of segmented look maybe deeper line ... but make ups for a reload": four
   mock-ups sent first (`tools/mock-amethyst-xp.py`: A ten blocks, B twenty, C ten raised blocks, D five with
   studs); he chose "C maybe with studs at beginning and end to signify or some design". Journey.lua: nine deep
