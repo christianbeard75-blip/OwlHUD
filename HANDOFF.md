@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 262 (Claude): "look maybe make the triangle bigger" and "fancy up the health bars" (261 seen working in his
+  game first). Seal counter docked: the triforce's square is 48 (was 34), centred on the triforce's own middle
+  (11.8k up), empty pips a lighter violet-grey. The foot's bars: 14 and 9 high, ten blocks (nine cuts with a
+  lit and a shaded edge, `CL.Cuts` re-lays them when the box's width changes), a shine and a shade on the fill,
+  `am_icon_heart` / `am_icon_spark` tinted before each, `am_star_mark` at the far end. Preview drawn by
+  `tools/mock-amethyst-vitals.py` (a sixth argument writes it). Not yet seen in his game.
 - 261 (Claude): "now connecting my health bars and style to be cohesive maybe health bars can connect to
   bottom". Three mock-ups first (`tools/mock-amethyst-vitals.py`); he chose A, a foot inside the box. Owl.lua
   (`Owl.cluster`): with `OwlHUDDB.cueVitals ~= false` the box's foot is at -104 (was -70) and holds two

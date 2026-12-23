@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 261, 250
+local BUILD, MEDIA_BUILD = 262, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28091,11 +28091,15 @@ S.Docked = Docked
 -- its pieces, laid out for the box (small, round the middle) or as it stood by itself
 local function Layout(dock)
   S.laidOut = dock
-  local k = dock and 34 / 64 or 1
+  -- (262) "maybe make the triangle bigger": 48 across its square (it was 34), as large as the plate's dark middle
+  -- takes. The triforce fills 52 by 48.5 of a 64 square and its own middle (where a circle round its three corners
+  -- is centred) lies 11.8 under the square's, so the square stands 8.9 high and the corners come 22 from the
+  -- circle's middle, inside the plate's rim at 25.
+  local k = dock and 48 / 64 or 1
   f:SetSize(dock and DS or 170, dock and DS or 104)
   f.tri:ClearAllPoints()
   f.tri:SetSize(64 * k, 64 * k)
-  if dock then f.tri:SetPoint("CENTER", f, "CENTER", 0, 2) else f.tri:SetPoint("TOP", f, "TOP", 0, -18) end
+  if dock then f.tri:SetPoint("CENTER", f, "CENTER", 0, 11.8 * k) else f.tri:SetPoint("TOP", f, "TOP", 0, -18) end
   for i = 1, MAX do
     local pip, rim = f.pips[i], f.rims[i]
     pip:ClearAllPoints()
@@ -28171,11 +28175,13 @@ local function Draw()
     if dock then
       f.slot:Show() f.ring:Show() f.plate:Hide()
       f.halo:SetSize(DS * 1.9, DS * 1.9)
+      f.halo:ClearAllPoints() f.halo:SetPoint("CENTER", f, "CENTER", 0, 0)
       K.Tint(f.halo, hot and HOT or col, S.active and (0.3 + 0.1 * S.stacks) or 0)
       if not S.active then K.Tint(f.ring, IDLE, 0.6) elseif hot then K.Tint(f.ring, HOT, beat) else K.Tint(f.ring, col, 1) end
     else
       if f.ring then f.slot:Hide() f.ring:Hide() end
       f.halo:SetSize(150, 150)
+      f.halo:ClearAllPoints() f.halo:SetPoint("CENTER", f.tri, "CENTER", 0, -2)
       K.Tint(f.halo, col, S.active and (0.25 + 0.1 * S.stacks) or 0)
       f.plate:SetShown(words ~= "")
       K.Tint(f.plate, hot and { 1, 0.85, 0.3 } or K.teal, pulse and beat or 0.9)
@@ -28186,6 +28192,7 @@ local function Draw()
   for i = 1, MAX do
     local pip = f.pips[i]
     local r, g, b, a = 0.28, 0.25, 0.22, 0.8
+    if dock then r, g, b, a = 0.42, 0.37, 0.5, 0.95 end        -- (262) an empty one shows on the dark plate
     if i <= S.stacks then
       if gold then r, g, b, a = 0.35, 0.65, 1, 1 else r, g, b, a = 1, 0.32, 0.25, 1 end
     end
@@ -28687,9 +28694,12 @@ local function Build()
   box.sockRing:SetPoint("CENTER", root, "CENTER", -78, 0)
   K.Tint(box.sockRing, VIOLET, 0.45)
   -- (261) the two bars of the foot: the cast track cut for a bar this high, the fill inside it, the percent after it
-  K.SKIN.vital = K.SKIN.vital or { "cast_track", 512, 32, 24, 0, 24, 0, 0.375 }
-  K.SKIN.vital2 = K.SKIN.vital2 or { "cast_track", 512, 32, 24, 0, 24, 0, 0.25 }
-  local function Bar(skin, h, r, g, b, size, tr, tg, tb)
+  -- (262) "and fancy up the health bars": in the way of the experience bar he chose (ten raised blocks, a shine
+  -- along the top of what is there, the set's gold star at the far end), with the set's heart before his health
+  -- and its spark before his mana, each in its bar's colour. The bars are 14 and 9 high (were 12 and 8).
+  K.SKIN.vital = { "cast_track", 512, 32, 24, 0, 24, 0, 14 / 32 }
+  K.SKIN.vital2 = { "cast_track", 512, 32, 24, 0, 24, 0, 9 / 32 }
+  local function Bar(skin, h, r, g, b, size, tr, tg, tb, icon, iconSize)
     local hold = CreateFrame("Frame", nil, box)
     hold.skin = K.Piece(hold, hold, skin, "BACKGROUND")
     local bar = CreateFrame("StatusBar", nil, hold)
@@ -28698,15 +28708,57 @@ local function Build()
     bar:SetStatusBarTexture(K.LK .. "cast_fill.tga")
     bar:SetStatusBarColor(r, g, b, 1)
     bar.text = hold:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    bar.text:SetPoint("LEFT", hold, "RIGHT", 5, 0)
+    bar.text:SetPoint("LEFT", hold, "RIGHT", 8, 0)
     pcall(bar.text.SetFont, bar.text, "Fonts\\FRIZQT__.TTF", size, "OUTLINE")
     bar.text:SetTextColor(tr, tg, tb)
-    bar.hold = hold
+    bar.hold, bar.inner, bar.pad = hold, h * 0.6, h * 0.32
+    bar.icon = K.Tex(hold, icon, "ARTWORK")
+    bar.icon:SetSize(iconSize, iconSize)
+    bar.icon:SetPoint("RIGHT", hold, "LEFT", -3, 0)
+    K.Tint(bar.icon, { math.min(1, r + 0.12), g + 0.2, b + 0.2 }, 1)
+    bar.star = K.Tex(hold, "star_mark", "OVERLAY")
+    bar.star:SetSize(h * 0.8, h * 0.8)
+    bar.star:SetPoint("CENTER", hold, "RIGHT", -1, 0)
+    bar.cuts = {}
+    for i = 1, 9 do
+      local cut, lit, dark = bar:CreateTexture(nil, "OVERLAY", nil, 2), bar:CreateTexture(nil, "OVERLAY", nil, 2), bar:CreateTexture(nil, "OVERLAY", nil, 2)
+      cut:SetColorTexture(0.03, 0.02, 0.08, 1)
+      cut:SetSize(1.6, bar.inner)
+      lit:SetColorTexture(1, 1, 1, 0.26)
+      lit:SetSize(0.8, bar.inner)
+      lit:SetPoint("LEFT", cut, "RIGHT", 0, 0)
+      dark:SetColorTexture(0, 0, 0, 0.35)
+      dark:SetSize(0.8, bar.inner)
+      dark:SetPoint("RIGHT", cut, "LEFT", 0, 0)
+      bar.cuts[i] = cut
+    end
+    pcall(function()
+      local there = bar:GetStatusBarTexture()
+      if not there then return end
+      local shine = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+      shine:SetColorTexture(1, 1, 1, 0.22)
+      shine:SetPoint("TOPLEFT", there, "TOPLEFT", 0, 0)
+      shine:SetPoint("TOPRIGHT", there, "TOPRIGHT", 0, 0)
+      shine:SetHeight(bar.inner * 0.3)
+      local shade = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+      shade:SetColorTexture(0, 0, 0, 0.22)
+      shade:SetPoint("BOTTOMLEFT", there, "BOTTOMLEFT", 0, 0)
+      shade:SetPoint("BOTTOMRIGHT", there, "BOTTOMRIGHT", 0, 0)
+      shade:SetHeight(bar.inner * 0.3)
+    end)
     hold:Hide()
     return bar
   end
-  box.hp = Bar("vital", 12, 0.89, 0.18, 0.2, 11, 1, 0.94, 0.94)
-  box.mp = Bar("vital2", 8, 0.28, 0.53, 1, 9, 0.78, 0.86, 1)
+  -- the cuts stand at the tenths of a bar w wide (the box's width changes with what is in it)
+  function CL.Cuts(bar, w)
+    local inner = w - 2 * bar.pad
+    for i = 1, 9 do
+      bar.cuts[i]:ClearAllPoints()
+      bar.cuts[i]:SetPoint("CENTER", bar, "LEFT", inner * i / 10, 0)
+    end
+  end
+  box.hp = Bar("vital", 14, 0.89, 0.18, 0.2, 11, 1, 0.94, 0.94, "icon_heart", 14)
+  box.mp = Bar("vital2", 9, 0.28, 0.53, 1, 9, 0.78, 0.86, 1, "icon_spark", 11)
   box:Hide()
 end
 local function Off()
@@ -28736,12 +28788,15 @@ function CL.Tick()
     box:SetPoint("TOPLEFT", root, "CENTER", left, TOP)
     box:SetPoint("BOTTOMRIGHT", root, "CENTER", right, vit and FOOT2 or FOOT)
     if vit then
+      -- 28 in from the box's left (the heart and the spark stand in that room), 48 short of its right (the percents)
       box.hp.hold:ClearAllPoints()
-      box.hp.hold:SetPoint("TOPLEFT", root, "CENTER", left + 11, -71)
-      box.hp.hold:SetPoint("BOTTOMRIGHT", root, "CENTER", right - 46, -83)
+      box.hp.hold:SetPoint("TOPLEFT", root, "CENTER", left + 28, -70)
+      box.hp.hold:SetPoint("BOTTOMRIGHT", root, "CENTER", right - 48, -84)
       box.mp.hold:ClearAllPoints()
-      box.mp.hold:SetPoint("TOPLEFT", root, "CENTER", left + 11, -88)
-      box.mp.hold:SetPoint("BOTTOMRIGHT", root, "CENTER", right - 46, -96)
+      box.mp.hold:SetPoint("TOPLEFT", root, "CENTER", left + 28, -88)
+      box.mp.hold:SetPoint("BOTTOMRIGHT", root, "CENTER", right - 48, -97)
+      CL.Cuts(box.hp, right - left - 76)
+      CL.Cuts(box.mp, right - left - 76)
       box.hp.hold:Show()
     else
       box.hp.hold:Hide() box.mp.hold:Hide()

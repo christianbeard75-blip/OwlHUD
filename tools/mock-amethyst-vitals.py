@@ -92,3 +92,56 @@ for kind in "ABC":
     x += sm.size[0] + 34
 c.convert("RGB").save(out, quality=90)
 print(c.size)
+
+# ---- build 262 preview: the larger triforce and the dressed bars ----
+if len(sys.argv) > 6:
+    heart, spark, star = L(more, "icon_heart"), L(more, "icon_spark"), L(base, "star_mark")
+    def fancy(s, x0, x1, y, h, frac, col, say, size, icon, isz):
+        hbar(s, x0, x1, y, h, frac, col)
+        pad, inner = h * 0.32, h * 0.6
+        w = (x1 - x0) - 2 * pad
+        layer = Image.new("RGBA", s.c.size, (0, 0, 0, 0)); d = ImageDraw.Draw(layer)
+        fx0 = x0 + pad
+        d.rectangle([s.at(fx0, y - inner / 2), s.at(fx0 + w * frac, y - inner / 2 + inner * 0.3)], fill=(255, 255, 255, 56))
+        d.rectangle([s.at(fx0, y + inner / 2 - inner * 0.3), s.at(fx0 + w * frac, y + inner / 2)], fill=(0, 0, 0, 56))
+        for i in range(1, 10):
+            cx = fx0 + w * i / 10
+            d.rectangle([s.at(cx - 0.8, y - inner / 2), s.at(cx + 0.8, y + inner / 2)], fill=(8, 5, 20, 255))
+            d.rectangle([s.at(cx + 0.8, y - inner / 2), s.at(cx + 1.6, y + inner / 2)], fill=(255, 255, 255, 66))
+            d.rectangle([s.at(cx - 1.6, y - inner / 2), s.at(cx - 0.8, y + inner / 2)], fill=(0, 0, 0, 90))
+        s.c.alpha_composite(layer)
+        s.put(tint(icon, (min(255, col[0] + 30), min(255, col[1] + 50), min(255, col[2] + 50))), x0 - 3 - isz / 2, y, isz)
+        s.put(star, x1 - 1, y, h * 0.8)
+        s.text(x1 + 8, y, say, size, (255, 240, 240) if col == HP else (200, 220, 255), anchor="lm")
+    def preview(stacks, advice):
+        s = Sheet(430, 168); s.ox, s.oy = 64, 56
+        s.nine(panel, -51, -49, 338, 104, 48, 40, 48, 40, 0.3)
+        row(s, 0, False)
+        s.put(tint(divider.rotate(90, expand=True), (255, 255, 255)), 236, 4, 5, 84)
+        col = GOLD if advice else BLUE
+        s.disc(283, 0, 56, None, None, ready=bool(advice), ringcol=col, label=advice or "COMMAND", labelcol=col)
+        if not advice: s.put(tint(glow, BLUE, 0.35), 283, 0, 96)
+        h = 39 * 0.866
+        d = ImageDraw.Draw(s.c)
+        t = 39 / 2
+        for i, (x, y) in enumerate([(283 - t / 2, -h / 6 + h / 4), (283 + t / 2, -h / 6 + h / 4), (283, -h / 6 - h / 4)]):
+            th = t * 0.866 * 0.92; tw = t * 0.92
+            d.polygon([s.at(x, y - th / 2), s.at(x - tw / 2, y + th / 2), s.at(x + tw / 2, y + th / 2)], fill=(BLUE if i < stacks else (107, 94, 128)) + (255,), outline=(10, 8, 20, 255))
+        fancy(s, -23, 290, 77, 14, 0.76, HP, "76%", 9, heart, 14)
+        fancy(s, -23, 290, 92.5, 9, 0.97, MP, "97%", 7.5, spark, 11)
+        return s.c
+    a, b2 = preview(2, None), preview(3, "SWITCH SEAL")
+    K2 = 0.72
+    ims = [im.resize((round(im.size[0] * K2), round(im.size[1] * K2)), Image.LANCZOS) for im in (a, b2)]
+    W = ims[0].size[0] + 20
+    c = Image.new("RGBA", (W, sum(i.size[1] for i in ims) + 130 + 150), (26, 24, 34, 255))
+    d = ImageDraw.Draw(c); y = 12
+    for say, im in zip(("two Command copies stored", "three copies: time to switch"), ims):
+        d.text((16, y + 14), say, font=F(24, False), fill=(200, 196, 230), anchor="lm"); y += 36
+        c.alpha_composite(ground(W - 20, im.size[1]), (10, y)); c.alpha_composite(im, (10, y)); y += im.size[1] + 8
+    d.text((16, y + 16), "about the size on your screen", font=F(24, False), fill=(200, 196, 230), anchor="lm"); y += 36
+    c.alpha_composite(ground(W - 20, 140), (10, y))
+    sm = a.resize((round(a.size[0] * 0.78 / Z), round(a.size[1] * 0.78 / Z)), Image.LANCZOS)
+    c.alpha_composite(sm, (40, y + 4))
+    c.convert("RGB").save(sys.argv[6], quality=90)
+    print("preview", c.size)
