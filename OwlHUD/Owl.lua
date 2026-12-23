@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 259, 250
+local BUILD, MEDIA_BUILD = 260, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28030,7 +28030,7 @@ f:SetScript("OnDragStop", function(self)
   self:StopMovingOrSizing()
   local x, y = self:GetCenter()
   local s, u = self:GetEffectiveScale(), UIParent:GetEffectiveScale()
-  if x and y and u and u > 0 then DB().pos = { x * s / u, y * s / u } end
+  if x and y and u and u > 0 then DB().pos = { x * s / u, y * s / u } DB().dock = false end     -- (260) dragged: it stands by itself
 end)
 f.back = f:CreateTexture(nil, "BACKGROUND")
 f.back:SetAllPoints()
@@ -28052,65 +28052,134 @@ do
   local okG, got = pcall(f.tri.GetTexture, f.tri)
   f.useTri = ok and loaded ~= false and okG and got ~= nil and got ~= ""
 end
-f.pips = {}
-if f.useTri then
-  -- first copy bottom-left, second bottom-right, third on top
-  local SPOT = { { 6, 34 }, { 32, 34 }, { 19, 11.5 } }
-  for i = 1, MAX do
+f.pips, f.rims = {}, {}
+-- first copy bottom-left, second bottom-right, third on top
+local SPOT = { { 6, 34 }, { 32, 34 }, { 19, 11.5 } }
+for i = 1, MAX do
+  if f.useTri then
     local pip = f:CreateTexture(nil, "ARTWORK")
-    pip:SetSize(26, 26)
-    pip:SetPoint("TOPLEFT", f.tri, "TOPLEFT", SPOT[i][1], -SPOT[i][2])
     pip:SetTexture(TRI)
     f.pips[i] = pip
-  end
-else
-  f.tri:SetColorTexture(0, 0, 0, 0)
-  for i = 1, MAX do
+  else
     local rim = f:CreateTexture(nil, "BORDER")
-    rim:SetSize(26, 26)
-    rim:SetPoint("TOP", f, "TOP", (i - 2) * 32, -36)
     rim:SetColorTexture(0.05, 0.04, 0.02, 0.85)
     local pip = f:CreateTexture(nil, "ARTWORK")
-    pip:SetSize(20, 20)
-    pip:SetPoint("CENTER", rim, "CENTER", 0, 0)
     pip:SetColorTexture(1, 1, 1, 1)
-    f.pips[i] = pip
+    f.rims[i], f.pips[i] = rim, pip
   end
 end
+if not f.useTri then f.tri:SetColorTexture(0, 0, 0, 0) end
 f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 f.text:SetPoint("TOP", f, "TOP", 0, -86)
 pcall(f.text.SetFont, f.text, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
 f:Hide()
 
+-- (260) "oke now the triangle making it feel like a box that makes sense cohesion and look", and of three drawings,
+-- A: the counter is the last circle of the cooldown row, inside the row's box (Owl.cluster, further down). There it
+-- is the size of the Judge circle, on the set's slot plate; its ring is the seal's colour (blue Command, red any
+-- other) and turns gold with SWITCH SEAL; under it the seal's name, or the advice when there is some. It stands by
+-- itself, as it was, when he drags it (/owl seals move), when the box is off, or with other pictures;
+-- /owl seals reset puts it back in the box.
+local DS = 56
+local BLUE, RED, HOT, IDLE = { 0.35, 0.65, 1 }, { 1, 0.35, 0.28 }, { 1, 0.82, 0.32 }, { 0.57, 0.38, 0.84 }
+local function Docked()
+  local CL = Owl.cluster
+  return DB().dock ~= false and DB().on ~= false and type(CL) == "table" and CL.on == true and type(CL.sealX) == "number"
+end
+S.Docked = Docked
+
+-- its pieces, laid out for the box (small, round the middle) or as it stood by itself
+local function Layout(dock)
+  S.laidOut = dock
+  local k = dock and 34 / 64 or 1
+  f:SetSize(dock and DS or 170, dock and DS or 104)
+  f.tri:ClearAllPoints()
+  f.tri:SetSize(64 * k, 64 * k)
+  if dock then f.tri:SetPoint("CENTER", f, "CENTER", 0, 2) else f.tri:SetPoint("TOP", f, "TOP", 0, -18) end
+  for i = 1, MAX do
+    local pip, rim = f.pips[i], f.rims[i]
+    pip:ClearAllPoints()
+    if f.useTri then
+      pip:SetSize(26 * k, 26 * k)
+      pip:SetPoint("TOPLEFT", f.tri, "TOPLEFT", SPOT[i][1] * k, -SPOT[i][2] * k)
+    else
+      rim:ClearAllPoints()
+      if dock then
+        rim:SetSize(12, 12) rim:SetPoint("CENTER", f, "CENTER", (i - 2) * 14, 0) pip:SetSize(9, 9)
+      else
+        rim:SetSize(26, 26) rim:SetPoint("TOP", f, "TOP", (i - 2) * 32, -36) pip:SetSize(20, 20)
+      end
+      pip:SetPoint("CENTER", rim, "CENTER", 0, 0)
+    end
+  end
+  if dock then f.name:Hide() else f.name:Show() end
+  f.text:ClearAllPoints()
+  if dock then f.text:SetPoint("TOP", f, "BOTTOM", 0, -11) else f.text:SetPoint("TOP", f, "TOP", 0, -86) end
+  f.textSize = dock and 12 or 13
+  pcall(f.text.SetFont, f.text, "Fonts\\FRIZQT__.TTF", f.textSize, "OUTLINE")
+end
+
 local function Place()
   local pos = DB().pos
+  local row = rawget(_G, "OwlHUDFrame")
+  local dock = Docked() and type(row) == "table"
   f:ClearAllPoints()
-  if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
-    f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+  if dock then
+    local ok, sc = pcall(row.GetScale, row)
+    f:SetScale((ok and type(sc) == "number" and sc > 0) and sc or 0.65)
+    f:SetPoint("CENTER", row, "CENTER", Owl.cluster.sealX, 0)
+    local lv = row.GetFrameLevel and row:GetFrameLevel()                    -- over the box, which lies under the row
+    if type(lv) == "number" and f.SetFrameLevel then pcall(f.SetFrameLevel, f, lv + 2) end
   else
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, -170)
+    if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
+      f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+    else
+      f:SetPoint("CENTER", UIParent, "CENTER", 0, -170)
+    end
+    f:SetScale(tonumber(DB().scale) or 1)
   end
-  f:SetScale(tonumber(DB().scale) or 1)
+  if S.laidOut ~= dock then Layout(dock) end
 end
 
 local function Draw()
   local words, pulse = S.Advice()
+  local K = Owl.look
   if f.sky == nil then          -- once, after the game is in: a glow behind the triforce and a plate behind the words
-    f.sky = Owl.look and Owl.look.Ready() or false
+    f.sky = K and K.Ready() or false
     if f.sky then
-      f.halo = Owl.look.Tex(f, "glow", "BACKGROUND", true)
+      f.halo = K.Tex(f, "glow", "BACKGROUND", true)
       f.halo:SetSize(150, 150)
       f.halo:SetPoint("CENTER", f.tri, "CENTER", 0, -2)
-      f.plate = Owl.look.Tex(f, "plate", "BORDER")
+      f.plate = K.Tex(f, "plate", "BORDER")
       f.plate:SetSize(150, 30)
       f.plate:SetPoint("CENTER", f.text, "CENTER", 0, 0)
     end
   end
+  local dock = S.laidOut == true
+  local hot = words == "SWITCH SEAL" or words == "HIT!"
+  local beat = pulse and (0.55 + 0.45 * math.abs(math.sin(Now() * 5))) or 1
+  local col = S.active == MAIN and BLUE or RED
   if f.sky then
-    local blue = S.active == MAIN
-    Owl.look.Tint(f.halo, blue and { 0.35, 0.65, 1 } or { 1, 0.35, 0.28 }, S.active and (0.25 + 0.1 * S.stacks) or 0)
-    f.plate:SetShown(words ~= "")
-    Owl.look.Tint(f.plate, (words == "SWITCH SEAL" or words == "HIT!") and { 1, 0.85, 0.3 } or Owl.look.teal, pulse and (0.55 + 0.45 * math.abs(math.sin(Now() * 5))) or 0.9)
+    if dock and not f.ring then           -- the circle it is in the box: the set's slot plate and ring (made once)
+      f.slot = K.Tex(f, "slot_back", "BACKGROUND", nil, 2)
+      f.slot:SetSize(DS * 1.12, DS * 1.12)
+      f.slot:SetPoint("CENTER", f, "CENTER", 0, 0)
+      f.ring = K.Tex(f, "ring", "OVERLAY")
+      f.ring:SetSize(DS * 1.32, DS * 1.32)
+      f.ring:SetPoint("CENTER", f, "CENTER", 0, 0)
+    end
+    if dock then
+      f.slot:Show() f.ring:Show() f.plate:Hide()
+      f.halo:SetSize(DS * 1.9, DS * 1.9)
+      K.Tint(f.halo, hot and HOT or col, S.active and (0.3 + 0.1 * S.stacks) or 0)
+      if not S.active then K.Tint(f.ring, IDLE, 0.6) elseif hot then K.Tint(f.ring, HOT, beat) else K.Tint(f.ring, col, 1) end
+    else
+      if f.ring then f.slot:Hide() f.ring:Hide() end
+      f.halo:SetSize(150, 150)
+      K.Tint(f.halo, col, S.active and (0.25 + 0.1 * S.stacks) or 0)
+      f.plate:SetShown(words ~= "")
+      K.Tint(f.plate, hot and { 1, 0.85, 0.3 } or K.teal, pulse and beat or 0.9)
+    end
   end
   local gold = S.stored == MAIN or (S.stacks == 0 and S.active == MAIN)
   -- colour says it too: Command is blue, any other seal is red
@@ -28122,12 +28191,25 @@ local function Draw()
     end
     if f.useTri then pip:SetVertexColor(r, g, b, a) else pip:SetColorTexture(r, g, b, a) end
   end
-  f.text:SetText(words)
-  f.name:SetText(S.active or "")
-  if S.active == MAIN then f.name:SetTextColor(0.45, 0.72, 1) else f.name:SetTextColor(1, 0.4, 0.32) end
-  local a = pulse and (0.55 + 0.45 * math.abs(math.sin(Now() * 5))) or 1
-  f.text:SetAlpha(a)
-  if words == "SWITCH SEAL" or words == "HIT!" then f.text:SetTextColor(1, 0.85, 0.3) else f.text:SetTextColor(0.85, 0.85, 0.8) end
+  if dock then
+    -- one line under the circle: the advice when there is some, else the seal's name in its colour. NO SEAL is
+    -- left to the row's own red warning, which stands right over the box.
+    local label, r, g, b = words, 0.85, 0.85, 0.8
+    if words == "NO SEAL" then label = ""
+    elseif words == "" and S.active then label, r, g, b = (S.active:gsub("^Seal of ", "")):upper(), col[1] + 0.1, col[2] + 0.07, col[3]
+    elseif hot then r, g, b = 1, 0.85, 0.3 end
+    local size = #label > 13 and 10 or 12
+    if size ~= f.textSize then f.textSize = size pcall(f.text.SetFont, f.text, "Fonts\\FRIZQT__.TTF", size, "OUTLINE") end
+    f.text:SetText(label)
+    f.text:SetTextColor(math.min(1, r), math.min(1, g), math.min(1, b))
+    f.text:SetAlpha(beat)
+  else
+    f.text:SetText(words)
+    f.name:SetText(S.active or "")
+    if S.active == MAIN then f.name:SetTextColor(0.45, 0.72, 1) else f.name:SetTextColor(1, 0.4, 0.32) end
+    f.text:SetAlpha(beat)
+    if hot then f.text:SetTextColor(1, 0.85, 0.3) else f.text:SetTextColor(0.85, 0.85, 0.8) end
+  end
   f.back:SetColorTexture(0, 0, 0, (S.unlocked or O.unlocked) and 0.5 or 0)
 end
 
@@ -28143,7 +28225,18 @@ driver:SetScript("OnUpdate", function(_, e)
   -- (/owl unlock moves it along with everything else of hers)
   local free = (S.unlocked or O.unlocked) and true or false
   if free ~= S.mouse then S.mouse = free f:EnableMouse(free) end
-  local show = DB().on ~= false and (free or S.demoUntil or S.combat or (S.stacks > 0 and Now() - (S.leftAt or -100) < 3))
+  -- (260) in the box it comes and goes with the cooldown row, so the box never has an empty place; and it is put
+  -- again whenever the box, the row's length or the row's size changes
+  local dock = Docked()
+  local rowF = rawget(_G, "OwlHUDFrame")
+  local key = dock and (tostring(Owl.cluster.sealX) .. "@" .. tostring(type(rowF) == "table" and rowF.GetScale and rowF:GetScale())) or "free"
+  if key ~= S.placed then S.placed = key Place() end
+  local show
+  if dock then
+    show = DB().on ~= false and (free or S.demoUntil or (type(O.cueRow) == "table" and O.cueRow.shown)) and true or false
+  else
+    show = DB().on ~= false and (free or S.demoUntil or S.combat or (S.stacks > 0 and Now() - (S.leftAt or -100) < 3))
+  end
   if show then
     if not f:IsShown() then f:Show() end
     Draw()
@@ -28202,9 +28295,10 @@ SlashCmdList["OWLSEALS"] = function(msg)
     S.unlocked = not S.unlocked
     Print(S.unlocked and "drag the counter where you want it, then type /owl seals move again to lock it." or "locked in place.")
   elseif msg == "reset" then
-    DB().pos, DB().scale = nil, nil
+    DB().pos, DB().scale, DB().dock = nil, nil, nil
+    S.placed = nil
     Place()
-    Print("back to its starting place and size.")
+    Print(S.laidOut and "back in the box on the cooldown row." or "back to its starting place and size.")
   elseif msg == "sound" then
     DB().sound = DB().sound == false
     Print("the soft tick at three copies: " .. (DB().sound and "|cff40ff40on|r" or "|cffff4040off|r"))
@@ -28412,6 +28506,8 @@ local function Place()
   end
 end
 H.Place = Place
+-- (260) does it keep a place in the box round the cooldown row? Yes while it is on, known and standing on the row.
+function H.Socket() return H.on == true and DB().on ~= false and H.docked == true and Spell() ~= nil end
 
 local function Draw(far)
   local K = Owl.look
@@ -28526,6 +28622,128 @@ O.commands.hammer = function(arg)
 end
 O.commands.hammertoggle = function() O.commands.hammer(DB().on == false and "on" or "off") end
 if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Hammer of Wrath", { { "Pop up when Hammer of Wrath can be thrown (paladins)", "hammertoggle", function() return DB().on ~= false end } } } end
+end)() end
+
+-- ---- the box round the cooldown cluster ----
+do (function()
+-- (260) "oke now the triangle making it feel like a box that makes sense cohesion and look", and of three drawings,
+-- A: one row in one box. The set's small panel (am_tooltip) lies behind the whole cluster: a place kept for the
+-- Hammer of Wrath sign at the left (dim until it can be thrown, so the box never changes size), Judge, the small
+-- cooldowns, a thin line, and the seal counter as the last circle. The box is a child of the row's frame
+-- (HUD.lua's OwlHUDFrame), one frame level under it, so it moves and scales with the row and lies under the glows.
+-- Royal Amethyst with its expansion only; without them, or with the box off (/owl cuebox, Settings), the row, the
+-- Hammer sign and the seal counter are as they were in 259. The row tells it what it needs in O.cueRow.
+local CL = { on = false }
+Owl.cluster = CL
+local TOP, FOOT = 49, -70                     -- from Judge's middle: over the rings, and under the words
+local VIOLET, GOLD = { 0.57, 0.38, 0.84 }, { 1, 0.82, 0.32 }
+local box
+local function Root() local r = rawget(_G, "OwlHUDFrame") return type(r) == "table" and r or nil end
+local function Am()
+  local K = Owl.look
+  return type(K) == "table" and K.Ready() and K.mn == true and type(K.art) == "table" and K.art.key == "am" and K.More() and true or false
+end
+function CL.Can()
+  if OwlHUDDB.cueBox == false or not OwlHUDDB.cues or CL.oops then return false end
+  return type(O.cueRow) == "table" and Root() ~= nil and Am()
+end
+local function Build()
+  local K, root = Owl.look, Root()
+  box = CreateFrame("Frame", "OwlHUDCueBox", root)
+  local lv = root.GetFrameLevel and root:GetFrameLevel()
+  if type(lv) == "number" and box.SetFrameLevel then pcall(box.SetFrameLevel, box, math.max(0, lv - 1)) end
+  box.skin = K.Piece(box, box, "tooltip", "BACKGROUND")
+  box.line = box:CreateTexture(nil, "BORDER")                       -- between the cooldowns and the seal
+  box.line:SetColorTexture(VIOLET[1], VIOLET[2], VIOLET[3], 0.55)
+  box.line:SetSize(1.5, 78)
+  box.gem = K.Tex(box, "dot", "ARTWORK")
+  box.gem:SetSize(6, 6)
+  K.Tint(box.gem, GOLD, 0.9)
+  -- the Hammer's place: the plate and ring of a circle, dim, with the hammer's picture faint and grey in it
+  box.sock = K.Tex(box, "slot_back", "BORDER")
+  box.sock:SetSize(56 * 1.12, 56 * 1.12)
+  box.sock:SetPoint("CENTER", root, "CENTER", -78, 0)
+  K.Tint(box.sock, { 1, 1, 1 }, 0.55)
+  box.sockIcon = box:CreateTexture(nil, "ARTWORK")
+  box.sockIcon:SetSize(56 * 0.86, 56 * 0.86)
+  box.sockIcon:SetPoint("CENTER", root, "CENTER", -78, 0)
+  if box.sockIcon.SetTexCoord then box.sockIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+  if box.sockIcon.SetDesaturated then pcall(box.sockIcon.SetDesaturated, box.sockIcon, true) end
+  box.sockIcon:SetAlpha(0.3)
+  pcall(function()
+    local mask = box:CreateMaskTexture()
+    mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetPoint("CENTER", box.sockIcon, "CENTER", 0, 0)
+    mask:SetSize(56 * 1.062, 56 * 1.062)
+    box.sockIcon:AddMaskTexture(mask)
+  end)
+  box.sockRing = K.Tex(box, "ring", "OVERLAY")
+  box.sockRing:SetSize(56 * 1.32, 56 * 1.32)
+  box.sockRing:SetPoint("CENTER", root, "CENTER", -78, 0)
+  K.Tint(box.sockRing, VIOLET, 0.45)
+  box:Hide()
+end
+local function Off()
+  CL.on, CL.key = false, nil
+  if type(O.cueRow) == "table" then O.cueRow.boxed = false end
+  if box then box:Hide() end
+end
+function CL.Tick()
+  if not CL.Can() then
+    if CL.on then Off() end
+    return
+  end
+  local row, root = O.cueRow, Root()
+  if not box then Build() end
+  local edge = type(row.edge) == "number" and row.edge or 28
+  local sealX = edge + 67                     -- the line 20 past the last circle, the seal's middle 47 past the line
+  CL.sealX, CL.on = sealX, true
+  local H, SE = Owl.hammer, rawget(_G, "OwlSeals")
+  local sock = type(H) == "table" and type(H.Socket) == "function" and H.Socket() and true or false
+  local seal = type(SE) == "table" and type(SE.Docked) == "function" and SE.Docked() and true or false
+  local left, right = sock and -129 or -51, seal and (sealX + 55) or (edge + 16)
+  local key = left .. ":" .. right .. ":" .. tostring(seal)
+  if key ~= CL.key then
+    CL.key = key
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", root, "CENTER", left, TOP)
+    box:SetPoint("BOTTOMRIGHT", root, "CENTER", right, FOOT)
+    box.line:ClearAllPoints() box.line:SetPoint("CENTER", root, "CENTER", edge + 20, 2)
+    box.gem:ClearAllPoints() box.gem:SetPoint("CENTER", root, "CENTER", edge + 20, 2)
+    if seal then box.line:Show() box.gem:Show() else box.line:Hide() box.gem:Hide() end
+    if sock then box.sock:Show() box.sockIcon:Show() box.sockRing:Show() else box.sock:Hide() box.sockIcon:Hide() box.sockRing:Hide() end
+    row.mid = (left + right) / 2
+  end
+  row.boxed = true
+  if sock then
+    local icon = H.icon or "Interface\\Icons\\Ability_ThunderClap"
+    if icon ~= box.iconWas then box.iconWas = icon box.sockIcon:SetTexture(icon) end
+  end
+  if row.shown then box:Show() else box:Hide() end
+end
+local tick = 0
+local driver = CreateFrame("Frame")
+driver:SetScript("OnUpdate", function(self, e)
+  tick = tick + e
+  if tick < 0.1 then return end
+  tick = 0
+  local ok, err = pcall(CL.Tick)
+  if not ok then          -- anything wrong: the box goes, and the row, the Hammer and the seal carry on without it
+    CL.oops = tostring(err)
+    Off()
+    self:SetScript("OnUpdate", nil)
+    O.Print("|cffff4040the box round the cooldowns stopped:|r " .. tostring(err))
+  end
+end)
+O.commands.cuebox = function()
+  OwlHUDDB.cueBox = not (OwlHUDDB.cueBox ~= false)
+  if OwlHUDDB.cueBox then
+    O.Print(Am() and "the cooldowns, the Hammer and the seal are in one box." or "the box is on, but it needs the Royal Amethyst pictures, which are not in use.")
+  else
+    O.Print("the box is off: the cooldown row and the seal counter stand by themselves.")
+  end
+end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Cooldown area", { { "One box round the cooldowns, the Hammer and the seal", "cuebox", function() return OwlHUDDB.cueBox ~= false end } } } end
 end)() end
 
 -- ---- the compass ----

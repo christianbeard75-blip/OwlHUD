@@ -1,5 +1,6 @@
-# The cooldown cluster (build 259): HUD.lua whole, with the shared look (K.Tex, K.Tint, K.Cue) and the Hammer of
-# Wrath sign cut from Owl.lua, run against made-up frames. Usage: harness-cues.py [am|mn|lk|none]
+# The cooldown cluster (builds 259, 260): HUD.lua whole, with the shared look (K.Tex, K.Tint, K.Cue), the seal
+# counter, the Hammer of Wrath sign and the box round them all cut from Owl.lua, run against made-up frames.
+# Usage: harness-cues.py [am|mn|lk|none] [nobox]
 # What it shows: how each circle is dressed in a set of pictures, what lights when (in the open, with the game's
 # hidden values, without duration objects), and where the Hammer sign stands, arrives, dims and goes.
 import sys
@@ -13,6 +14,11 @@ G = lua.globals()
 G.HUD, G.LOOK, G.ART = hud, src[a:b], ART
 a = src.index('-- ---- the Hammer of Wrath prompt ----'); b = src.index('-- ---- the compass ----', a)
 G.HAMMER = src[a:b]
+a = src.index('-- ---- the seal counter ----'); b = src.index('-- ---- the Hammer of Wrath prompt ----', a)
+G.SEALS = src[a:b]
+a = src.index('-- ---- the box round the cooldown cluster ----'); b = src.index('-- ---- the compass ----', a)
+G.BOX = src[a:b]
+G.NOBOX = len(sys.argv) > 2 and sys.argv[2] == "nobox"
 print(lua.execute(r'''
 local out, said, FRAMES = {}, {}, {}
 local function S(s) out[#out + 1] = s end
@@ -34,7 +40,9 @@ local function obj(kind, name, parent)
       if NOALPHABOOL then return nil end
       return function(s, v, yes, no) if issecretvalue(v) then s._a = "game" else s._a = v and yes or no end end
     end
-    if k == "SetTexture" then return function(s, v) s._tex = v end end
+    if k == "SetTexture" then return function(s, v) s._tex = v return true end end
+    if k == "GetTexture" then return function(s) return s._tex end end
+    if k == "GetEffectiveScale" then return function(s) return s._scale or 1 end end
     if k == "SetColorTexture" then return function(s, r, g, b2, a2) s._tex = ("colour %.2f %.2f %.2f %.2f"):format(r, g, b2, a2 or 1) end end
     if k == "SetText" then return function(s, v) s._text = v end end
     if k == "SetTextColor" then return function(s, r, g, b2) s._col = ("%.2f %.2f %.2f"):format(r, g, b2) end end
@@ -79,7 +87,9 @@ function CreateFrame(kind, name, parent) local f = obj(kind:lower(), name, paren
 UIParent = obj("frame", "UIParent")
 
 -- ---- the game, as far as these two files ask ----
-local W = { combat = false, target = false, dead = false, hp = 1000, max = 1000, usable = false, far = false, hide = false, durations = true }
+local W = { combat = false, target = false, dead = false, hp = 1000, max = 1000, usable = false, far = false, hide = false, durations = true, seal = "Seal of Command" }
+SlashCmdList = {}
+C_UnitAuras = { GetAuraDataByIndex = function(unit, i) if i == 1 and W.seal then return { name = W.seal } end return nil end }
 local CD = {}                                       -- spell -> seconds left
 local IDS = { Judgement = 20271, ["Holy Strike"] = 501, Consecration = 26573, ["Hammer of Wrath"] = 24275, ["Hammer of Justice"] = 853, ["Divine Protection"] = 498, ["Lay on Hands"] = 633 }
 local NAMES = {} for k, v in pairs(IDS) do NAMES[v] = k end
@@ -113,6 +123,9 @@ durations(true)
 local handlers = {}
 local K = { LK = (ART == "none" and "lk" or ART) .. "_", mn = ART == "am" or ART == "mn", art = { key = ART } }
 function K.Ready() return ART ~= "none" end
+function K.More() return ART == "am" end
+K.teal = { 0.3, 0.9, 0.8 }
+function K.Piece(f, box, name) local list = {} for i = 1, 9 do local t = f:CreateTexture(nil, "BACKGROUND") t._tex = "piece of " .. name list[i] = t end PIECES = (PIECES or 0) + 1 return list end
 O = { defaults = {}, commands = {}, unlockHooks = {}, unlocked = false,
   On = function(ev, fn) handlers[ev] = handlers[ev] or {} table.insert(handlers[ev], fn) end,
   Print = function(m) said[#said + 1] = m end,
@@ -120,10 +133,13 @@ O = { defaults = {}, commands = {}, unlockHooks = {}, unlocked = false,
   SpellName = function(id) return NAMES[id] end }
 Owl = { look = K, moreSets = {} }
 O.Owl = Owl
-OwlHUDDB = { cues = true, hammer = { pos = { 1061.6, 461.1 } } }
+OwlHUDDB = { cues = true, hammer = { pos = { 1061.6, 461.1 } }, seals = { pos = { 1194.4, 463.3 }, moved = true } }
+if NOBOX then OwlHUDDB.cueBox = false end
 assert(loadstring("local K = ... " .. LOOK))(K)
 assert(loadstring(HUD, "HUD.lua"))("OwlHUD", O)
+assert(loadstring(SEALS, "seals"))()
 assert(loadstring(HAMMER, "hammer"))()
+assert(loadstring(BOX, "box"))()
 local function fire(ev, ...)
   for _, fn in ipairs(handlers[ev] or {}) do fn(...) end
   for _, f in ipairs(FRAMES) do if f._scripts.OnEvent then f._scripts.OnEvent(f, ev, ...) end end
@@ -195,6 +211,50 @@ for i, f in ipairs(small) do if rawget(f, "known") then circle(f.spell, f) end e
 local lab = kid(kid(judge, "frame", function(x) return kid(x, "text") end) or judge, "text")
 S("  JUDGE label: " .. tostring(lab and lab._pt) .. " font " .. tostring(lab and lab._font) .. " colour " .. tostring(lab and lab._col) .. "; the game's square alert: " .. tostring(judge.glow and (judge.glow._shown and "showing" or "put away")))
 S("  the hammer's old place: kept " .. tostring(OwlHUDDB.hammer.before259 and OwlHUDDB.hammer.before259.pos and n1(OwlHUDDB.hammer.before259.pos[1])) .. ", pos now " .. tostring(OwlHUDDB.hammer.pos) .. ", marked " .. tostring(OwlHUDDB.hammer.docked))
+
+-- ---- the box and the seal in it ----
+local seals = OwlSealsFrame
+local function boxline(label)
+  local bx = rawget(_G, "OwlHUDCueBox")
+  local t = "  " .. ("%-46s"):format(label)
+  local row = O.cueRow
+  if not bx then S(t .. "no box made;  row.boxed " .. tostring(row.boxed) .. ", cluster on " .. tostring(Owl.cluster.on)) return end
+  S(t .. ("box %s, %s, level %s (row %s); Hammer's place %s; line %s; warnings over %s; cluster on %s"):format(seen(bx) and "SHOWN" or "hidden", tostring(bx._pt), tostring(bx._level), tostring(root._level),
+    bx.sock._shown and ("kept (" .. tostring(bx.sockIcon._tex) .. ", alpha " .. n1(bx.sockIcon._a) .. ")") or "none", bx.line._shown and tostring(bx.line._pt) or "none", tostring(row.boxed and row.mid), tostring(Owl.cluster.on)))
+end
+local function sealline(label)
+  local t = "  " .. ("%-46s"):format(label)
+  if not seals._shown then S(t .. "seal hidden") return end
+  local text, name = seals.text, seals.name
+  local pips = {}
+  for i = 1, 3 do pips[i] = (seals.pips[i]._tint or "?") end
+  S(t .. ("seal SHOWN %sx%s at %s, scale %s, level %s; ring %s; tri %s at %s, pip %s; pips [%s]; words '%s' %s size %s; name line %s"):format(n1(seals._w), n1(seals._h), tostring(seals._pt), n1(seals._scale), tostring(seals._level),
+    rawget(seals, "ring") and seals.ring._shown and (seals.ring._tint .. " x" .. n1(seals.ring._ta)) or "none",
+    n1(seals.tri._w), tostring(seals.tri._pt), n1(seals.pips[1]._w), table.concat(pips, " | "), tostring(text._text), tostring(text._col), tostring(text._font), name._shown and ("'" .. tostring(name._text) .. "'") or "off"))
+end
+S("the box and the seal:")
+pump(2) boxline("nothing targeted, no fight") sealline("")
+W.target = true pump(2) boxline("an enemy targeted") sealline("")
+fire("PLAYER_REGEN_DISABLED") W.combat = true fire("PLAYER_SWING", 2, 1) fire("PLAYER_SWING", 2, 1) pump(2) sealline("in a fight, two swings with Command")
+fire("PLAYER_SWING", 2, 1) pump(2) sealline("a third swing")
+W.seal = "Seal of Righteousness" fire("UNIT_AURA", "player") pump(2) sealline("Righteousness cast")
+fire("PLAYER_SWING", 2, 1) pump(1) sealline("one swing with it (copies released)")
+now = now + 2 pump(1) sealline("two seconds on")
+W.seal = nil fire("UNIT_AURA", "player") pump(2) sealline("no seal at all, in the fight")
+W.seal = "Seal of Command" fire("UNIT_AURA", "player") W.combat = false fire("PLAYER_REGEN_ENABLED") W.target = false pump(2) boxline("fight over, nothing targeted") sealline("")
+OwlHUDDB.cuesExtra = true fire("SPELLS_CHANGED") W.target = true pump(2) boxline("the three extra cooldowns asked back") sealline("")
+OwlHUDDB.cuesExtra = nil fire("SPELLS_CHANGED") pump(2)
+O.commands.hammer("off") pump(2) boxline("the Hammer sign switched off") O.commands.hammer("on") pump(2)
+seals._cx, seals._cy = 700, 300 seals._scripts.OnDragStop(seals) pump(2) boxline("he drags the seal out") sealline("")
+SlashCmdList["OWLSEALS"]("reset") pump(2) boxline("/owl seals reset") sealline("")
+O.commands.cuebox() pump(2) boxline("/owl cuebox (off)") sealline("")
+O.commands.cuebox() pump(2) boxline("/owl cuebox (on again)") sealline("")
+OwlHUDDB.cues = false pump(2) boxline("combat cues switched off") sealline("") OwlHUDDB.cues = true pump(2)
+W.target = false pump(2)
+do local sw, iw = nil, nil
+  for _, x in ipairs(root._kids) do if x._kind == "text" then if x._text == "NO SEAL" or x._text == "SEAL?" then sw = x elseif not iw then iw = x end end end
+  S("  the row's warnings stand at: " .. tostring(sw and sw._pt) .. "  and  " .. tostring(iw and iw._pt))
+end
 
 S("what lights when:")
 pump(2) row("nothing targeted, no fight")

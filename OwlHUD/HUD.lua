@@ -138,6 +138,12 @@ root.bg = root:CreateTexture(nil, "BACKGROUND")
 root.bg:SetAllPoints()
 root.bg:SetColorTexture(0, 1, 0, 0.25)
 root.bg:Hide()
+-- (260) Room under the row for the box that goes round the whole cluster (Owl.lua, Owl.cluster): the circles made
+-- below stand one level above this frame, their glows on it, the box one under it.
+if root.SetFrameLevel then pcall(root.SetFrameLevel, root, 4) end
+-- What that box asks of the row: edge, how far the last small circle reaches right of Judge's middle; shown, the
+-- row is on the screen now. The box answers with boxed and mid (its own middle), which lift the warnings clear of it.
+O.cueRow = { edge = 28, shown = false }
 
 local judge = CreateFrame("Frame", nil, root)
 judge:SetAllPoints(root)
@@ -196,6 +202,7 @@ local function LayoutSmall()
       f:Hide()
     end
   end
+  O.cueRow.edge = x > 18 and (28 + (x - STEP) + SS) or 28
   local jt = SpellTexture(JUDGE)
   if jt then judge.tex:SetTexture(jt) end
   judge.known = jt ~= nil
@@ -256,6 +263,7 @@ local function ReadyLook(b, dur, on)
 end
 
 -- ---------- update ----------
+local warnAt = false          -- where the warnings stand: false, over Judge as they always did; a number, over the box
 local function Update()
   local inCombat = Plain(UnitAffectingCombat("player")) and true or false
   local hasTarget = false
@@ -265,6 +273,18 @@ local function Update()
     hasTarget = attackable and not dead and true or false
   end
   local active = inCombat or hasTarget or O.unlocked
+
+  -- (260) the box's part: is the row up, and the two warnings stand over the box's middle and clear of its top
+  local row = O.cueRow
+  row.shown = (judge.known and active and OwlHUDDB.cues) and true or false
+  local at = row.boxed and (tonumber(row.mid) or 0) or false
+  if at ~= warnAt then
+    warnAt = at
+    sealWarn:ClearAllPoints()
+    sealWarn:SetPoint("BOTTOM", root, "TOP", at or 0, at and 46 or 30)
+    infoWarn:ClearAllPoints()
+    infoWarn:SetPoint("BOTTOM", root, "TOP", at or 0, at and 26 or 10)
+  end
 
   -- Judgement
   if judge.known and active and OwlHUDDB.cues then
@@ -362,6 +382,7 @@ local function Start()
     if not ok then
       self:SetScript("OnUpdate", nil)
       running = false
+      O.cueRow.shown = false
       judge:Hide(); sealWarn:Hide(); infoWarn:Hide()
       for i = 1, #small do small[i]:Hide() end
       O.Print("|cffff4040combat cues stopped:|r " .. tostring(err))

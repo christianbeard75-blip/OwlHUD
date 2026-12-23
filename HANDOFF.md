@@ -17,6 +17,18 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 260 (Claude): "oke now the triangle making it feel like a box that makes sense cohesion and look". Three
+  mock-ups first (`tools/mock-amethyst-cluster.py`); he chose "A fo sho": one row in one box, the seal the last
+  circle. Owl.lua: new block "the box round the cooldown cluster" (`Owl.cluster`, frame `OwlHUDCueBox`, a child
+  of `OwlHUDFrame` one level under it): `am_tooltip` by `K.Piece` from -129 (or -51 with no Hammer place) to the
+  seal + 55, a dim place kept for the Hammer (`H.Socket()`), a thin line before the seal. Royal Amethyst with
+  the expansion only; `/owl cuebox`, Settings "Cooldown area"; any error switches it off and says so. Seal
+  counter: `S.Docked()` (in the box unless dragged: `OwlHUDDB.seals.dock = false`; his old place stays in
+  `seals.pos` and is where it stands with the box off); docked it is 56 wide at the row's scale on
+  `am_slot_back`, ring blue / red / gold with SWITCH SEAL or HIT!, the triforce at 34, one line under it (the
+  seal's name or the advice; NO SEAL is left to the row's red warning); it shows whenever the row shows.
+  HUD.lua: `O.cueRow` { edge, shown, boxed, mid }, the row's frame level 4, and the two warnings lifted over the
+  box's middle. Rig: `tests/harness-cues.py [am|mn|lk|none] [nobox]`. Not yet seen in his game.
 - 259 (Claude): "lets tidy up my cool down like the hammer sign is too big i like the pop up and the looks like
   that whole area unified". Three mock-ups sent first (`tools/mock-amethyst-cooldowns.py`); he chose "A cus judge
   is important too": the Hammer of Wrath sign joins the cooldown row at the left of Judge, the size of Judge.
