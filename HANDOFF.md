@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 272 (Claude): "can u turn off the pawn add on that is showing me ret armour upgrades ... i just use BIS add
+  on for that". New block "another addon he asked to have switched off": once (`OwlHUDDB.pawnOff`), four
+  seconds after login, `DisableAddOn("Pawn")` and `SaveAddOns()`, and a chat line asking for one more /reload
+  (a running addon unloads only then). Pawn 2.14.12 is in his AddOns folder and nothing lists it as a
+  dependency. Also open, not built: the Flock page clean-up (research done, three mock-ups sent,
+  `tools/mock-flock-menu.py`; waiting for his letter) and the calmer box (`tools/mock-amethyst-calmer.py`).
 - 271 (Claude): "you can get rid of the weapon swing lil icon cus the triangle does it now i see". His
   MelloUI settings (read by targeted match): module `SwingTimers` on, `PersonalDisplay` off. Seal counter:
   `S.TheirSwing()` switches that module off with MelloUI's own `SetModuleEnabled` while the docked seal's ring

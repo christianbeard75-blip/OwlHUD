@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 271, 250
+local BUILD, MEDIA_BUILD = 272, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -29249,6 +29249,41 @@ ev:SetScript("OnEvent", function(_, event)
     OwlHUDDB.ringFight = true
     if C_Timer and C_Timer.After then C_Timer.After(3, function() pcall(Ring, true, true) end) else pcall(Ring, true, true) end
   end
+end)
+end)() end
+
+-- ---- another addon he asked to have switched off ----
+do (function()
+-- (272) "can u turn off the pawn add on that is showing me ret armour upgrades ... i just use BIS add on for that":
+-- Pawn (the folder AddOns\Pawn, nothing else needs it) is switched off in the game's own addon list, the way its
+-- AddOns window does it. Once (OwlHUDDB.pawnOff): if he ticks it on again in that window it stays on. An addon that
+-- is already running goes only at the next /reload, so the chat says to do one more.
+local NAME = "Pawn"
+local function Api(name) return (type(C_AddOns) == "table" and C_AddOns[name]) or rawget(_G, name) end
+local function Loaded() local fn = Api("IsAddOnLoaded") if type(fn) ~= "function" then return nil end local ok, v = pcall(fn, NAME) return ok and v and true or false end
+local function Off()
+  local fn = Api("DisableAddOn")
+  if type(fn) ~= "function" then return false end
+  local ok = pcall(fn, NAME)
+  local save = Api("SaveAddOns")
+  if type(save) == "function" then pcall(save) end
+  return ok
+end
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function()
+  if OwlHUDDB.pawnOff then return end
+  local run = function()
+    local was = Loaded()
+    if was == false then OwlHUDDB.pawnOff = "not running" return end      -- off already, or not installed: nothing to do
+    if Off() then
+      OwlHUDDB.pawnOff = "switched off"
+      O.Print("Pawn is switched off. |cffffd24aType /reload once more|r and its upgrade arrows are gone. (To have it back: Esc, AddOns, tick Pawn.)")
+    else
+      O.Print("the game would not let me switch Pawn off. Esc, AddOns, untick Pawn, then /reload.")
+    end
+  end
+  if C_Timer and C_Timer.After then C_Timer.After(4, function() pcall(run) end) else pcall(run) end
 end)
 end)() end
 
