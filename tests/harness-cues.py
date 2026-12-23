@@ -16,7 +16,7 @@ a = src.index('-- ---- the Hammer of Wrath prompt ----'); b = src.index('-- ----
 G.HAMMER = src[a:b]
 a = src.index('-- ---- the seal counter ----'); b = src.index('-- ---- the Hammer of Wrath prompt ----', a)
 G.SEALS = src[a:b]
-a = src.index('-- ---- the box round the cooldown cluster ----'); b = src.index('-- ---- the compass ----', a)
+a = src.index('-- ---- the box round the cooldown cluster ----'); b = src.index('-- ---- a question for the game: the ring under his feet ----', a)
 G.BOX = src[a:b]
 G.NOBOX = len(sys.argv) > 2 and sys.argv[2] == "nobox"
 qol = open('OwlHUD/QoL.lua', encoding='utf-8').read()
@@ -101,6 +101,15 @@ UIParent = obj("frame", "UIParent")
 -- ---- the game, as far as these two files ask ----
 local W = { combat = false, target = false, dead = false, hp = 1000, max = 1000, usable = false, far = false, hide = false, durations = true, seal = "Seal of Command" }
 SlashCmdList = {}
+function Plain(v) if issecretvalue(v) then return nil end return v end
+local TIMERS = {}
+C_Timer = { After = function(t, fn) TIMERS[#TIMERS + 1] = fn end }
+local function timers() local list = TIMERS TIMERS = {} for _, fn in ipairs(list) do fn() end end
+local MELLO = { SwingTimers = true }
+local CVARS = { showSwingTimer = "0" }
+MelloUI = { IsModuleEnabled = function(self, n) return MELLO[n] end,
+  SetModuleEnabled = function(self, n, on) MELLO[n] = on and true or false if n == "SwingTimers" then CVARS.showSwingTimer = on and "0" or (MELLO.gives or "0") end end }
+C_CVar = { GetCVar = function(n) return CVARS[n] end }
 C_UnitAuras = { GetAuraDataByIndex = function(unit, i) if i == 1 and W.seal then return { name = W.seal } end return nil end,
   GetBuffDataByIndex = function(unit, i) if i == 1 and W.seal then return { name = W.seal, expirationTime = now + 25 } end return nil end }
 local CD = {}                                       -- spell -> seconds left
@@ -145,7 +154,7 @@ function K.More() return ART == "am" end
 K.teal = { 0.3, 0.9, 0.8 }
 K.SKIN = {}
 function K.Piece(f, box, name) local list = {} for i = 1, 9 do local t = f:CreateTexture(nil, "BACKGROUND") t._tex = "piece of " .. name list[i] = t end PIECES = (PIECES or 0) + 1 return list end
-O = { defaults = {}, commands = {}, unlockHooks = {}, unlocked = false,
+O = { defaults = {}, commands = {}, unlockHooks = {}, unlocked = false, SetCVar = function(k, v) CVARS[k] = tostring(v) return true end,
   On = function(ev, fn) handlers[ev] = handlers[ev] or {} table.insert(handlers[ev], fn) end,
   Print = function(m) said[#said + 1] = m end,
   Try = function(label, fn, ...) local ok, err = pcall(fn, ...) if not ok then said[#said + 1] = "ERROR in " .. label .. ": " .. tostring(err) end end,
@@ -341,6 +350,19 @@ do
   W.seal = nil fire("UNIT_AURA", "player") pump(3) ban("no seal (the row warns)")
   W.seal = "Seal of Command" fire("UNIT_AURA", "player") pump(3)
   O.commands.cuebanner() pump(3) ban("/owl cuebanner (off)") O.commands.cuebanner() pump(3) ban("/owl cuebanner (on again)")
+  -- (271) the other interface's swing badge stands down for the ring
+  do
+    local function theirs(label) S(("  %-46s"):format(label) .. "their swing module " .. (MELLO.SwingTimers and "ON" or "off") .. ", the game's own swing bars " .. tostring(CVARS.showSwingTimer) .. "; remembered: took " .. tostring(OwlHUDDB.seals.tookSwing) .. ", bars were " .. tostring(OwlHUDDB.seals.swingCvarWas) .. "  | " .. tostring(said[#said])) end
+    if rawget(_G, "OwlHUDCueBox") then
+      timers() timers() theirs("their swing icon: five seconds after login")
+      SlashCmdList["OWLSEALS"]("swing") timers() theirs("/owl seals swing (off)")
+      MELLO.gives = "1" SlashCmdList["OWLSEALS"]("swing") timers() theirs("on again, and their letting go brings the game's bars out")
+      W.combat = true SlashCmdList["OWLSEALS"]("swing") timers() theirs("switched off in a fight") W.combat = false fire("PLAYER_REGEN_ENABLED") timers() theirs("the fight over")
+      MELLO.gives = nil SlashCmdList["OWLSEALS"]("swing") timers() theirs("and on once more")
+    else
+      timers() timers() theirs("their swing icon, no box (ours is not showing)")
+    end
+  end
   local function swing(label)
     local sw = rawget(seals, "sweep")
     S(("  %-46s"):format(label) .. (sw and ("sweep %s, started %s time(s), runs %s s, fills (reverse) %s, colour %s; the ring under it x%s"):format(sw._shown and "shown" or "hidden", tostring(sw._starts or 0), tostring(sw._for), tostring(sw._reverse), tostring(sw._swipeCol), n1(seals.ring._ta)) or "no sweep (the seal is not in the box)"))

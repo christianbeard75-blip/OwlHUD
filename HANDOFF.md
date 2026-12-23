@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 271 (Claude): "you can get rid of the weapon swing lil icon cus the triangle does it now i see". His
+  MelloUI settings (read by targeted match): module `SwingTimers` on, `PersonalDisplay` off. Seal counter:
+  `S.TheirSwing()` switches that module off with MelloUI's own `SetModuleEnabled` while the docked seal's ring
+  shows the swing (`seals.tookSwing`), and on again if the ring's swing is switched off; if MelloUI's letting
+  go leaves the game's `showSwingTimer` at 1 it is set to 0 (`seals.swingCvarWas`) and given back with the
+  module. Five seconds after login, at `/owl seals swing`, and at a fight's end when asked in one. Not yet seen
+  in his game.
 - 270 (Claude): "can i get an icon for my emote bar its hard to go to setting fast enough kind like when i could
   click them once but i wanna keep the style". A third round button, `OwlHUDShortEmotes` (`W.Shortcut` takes a
   seventh argument, the set's line icon: `icon_chat`): a click flips `OwlHUDDB.emoFold` and redraws the emote

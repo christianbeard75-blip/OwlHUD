@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 270, 250
+local BUILD, MEDIA_BUILD = 271, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28121,6 +28121,43 @@ local BLUE, RED, HOT, IDLE = { 0.35, 0.65, 1 }, { 1, 0.35, 0.28 }, { 1, 0.82, 0.
 -- draws the ring filling over that time, so nothing is counted here. While it fills, the ring under it is dimmed;
 -- full, it is the bright ring it always was. Only in the box (that is where the ring is). /owl seals swing.
 local function Call(o, m, ...) local fn = o[m] if type(fn) == "function" then pcall(fn, o, ...) end end
+-- (271) "you can get rid of the weapon swing lil icon cus the triangle does it now i see": that icon is the other
+-- interface's Swing Badge (its module "SwingTimers", on in his settings; its Personal Display, the other thing that
+-- shows the badge, is off). While the seal's ring is showing his swing, that module is switched off the way its own
+-- settings page does it, and switched on again if the ring's swing is ever switched off. That module holds the
+-- game's own swing timers off while it runs and gives the game's setting back when it stops, so if its letting go
+-- brings the game's swing bars out (showSwingTimer back at 1) they are put off again, and that is remembered too.
+-- Out of a fight only; in one it waits for the end.
+local function ShowSwingCVar()
+  local ok, v = pcall(function() return (C_CVar and C_CVar.GetCVar and C_CVar.GetCVar("showSwingTimer")) or (GetCVar and GetCVar("showSwingTimer")) end)
+  return ok and v ~= nil and tostring(v) or nil
+end
+function S.TheirSwing(say)
+  local U = rawget(_G, "MelloUI")
+  if type(U) ~= "table" or type(U.SetModuleEnabled) ~= "function" or type(U.IsModuleEnabled) ~= "function" then return "no MelloUI" end
+  if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then S.swingDue = say and "say" or true return "waiting" end
+  S.swingDue = nil
+  local want = DB().swing ~= false and DB().on ~= false and S.Docked() and true or false
+  local okE, on = pcall(U.IsModuleEnabled, U, "SwingTimers")
+  on = okE and on and true or false
+  if want and on then
+    pcall(U.SetModuleEnabled, U, "SwingTimers", false)
+    DB().tookSwing = true
+    local function Bars()
+      if ShowSwingCVar() == "1" then DB().swingCvarWas = "1" O.SetCVar("showSwingTimer", 0) end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(1.5, function() pcall(Bars) end) else pcall(Bars) end
+    Print("the small swing icon (the other interface's swing badge) is off: the seal's ring shows your swing now.")
+    return "taken"
+  elseif not want and DB().tookSwing then
+    if DB().swingCvarWas then O.SetCVar("showSwingTimer", DB().swingCvarWas) DB().swingCvarWas = nil end
+    pcall(U.SetModuleEnabled, U, "SwingTimers", true)
+    DB().tookSwing = nil
+    if say then Print("the other interface's swing badge is back.") end
+    return "given back"
+  end
+  return want and "already off" or "left alone"
+end
 function S.SwingStart(seconds)
   if DB().swing == false then return end
   S.swingAt = Now()
@@ -28381,6 +28418,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3)
     S.ready = true
     Place()
     ReadSeal()
+    -- (271) once the box has had time to take the seal in: the other swing icon stands down for the ring
+    if C_Timer and C_Timer.After then C_Timer.After(5, function() pcall(S.TheirSwing) end) end
     for _, name in ipairs({ "PLAYER_SWING", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ENTERING_WORLD" }) do
       pcall(ev.RegisterEvent, ev, name)
     end
@@ -28398,6 +28437,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3)
   elseif event == "PLAYER_REGEN_DISABLED" then
     S.combat = true
   elseif event == "PLAYER_REGEN_ENABLED" then
+    if S.swingDue then pcall(S.TheirSwing, S.swingDue == "say") end
     S.combat = false
     S.leftAt = Now()
     if not S.demoUntil then ReadSeal() end
@@ -28422,6 +28462,7 @@ SlashCmdList["OWLSEALS"] = function(msg)
   elseif msg == "swing" then
     DB().swing = DB().swing == false
     Print("your swing on the seal's ring (in the box): " .. (DB().swing and "|cff40ff40on|r" or "|cffff4040off|r"))
+    S.TheirSwing(true)
   elseif msg == "sound" then
     DB().sound = DB().sound == false
     Print("the soft tick at three copies: " .. (DB().sound and "|cff40ff40on|r" or "|cffff4040off|r"))
