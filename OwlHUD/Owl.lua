@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 268, 250
+local BUILD, MEDIA_BUILD = 269, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -29133,11 +29133,48 @@ local function Probe(quiet)
   end
 end
 O.commands.ringprobe = function() Probe(false) end
+-- (269) The game answered (23 Dec): 1880 settings, ten about the ring (findYourselfAnywhere, ...OnlyInCombat, InBG,
+-- InRaid, Mode, ModeCircle, ModeIcon, ModeOutline) and none for its colour. Told so, he said "just switch to only
+-- fight": the game's own findYourselfAnywhereOnlyInCombat is set to 1, once (what it was is kept in
+-- OwlHUDDB.ringWas), so the ring and the outline show in a fight and not otherwise. It is his game's setting and
+-- is set only then and when he flips the line in Settings (/owl ringfight): never again at each login, so a
+-- change he makes in the game's own options stands. Not set in a fight: it waits for the end.
+local CV = "findYourselfAnywhereOnlyInCombat"
+local function Get() local ok, v = pcall(function() return (C_CVar and C_CVar.GetCVar and C_CVar.GetCVar(CV)) or (GetCVar and GetCVar(CV)) end) return ok and v or nil end
+local waiting
+local function Ring(fight, say)
+  if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then waiting = { fight, say } return end
+  waiting = nil
+  local was = Get()
+  if OwlHUDDB.ringWas == nil then OwlHUDDB.ringWas = was or "?" end
+  local ok = O.SetCVar(CV, fight and 1 or 0)
+  local now = Get()
+  local took = ok and tostring(now) == (fight and "1" or "0")
+  if say or not took then
+    O.Print(took and (fight and "the ring under your feet now shows only in a fight." or "the ring under your feet shows all the time again.")
+      or "the game would not let me change when the ring under your feet shows. Esc, Options, search for Self Highlight.")
+  end
+  return took
+end
+O.commands.ringfight = function()
+  OwlHUDDB.ringFight = not (OwlHUDDB.ringFight == true)
+  Ring(OwlHUDDB.ringFight, true)
+end
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Under your feet", {
+  { "The game's yellow ring only in a fight", "ringfight", function() return tostring(Get()) == "1" end },
+} } end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
-ev:SetScript("OnEvent", function()
-  if type(OwlHUDDB.ringProbe) == "table" and OwlHUDDB.ringProbe.at == BUILD then return end
-  if C_Timer and C_Timer.After then C_Timer.After(6, function() pcall(Probe, false) end) else pcall(Probe, false) end
+ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+ev:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_REGEN_ENABLED" then
+    if waiting then Ring(waiting[1], waiting[2]) end
+    return
+  end
+  if OwlHUDDB.ringFight == nil then          -- once: what he asked for
+    OwlHUDDB.ringFight = true
+    if C_Timer and C_Timer.After then C_Timer.After(3, function() pcall(Ring, true, true) end) else pcall(Ring, true, true) end
+  end
 end)
 end)() end
 

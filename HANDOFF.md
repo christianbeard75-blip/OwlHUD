@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 269 (Claude): the game's answer, read from his chat by screenshot: 1880 settings, ten about the ring
+  (`findYourselfAnywhere`=1, `...OnlyInCombat`=0, `findYourselfInBG`=1, `...InBGOnlyInCombat`=0,
+  `findYourselfInRaid`=1, `...InRaidOnlyInCombat`=1, `findYourselfMode`=0, `findYourselfModeCircle`=1,
+  `findYourselfModeIcon`=0, `findYourselfModeOutline`=1), none for a colour. Told so: "just switch to only
+  fight". Owl.lua sets `findYourselfAnywhereOnlyInCombat` to 1 once (`OwlHUDDB.ringFight`, the old value in
+  `OwlHUDDB.ringWas`), out of a fight; `/owl ringfight`, Settings "Under your feet". It is not re-set at each
+  login. The probe no longer runs by itself (`/owl ringprobe`). Not yet seen in his game.
 - 268 (Claude): "oh my aura under me" turned out (asked, twice) to be the yellow ring under his character: the
   game's own Self Highlight (`findYourselfAnywhere`, `findYourselfModeCircle`, `findYourselfModeOutline` = 1 in
   his config-cache). He wants "only in fight and maybe whole time i want new design"; an addon cannot draw on
