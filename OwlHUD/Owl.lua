@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 269, 250
+local BUILD, MEDIA_BUILD = 270, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27592,11 +27592,30 @@ do
   end
   -- two small buttons on the screen, so nothing has to be typed: her wheel, and her settings. Drag them where you like.
   W.short = {}
-  function W.Shortcut(key, label, icon, slot, dx, click)
+  -- (270) "can i get an icon for my emote bar its hard to go to setting fast enough kind like when i could click them
+  -- once but i wanna keep the style": a third round button, Emotes. One click puts his emote buttons on the screen
+  -- (as the Settings line "Emote buttons on screen" does), another puts them away; it stays lit while they are out.
+  -- With no place of its own yet it stands in line with the other two, one step on from Settings, wherever he has
+  -- dragged them. line: the set's line icon for it (the others are told apart by slot, as before).
+  local function InLine()
+    local sp = type(OwlHUDDB.shortPos) == "table" and OwlHUDDB.shortPos or nil
+    local a, b = sp and type(sp.Settings) == "table" and sp.Settings or nil, sp and type(sp.Wheel) == "table" and sp.Wheel or nil
+    local ax, ay, bx, by = a and Num(a[1]), a and Num(a[2]), b and Num(b[1]), b and Num(b[2])
+    if ax and ay and bx and by then
+      local dx, dy = ax - bx, ay - by
+      local far = math.abs(dx) + math.abs(dy)
+      if far < 30 or far > 160 then dx, dy = 0, 56 end
+      return { ax + dx, ay + dy }
+    elseif ax and ay then return { ax, ay + 56 }
+    elseif bx and by then return { bx, by + 56 } end
+    return nil
+  end
+  function W.Shortcut(key, label, icon, slot, dx, click, line)
     if W.short[key] then return W.short[key] end
     local b = CreateFrame("Button", "OwlHUDShort" .. key, UIParent)
     b:SetSize(40, 40)
     local pos = type(OwlHUDDB.shortPos) == "table" and type(OwlHUDDB.shortPos[key]) == "table" and OwlHUDDB.shortPos[key] or nil
+    if not pos and line then pos = InLine() end
     local perch = _G.OwlHUDPerch
     if pos then b:SetPoint("CENTER", UIParent, "CENTER", Num(pos[1]) or 0, Num(pos[2]) or 0)
     elseif type(perch) == "table" then b:SetPoint("TOPLEFT", perch, "BOTTOMLEFT", dx, -8)
@@ -27621,6 +27640,7 @@ do
       if slot then
         b.icon:SetTexture(K.LK .. "icons.tga")
         if b.icon.SetTexCoord then b.icon:SetTexCoord((slot - 1) * 0.0625, slot * 0.0625, 0, 1) end
+      elseif line then          -- (270) a button with a line icon of its own: its plain picture until that set is there
       else          -- her wheel: a small ring of lights
         b.icon:Hide()
         for d = 1, 8 do
@@ -27649,7 +27669,7 @@ do
           if region ~= b.rim and region ~= b.icon and region ~= b.glow and region ~= b.label and region ~= b.ring and type(region.Hide) == "function" then region:Hide() end
         end
         b.icon:Show()
-        b.icon:SetTexture(K.LK .. (slot and "icon_settings.tga" or "icon_wheel.tga"))
+        b.icon:SetTexture(K.LK .. (line and (line .. ".tga") or (slot and "icon_settings.tga" or "icon_wheel.tga")))
         if b.icon.SetTexCoord then b.icon:SetTexCoord(0, 1, 0, 1) end
         b.icon:SetSize(24, 24)
         if b.icon.SetVertexColor then b.icon:SetVertexColor(0.78, 0.66, 1, 1) end
@@ -27659,7 +27679,7 @@ do
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
     b:SetScript("OnClick", function() O.Try("shortcut " .. key, click) end)
     b:SetScript("OnEnter", function(self) self.glow:Show() if self.more then self.rim:SetTexture(Owl.look.LK .. "shortcut_on.tga") end end)
-    b:SetScript("OnLeave", function(self) self.glow:Hide() if self.more then self.rim:SetTexture(Owl.look.LK .. "shortcut.tga") end end)
+    b:SetScript("OnLeave", function(self) self.glow:Hide() if self.more then self.rim:SetTexture(Owl.look.LK .. (rawget(self, "lit") and "shortcut_on.tga" or "shortcut.tga")) end end)
     b:SetMovable(true)
     b:RegisterForDrag("LeftButton")
     b:SetScript("OnDragStart", function(self) pcall(self.StartMoving, self) end)
@@ -27677,11 +27697,24 @@ do
     W.short[key] = b
     return b
   end
+  -- the Emotes button is lit while the emote buttons are out on the screen
+  function W.EmoteLit()
+    local b = W.short.Emotes
+    if not b then return end
+    b.lit = not OwlHUDDB.emoFold
+    if b.more then b.rim:SetTexture(Owl.look.LK .. (b.lit and "shortcut_on.tga" or "shortcut.tga")) end
+  end
   function W.Shortcuts()
     local on = OwlHUDDB.shortcuts ~= false
     if on then
       W.Shortcut("Wheel", "Wheel", "Interface\\Icons\\Ability_Hunter_Pet_Owl", nil, 10, W.Open)
       W.Shortcut("Settings", "Settings", "Interface\\Icons\\INV_Misc_Gear_01", 9, 66, function() Owl.aiSet.Toggle() end)
+      local e = W.Shortcut("Emotes", "Emotes", "Interface\\Icons\\INV_Misc_Drum_01", nil, 122, function()
+        OwlHUDDB.emoFold = not OwlHUDDB.emoFold and true or nil
+        if Owl.emo and Owl.emo.Refresh then O.Try("emotes", Owl.emo.Refresh) end
+        W.EmoteLit()
+      end, "icon_chat")
+      W.EmoteLit()
     end
     for _, b in pairs(W.short) do b:SetShown(on) end
   end
@@ -31861,6 +31894,7 @@ O.commands.emofold = function()
   OwlHUDDB.emoFold = not OwlHUDDB.emoFold
   if Owl.emo and Owl.emo.Refresh then O.Try("emotes", Owl.emo.Refresh) end
   O.Print(OwlHUDDB.emoFold and "the emote buttons are off the screen. They are on my wheel: pick Emotes there." or "the emote buttons are back on the screen.")
+  if Owl.wheel and Owl.wheel.EmoteLit then pcall(Owl.wheel.EmoteLit) end
 end
 O.commands.heartstoggle = function() O.commands.hearts() end
 O.commands.dialtoggle = function() O.commands.dial() end

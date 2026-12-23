@@ -17,6 +17,12 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 270 (Claude): "can i get an icon for my emote bar its hard to go to setting fast enough kind like when i could
+  click them once but i wanna keep the style". A third round button, `OwlHUDShortEmotes` (`W.Shortcut` takes a
+  seventh argument, the set's line icon: `icon_chat`): a click flips `OwlHUDDB.emoFold` and redraws the emote
+  buttons, and the button stays lit (`am_shortcut_on`) while they are out (`W.EmoteLit`). With no saved place it
+  stands one step on from Settings in line with Wheel and Settings (`InLine`). Rig: `tests/harness-shortcuts.py`.
+  Not yet seen in his game.
 - 269 (Claude): the game's answer, read from his chat by screenshot: 1880 settings, ten about the ring
   (`findYourselfAnywhere`=1, `...OnlyInCombat`=0, `findYourselfInBG`=1, `...InBGOnlyInCombat`=0,
   `findYourselfInRaid`=1, `...InRaidOnlyInCombat`=1, `findYourselfMode`=0, `findYourselfModeCircle`=1,
