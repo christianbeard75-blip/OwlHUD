@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 264, 250
+local BUILD, MEDIA_BUILD = 265, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28281,6 +28281,7 @@ local function Draw()
     -- left to the row's own red warning, which stands right over the box.
     local label, r, g, b = words, 0.85, 0.85, 0.8
     if words == "NO SEAL" then label = ""
+    elseif words == "" and S.active and type(O.cueRow) == "table" and O.cueRow.banner then label = ""      -- (265) the plate over the box says which
     elseif words == "" and S.active then label, r, g, b = (S.active:gsub("^Seal of ", "")):upper(), col[1] + 0.1, col[2] + 0.07, col[3]
     elseif hot then r, g, b = 1, 0.85, 0.3 end
     local size = #label > 13 and 10 or 12
@@ -28742,6 +28743,11 @@ do (function()
 -- "boxcure"): the game fills it, so it holds in a fight; and being a guarded frame it is placed out of a fight
 -- only, by the screen's own corner (never anchored to the row, which must stay free to move in a fight). So if
 -- the box is dragged or sized mid-fight the badge follows when the fight ends. /owl cuecleanse, Settings.
+-- (265) "MAybe sone text over the top that says no seal where that is then command and the other color coded but
+-- in our style": a plate on the box's top edge (the set's counter plate, a gem at each end) names the seal in the
+-- face of DEEDS: COMMAND blue, any other seal red, NO SEAL (or the row's SEAL? reminder) bright red and beating.
+-- The row's plain red line stands down while the plate is up, and the seal's circle keeps only its advice under it.
+-- Paladins with the seal counter on. /owl cuebanner, Settings.
 local CL = { on = false }
 Owl.cluster = CL
 local TOP, FOOT, FOOT2 = 49, -70, -104        -- from Judge's middle: over the rings, under the words, under the two bars
@@ -28897,6 +28903,20 @@ local function Build()
       bar.cuts[i]:SetPoint("CENTER", bar, "LEFT", inner * i / 10, 0)
     end
   end
+  -- (265) the seal's plate, over everything of the row
+  K.SKIN.banner = { "counter", 256, 64, 40, 0, 40, 0, 28 / 64 }
+  box.ban = CreateFrame("Frame", nil, box)
+  box.ban:SetSize(170, 28)
+  if type(lv) == "number" and box.ban.SetFrameLevel then pcall(box.ban.SetFrameLevel, box.ban, lv + 3) end
+  box.ban.skin = K.Piece(box.ban, box.ban, "banner", "BACKGROUND")
+  box.ban.text = box.ban:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  box.ban.text:SetPoint("CENTER", box.ban, "CENTER", 0, 0)
+  pcall(box.ban.text.SetFont, box.ban.text, "Fonts\\MORPHEUS.TTF", 16, "OUTLINE")
+  box.ban.beat = box.ban.text:CreateAnimationGroup()
+  box.ban.beat:SetLooping("BOUNCE")
+  local ba = box.ban.beat:CreateAnimation("Alpha")
+  ba:SetFromAlpha(0.45) ba:SetToAlpha(1) ba:SetDuration(0.4)
+  box.ban:Hide()
   -- (263) the box is the handle
   box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   box.hint:SetPoint("TOP", box, "BOTTOM", 0, -4)
@@ -28924,7 +28944,7 @@ local function Off()
   CL.on, CL.key = false, nil
   CL.cureX, CL.cureKey = nil, nil
   if type(Owl.rows) == "table" and type(Owl.rows.BoxCure) == "function" then pcall(Owl.rows.BoxCure) end      -- its badge goes with the box
-  if type(O.cueRow) == "table" then O.cueRow.boxed, O.cueRow.vitals = false, false end
+  if type(O.cueRow) == "table" then O.cueRow.boxed, O.cueRow.vitals, O.cueRow.banner = false, false, false end
   if box then box:Hide() end
 end
 function CL.Tick()
@@ -28977,6 +28997,34 @@ function CL.Tick()
     row.mid, row.vmid = (left + right) / 2, (TOP + (vit and FOOT2 or FOOT)) / 2
   end
   row.boxed, row.vitals = true, vit and true or false
+  -- (265) the seal's plate: on the top edge, over the box's middle
+  local ban = OwlHUDDB.cueBanner ~= false and type(SE) == "table" and SE.ready == true and not (type(OwlHUDDB.seals) == "table" and OwlHUDDB.seals.on == false)
+  row.banner = ban and true or false
+  if ban then
+    local say, r, g, b, beat = "NO SEAL", 1, 0.3, 0.28, false
+    if row.sealText then say, beat = row.sealText, true
+    elseif type(SE.active) == "string" then
+      say = (SE.active:gsub("^Seal of ", "")):upper()
+      if SE.active == "Seal of Command" then r, g, b = 0.5, 0.76, 1 else r, g, b = 1, 0.45, 0.36 end
+    end
+    if say ~= box.ban.say then
+      box.ban.say = say
+      box.ban.text:SetText(say)
+      box.ban.text:SetTextColor(r, g, b)
+    end
+    if beat ~= box.ban.beating then
+      box.ban.beating = beat
+      if beat then box.ban.beat:Play() else box.ban.beat:Stop() box.ban.text:SetAlpha(1) end
+    end
+    if row.mid ~= box.ban.at then
+      box.ban.at = row.mid
+      box.ban:ClearAllPoints()
+      box.ban:SetPoint("CENTER", root, "CENTER", row.mid, TOP + 4)
+    end
+    box.ban:Show()
+  elseif box.ban:IsShown() then
+    box.ban:Hide()
+  end
   if vit and row.shown then
     local P, curve = O.sidesPercent, CurveConstants and CurveConstants.ScaleTo100
     O.sidesFill(box.hp, UnitHealth("player"), UnitHealthMax("player"), P(rawget(_G, "UnitHealthPercent"), "player", true, curve))
@@ -29027,6 +29075,10 @@ O.commands.cuevitals = function()
   OwlHUDDB.cueVitals = not (OwlHUDDB.cueVitals ~= false)
   O.Print(OwlHUDDB.cueVitals and "your health and mana are in the foot of the box round the cooldowns." or "your health and mana are back on the upright bars beside your character.")
 end
+O.commands.cuebanner = function()
+  OwlHUDDB.cueBanner = not (OwlHUDDB.cueBanner ~= false)
+  O.Print(OwlHUDDB.cueBanner and "the seal is named on a plate over the box: COMMAND in blue, another seal in red, NO SEAL in bright red." or "the plate over the box is gone: NO SEAL is the plain red line again, the seal's name under its circle.")
+end
 O.commands.cuecleanse = function()
   OwlHUDDB.cueCleanse = not (OwlHUDDB.cueCleanse ~= false)
   O.Print(OwlHUDDB.cueCleanse and "Cleanse has a place at the left of the box round the cooldowns: it lights teal when there is something to cleanse." or "Cleanse's place in the box is gone: what to cleanse shows left of your character, as before.")
@@ -29035,6 +29087,7 @@ if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Cooldown area", {
   { "One box round the cooldowns, the Hammer and the seal", "cuebox", function() return OwlHUDDB.cueBox ~= false end },
   { "Your health and mana in the foot of that box", "cuevitals", function() return OwlHUDDB.cueVitals ~= false end },
   { "A place for Cleanse in that box", "cuecleanse", function() return OwlHUDDB.cueCleanse ~= false end },
+  { "The seal named on a plate over that box", "cuebanner", function() return OwlHUDDB.cueBanner ~= false end },
 } } end
 end)() end
 

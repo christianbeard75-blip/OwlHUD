@@ -297,6 +297,7 @@ local function ReadyLook(b, dur, on)
 end
 
 -- ---------- update ----------
+local sealOn = false          -- the seal warning is up (its sound plays once as it begins)
 local warnAt = false          -- where the warnings stand: false, over Judge as they always did; a number, over the box
 local function Update()
   local inCombat = Plain(UnitAffectingCombat("player")) and true or false
@@ -311,13 +312,15 @@ local function Update()
   -- (260) the box's part: is the row up, and the two warnings stand over the box's middle and clear of its top
   local row = O.cueRow
   row.shown = (judge.known and active and OwlHUDDB.cues) and true or false
-  local at = row.boxed and (tonumber(row.mid) or 0) or false
+  -- (265) with the seal's plate on the box's top edge (row.banner), the other warning stands clear over that too
+  local at = row.boxed and ((tonumber(row.mid) or 0) + (row.banner and 10000 or 0)) or false
   if at ~= warnAt then
     warnAt = at
+    local x = at and (tonumber(row.mid) or 0) or 0
     sealWarn:ClearAllPoints()
-    sealWarn:SetPoint("BOTTOM", root, "TOP", at or 0, at and 46 or 30)
+    sealWarn:SetPoint("BOTTOM", root, "TOP", x, at and 46 or 30)
     infoWarn:ClearAllPoints()
-    infoWarn:SetPoint("BOTTOM", root, "TOP", at or 0, at and 26 or 10)
+    infoWarn:SetPoint("BOTTOM", root, "TOP", x, at and (row.banner and 44 or 26) or 10)
   end
 
   -- Judgement
@@ -367,17 +370,28 @@ local function Update()
       end
     end
   end
+  -- (265) "some text over the top that says no seal where that is then command and the other color coded but in our
+  -- style": with the box up, the seal's plate on its top edge says it (Owl.cluster reads row.sealText), and this
+  -- plain red line stands down. The warning's sound is as it was: once as the warning begins, in a fight.
+  row.sealText = sealText
   if sealText then
-    sealWarn:SetText(sealText)
-    sealWarn:Show()
-    if not sealAG:IsPlaying() then
-      sealAG:Play()
+    if not sealOn then
+      sealOn = true
       if inCombat and OwlHUDDB.sound and (now - lastSealSound) > 3 then
         lastSealSound = now
         pcall(PlaySound, 8959, "Master")
       end
     end
+    if row.banner then
+      sealWarn:Hide()
+      if sealAG:IsPlaying() then sealAG:Stop() end
+    else
+      sealWarn:SetText(sealText)
+      sealWarn:Show()
+      if not sealAG:IsPlaying() then sealAG:Play() end
+    end
   else
+    sealOn = false
     sealWarn:Hide()
     if sealAG:IsPlaying() then sealAG:Stop() end
   end

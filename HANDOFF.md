@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 265 (Claude): "Maybe some text over the top that says no seal where that is then command and the other color
+  coded but in our style". Owl.lua (`Owl.cluster`): `box.ban`, a plate on the box's top edge (`am_counter` by
+  `K.Piece`, new `K.SKIN.banner`; Morpheus 16) naming the seal: COMMAND blue, another seal red, NO SEAL or the
+  row's SEAL? bright red and beating. `O.cueRow.banner`; `/owl cuebanner`, Settings. The seal's circle keeps
+  only its advice under it while the plate is up. HUD.lua: the row's warning text goes to `O.cueRow.sealText`
+  and its plain red line stands down while the plate is up (its sound now hangs on `sealOn`, not on the
+  animation playing); the other warning line is lifted to 44. Not yet seen in his game.
 - 264 (Claude): "how do we get cleanse in that box and my swing timer" (mock-ups first,
   `tools/mock-amethyst-cleanse-swing.py`; for the swing he chose A, "well b seems nice but maybe a works
   overall"), then "some diff icon showing which seal is on out of my 2". Owl.lua, three things:

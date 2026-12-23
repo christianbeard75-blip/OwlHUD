@@ -101,7 +101,8 @@ UIParent = obj("frame", "UIParent")
 -- ---- the game, as far as these two files ask ----
 local W = { combat = false, target = false, dead = false, hp = 1000, max = 1000, usable = false, far = false, hide = false, durations = true, seal = "Seal of Command" }
 SlashCmdList = {}
-C_UnitAuras = { GetAuraDataByIndex = function(unit, i) if i == 1 and W.seal then return { name = W.seal } end return nil end }
+C_UnitAuras = { GetAuraDataByIndex = function(unit, i) if i == 1 and W.seal then return { name = W.seal } end return nil end,
+  GetBuffDataByIndex = function(unit, i) if i == 1 and W.seal then return { name = W.seal, expirationTime = now + 25 } end return nil end }
 local CD = {}                                       -- spell -> seconds left
 local IDS = { ["Seal of Command"] = 20375, ["Seal of Righteousness"] = 21084, Judgement = 20271, ["Holy Strike"] = 501, Consecration = 26573, ["Hammer of Wrath"] = 24275, ["Hammer of Justice"] = 853, ["Divine Protection"] = 498, ["Lay on Hands"] = 633 }
 local NAMES = {} for k, v in pairs(IDS) do NAMES[v] = k end
@@ -324,6 +325,22 @@ do
   W.seal = "Seal of Light" fire("UNIT_AURA", "player") pump(2) tag("a seal with no picture to be had")
   W.seal = nil fire("UNIT_AURA", "player") pump(2) tag("no seal")
   W.seal = "Seal of Command" fire("UNIT_AURA", "player") pump(2) tag("Command again")
+  -- (265) the seal's plate over the box
+  local function ban(label)
+    local bx = rawget(_G, "OwlHUDCueBox")
+    local t = ("  %-46s"):format(label)
+    local rowsay = nil
+    for _, x in ipairs(root._kids) do if x._kind == "text" and (x._text == "NO SEAL" or x._text == "SEAL?") then rowsay = x end end
+    if not bx or not rawget(bx, "ban") then S(t .. "no plate; the row's own red line: " .. tostring(rowsay and (rowsay._shown and ("'" .. rowsay._text .. "'") or "hidden"))) return end
+    local b = bx.ban
+    S(t .. (seen(b) and ("plate SHOWN at %s, level %s, '%s' in %s size %s%s"):format(tostring(b._pt), tostring(b._level), tostring(b.text._text), tostring(b.text._col), tostring(b.text._font), b.beat._playing and ", beating" or "") or "plate hidden")
+      .. "; the row's own red line: " .. tostring(rowsay and (rowsay._shown and ("'" .. rowsay._text .. "' SHOWN") or "hidden")) .. "; under the seal's circle: '" .. tostring(seals.text._text) .. "'")
+  end
+  W.seal = "Seal of Command" fire("UNIT_AURA", "player") pump(3) ban("the plate: Command on, a target, no fight")
+  W.seal = "Seal of Righteousness" fire("UNIT_AURA", "player") pump(3) ban("Righteousness")
+  W.seal = nil fire("UNIT_AURA", "player") pump(3) ban("no seal (the row warns)")
+  W.seal = "Seal of Command" fire("UNIT_AURA", "player") pump(3)
+  O.commands.cuebanner() pump(3) ban("/owl cuebanner (off)") O.commands.cuebanner() pump(3) ban("/owl cuebanner (on again)")
   local function swing(label)
     local sw = rawget(seals, "sweep")
     S(("  %-46s"):format(label) .. (sw and ("sweep %s, started %s time(s), runs %s s, fills (reverse) %s, colour %s; the ring under it x%s"):format(sw._shown and "shown" or "hidden", tostring(sw._starts or 0), tostring(sw._for), tostring(sw._reverse), tostring(sw._swipeCol), n1(seals.ring._ta)) or "no sweep (the seal is not in the box)"))
