@@ -17,6 +17,18 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 256 (Claude): 255 SEEN ("look", with her wheel and the AI settings page open): the controller bar's slots,
+  violet sockets and art brackets; Chess on his card; the wheel's plates with the lilac line pictures on Menus and
+  Emotes. Then "the wheels jumbled feeling": with twelve places each name hung under its place, so the side names
+  lay across the middle box and the next place, the time-dots ran through the box's corners and the lit place
+  touched its neighbours. Now RADIUS 130 (was 118); each name stands outside the ring on its place's far side
+  (W.Lay: centred above or below when |cos| < 0.3, else LEFT or RIGHT of the place, 13 off), the lit name gold;
+  with the expansion the middle is SKIN `wheelmid` (am_wheel_center, 160 x 90, nine pieces on f.mid), the dots are
+  gone (`f.dots = nil`) and the time left is the gold bar at the plate's foot (`W.barW` 130). Also seen: the AI
+  settings page (`OwlHUDAISettings`) is not one of the dressed windows and had its plain night panel; it now wears
+  SKIN `window` over solid indigo when made (`S2.skin`), unless `menuAmethyst == false`. Mock sent to him:
+  `tools/mock-amethyst-wheel.py` (icons are stand-ins). NOT yet seen in the game: 256, a dressed window (Roost,
+  wardrobe), the single zone title.
 - 255 (Claude): "1234 and then well go from there" of my list of touch-ups. 254 SEEN first ("look it works"):
   Chess under the arch, coin and bag room on the plate while mounted, the market coin gone, and her remark box in
   the amethyst panel beside the arch. (1) ZONE NAME TWICE: not the game's line but the classic look's own older

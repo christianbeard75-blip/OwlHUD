@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 255, 250
+local BUILD, MEDIA_BUILD = 256, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26680,6 +26680,7 @@ do
     tooltip = { "tooltip", 512, 256, 48, 40, 48, 40, 0.3 },          -- (247) small boxes: small corners
     cast    = { "cast_track", 512, 32, 24, 0, 24, 0, 0.5 },
     window  = { "tooltip", 512, 256, 48, 40, 48, 40, 0.5 },      -- (255) her windows: the same panel, cut larger
+    wheelmid = { "wheel_center", 128, 128, 24, 24, 24, 24, 0.5 },   -- (256) the plate in the middle of her wheel
     compass = { "compass_strip", 1024, 64, 96, 0, 96, 0, 0.47 },    -- (248) a stone and a gold taper at each end
   }
   -- (248) low health, in the set's red chevrons (am_low: a white mask, two chevrons pointing left). One mark for a
@@ -27257,7 +27258,13 @@ do
   -- her own small pictures are numbered in the order these first stood; a newcomer (raw) wears the game's picture
   do local n = 0 for _, item in ipairs(W.ITEMS) do if not item.raw then n = n + 1 item.slot = n end end end
   W.list = W.ITEMS
-  local RADIUS, SIZE, WAIT = 118, 46, 1.25
+  -- (256) "the wheels jumbled feeling" (seen 22 Dec with twelve places: each name hung under its place, so the names
+  -- on the sides lay across the middle box and across the next place down; the ring of time-dots ran through the
+  -- middle box's corners; the lit place, 1.18 as large, touched its neighbours). Now: the ring is wider (130 from
+  -- 118), every name stands OUTSIDE the ring on its own place's far side (above the top one, below the foot one,
+  -- left of the left ones and right of the right ones), the lit name is gold; and on the expansion's plates the
+  -- middle is the set's own plate (am_wheel_center) with the time left as a gold line at its foot, no dots.
+  local RADIUS, SIZE, WAIT = 130, 46, 1.25
   function W.Frame()
     if W.f then return W.f end
     local f = CreateFrame("Frame", "OwlHUDWheel", UIParent)
@@ -27294,6 +27301,23 @@ do
         t:SetPoint("CENTER", f, "CENTER", math.cos(ang) * (RADIUS - 44), math.sin(ang) * (RADIUS - 44))
         Owl.look.Tint(t, Owl.look.teal, 0.95)
         f.dots[d] = t
+      end
+      local K = Owl.look
+      f.plate = type(K.Piece) == "function" and K.Piece(f, f.mid, "wheelmid", "BACKGROUND", 1) or nil
+      if f.plate then
+        f.mid:SetSize(160, 90)
+        f.mid:SetAlpha(0)
+        for _, t in ipairs(f.dots) do t:Hide() end
+        f.dots = nil
+        f.name:ClearAllPoints()
+        f.name:SetPoint("TOP", f.mid, "TOP", 0, -13)
+        f.note:SetWidth(134)
+        f.bar:ClearAllPoints()
+        f.bar:SetPoint("BOTTOMLEFT", f.mid, "BOTTOMLEFT", 15, 9)
+        f.bar:SetSize(130, 2)
+        f.bar:SetColorTexture(1, 0.82, 0.35, 0.9)
+        f.bar:Show()
+        W.barW = 130
       end
     end
     f.spots = {}
@@ -27344,7 +27368,7 @@ do
         return
       end
       local part = math.min(1, left / (W.span or WAIT))
-      self.bar:SetWidth(math.max(1, 160 * part))
+      self.bar:SetWidth(math.max(1, (W.barW or 160) * part))
       if self.dots then for d = 1, 36 do self.dots[d]:SetShown(d <= math.ceil(part * 36)) end end
     end)
     f:Hide()
@@ -27360,6 +27384,19 @@ do
         local angle = math.pi / 2 - (i - 1) * 2 * math.pi / #list          -- the first at the top, then clockwise
         b:ClearAllPoints()
         b:SetPoint("CENTER", f, "CENTER", math.cos(angle) * RADIUS, math.sin(angle) * RADIUS)
+        -- (256) its name on the far side of it from the middle
+        local cx, sy = math.cos(angle), math.sin(angle)
+        b.label:ClearAllPoints()
+        if math.abs(cx) < 0.3 then
+          if sy > 0 then b.label:SetPoint("BOTTOM", b, "TOP", 0, 12) else b.label:SetPoint("TOP", b, "BOTTOM", 0, -12) end
+          if b.label.SetJustifyH then b.label:SetJustifyH("CENTER") end
+        elseif cx > 0 then
+          b.label:SetPoint("LEFT", b, "RIGHT", 13, sy * 6)
+          if b.label.SetJustifyH then b.label:SetJustifyH("LEFT") end
+        else
+          b.label:SetPoint("RIGHT", b, "LEFT", -13, sy * 6)
+          if b.label.SetJustifyH then b.label:SetJustifyH("RIGHT") end
+        end
         local line = rawget(b, "more") and item.raw and W.LINE[item[1]] or nil
         if line then
           b.icon:SetTexture(Owl.look.LK .. "icon_" .. line .. ".tga")
@@ -27418,6 +27455,7 @@ do
     if W.laid ~= (W.list or W.ITEMS) then W.Lay() end
     for i, b in ipairs(f.spots) do
       local on = i == W.sel
+      if b.label.SetTextColor then if on then b.label:SetTextColor(1, 0.86, 0.45) else b.label:SetTextColor(0.86, 0.83, 0.96) end end
       if W.sky then
         b.glow:SetShown(on)
         Owl.look.Tint(b.ring, on and Owl.look.teal or Owl.look.edge, on and 1 or 0.75)
@@ -27665,6 +27703,21 @@ do
     end
     edge("TOPLEFT", "TOPRIGHT") edge("BOTTOMLEFT", "BOTTOMRIGHT") edge("TOPLEFT", "BOTTOMLEFT", true) edge("TOPRIGHT", "BOTTOMRIGHT", true)
     S2.sky = Owl.look.Panel(f)
+    -- (256) seen 22 Dec: this page is not one of the dressed windows and still had its plain night panel. With the
+    -- expansion there (and her windows not switched back to the old dress) it wears the same panel as they do, over
+    -- a solid deep indigo that starts 6 in, clear of the panel's cut corners.
+    local K = Owl.look
+    if OwlHUDDB.menuAmethyst ~= false and type(K.Piece) == "function" then
+      S2.skin = K.Piece(f, f, "window", "BACKGROUND", 2)
+      if S2.skin then
+        f.bg:ClearAllPoints()
+        f.bg:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -6)
+        f.bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 6)
+        f.bg:SetColorTexture(0.05, 0.03, 0.12, 0.97)
+        if f.bg.SetVertexColor then f.bg:SetVertexColor(1, 1, 1, 1) end
+        for _, e in ipairs(f.edges) do e:SetAlpha(0) end
+      end
+    end
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -12)
     f.status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
