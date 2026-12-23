@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 262, 250
+local BUILD, MEDIA_BUILD = 263, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28645,6 +28645,10 @@ do (function()
 -- under it his mana (blue, 8 high) in the set's cast track, each with its percent after it. They are filled as the
 -- upright side bars were (QoL.lua's own Fill and Percent: the game's widgets do it, the numbers being hidden in a
 -- fight), and those side bars, the enemy's too, stand down while these are up. /owl cuevitals, Settings.
+-- (263) "is there a way i could move it with my mouse whenever and if it has a sizing option i could like use my
+-- mouse wheel to scroll for size percent": the box takes the mouse. Dragging it anywhere moves the whole cluster,
+-- in a fight as well; the wheel over it sizes the cluster a twentieth a notch (the row does both: O.cueRow.Drag,
+-- O.cueRow.Size). While the pointer is on it a line under it says so, with the size as a percent.
 local CL = { on = false }
 Owl.cluster = CL
 local TOP, FOOT, FOOT2 = 49, -70, -104        -- from Judge's middle: over the rings, under the words, under the two bars
@@ -28757,6 +28761,25 @@ local function Build()
       bar.cuts[i]:SetPoint("CENTER", bar, "LEFT", inner * i / 10, 0)
     end
   end
+  -- (263) the box is the handle
+  box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  box.hint:SetPoint("TOP", box, "BOTTOM", 0, -4)
+  pcall(box.hint.SetFont, box.hint, "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
+  box.hint:SetTextColor(0.84, 0.78, 1)
+  box.hint:Hide()
+  local function Hint(scale)
+    local sc = tonumber(scale) or (root.GetScale and tonumber(root:GetScale())) or 1
+    box.hint:SetText(("Drag to move.  Wheel to size: |cffffd24a%d%%|r"):format(math.floor(sc * 100 + 0.5)))
+    box.hint:Show()
+  end
+  box:EnableMouse(true)
+  if box.RegisterForDrag then box:RegisterForDrag("LeftButton") end
+  box:SetScript("OnDragStart", function() if type(O.cueRow.Drag) == "function" then O.cueRow.Drag(true) end end)
+  box:SetScript("OnDragStop", function() if type(O.cueRow.Drag) == "function" then O.cueRow.Drag(false) end end)
+  if box.EnableMouseWheel then box:EnableMouseWheel(true) end
+  box:SetScript("OnMouseWheel", function(_, delta) if type(O.cueRow.Size) == "function" then Hint(O.cueRow.Size(delta)) end end)
+  box:SetScript("OnEnter", function() Hint() end)
+  box:SetScript("OnLeave", function() box.hint:Hide() end)
   box.hp = Bar("vital", 14, 0.89, 0.18, 0.2, 11, 1, 0.94, 0.94, "icon_heart", 14)
   box.mp = Bar("vital2", 9, 0.28, 0.53, 1, 9, 0.78, 0.86, 1, "icon_spark", 11)
   box:Hide()
@@ -28805,7 +28828,7 @@ function CL.Tick()
     box.gem:ClearAllPoints() box.gem:SetPoint("CENTER", root, "CENTER", edge + 20, 2)
     if seal then box.line:Show() box.gem:Show() else box.line:Hide() box.gem:Hide() end
     if sock then box.sock:Show() box.sockIcon:Show() box.sockRing:Show() else box.sock:Hide() box.sockIcon:Hide() box.sockRing:Hide() end
-    row.mid = (left + right) / 2
+    row.mid, row.vmid = (left + right) / 2, (TOP + (vit and FOOT2 or FOOT)) / 2
   end
   row.boxed, row.vitals = true, vit and true or false
   if vit and row.shown then

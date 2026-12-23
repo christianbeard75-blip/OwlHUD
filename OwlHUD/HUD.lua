@@ -126,9 +126,9 @@ root:SetMovable(true)
 root:EnableMouse(true)   -- (200) dragged by its large icon with no unlock, out of a fight
 root:SetClampedToScreen(true)
 root:RegisterForDrag("LeftButton")
-root:SetScript("OnDragStart", function(f)
-  if O.unlocked or not (InCombatLockdown and Plain(InCombatLockdown())) then f:StartMoving() end
-end)
+-- (263) "is there a way i could move it with my mouse whenever": in a fight too now (it had waited for the fight to
+-- end). Nothing here is one of the game's guarded frames, so moving it mid-fight is allowed.
+root:SetScript("OnDragStart", function(f) f:StartMoving() end)
 root:SetScript("OnDragStop", function(f)
   f:StopMovingOrSizing()
   local p, _, rp, x, y = f:GetPoint()
@@ -144,6 +144,40 @@ if root.SetFrameLevel then pcall(root.SetFrameLevel, root, 4) end
 -- What that box asks of the row: edge, how far the last small circle reaches right of Judge's middle; shown, the
 -- row is on the screen now. The box answers with boxed and mid (its own middle), which lift the warnings clear of it.
 O.cueRow = { edge = 28, shown = false }
+-- (263) The box is the handle: dragging it anywhere moves the row (Drag), and the mouse wheel over it sizes the row
+-- (Size: a twentieth a notch, 0.4 to 2.5, kept in OwlHUDDB.scale as /owl scale keeps it). Sizing holds the middle
+-- of the box where it is on the screen (mid and vmid are the box's middle from Judge's, in the row's own units),
+-- and leaves the row anchored by its middle to the screen's bottom left corner.
+function O.cueRow.Drag(start)
+  if start then root:StartMoving() return end
+  root:StopMovingOrSizing()
+  local p, _, rp, x, y = root:GetPoint()
+  OwlHUDDB.pos = { p, rp, x, y }
+end
+function O.cueRow.Size(delta)
+  local old = tonumber(root:GetScale()) or 1
+  local new = math.floor((old + ((tonumber(delta) or 0) > 0 and 0.05 or -0.05)) * 100 + 0.5) / 100
+  new = math.max(0.4, math.min(2.5, new))
+  if new == old then return new end
+  local cx, cy = root:GetCenter()
+  local row = O.cueRow
+  local mid, vmid = row.boxed and (tonumber(row.mid) or 0) or 0, row.boxed and (tonumber(row.vmid) or 0) or 0
+  root:SetScale(new)
+  OwlHUDDB.scale = new
+  if type(cx) == "number" and type(cy) == "number" then
+    local x, y = (cx * old + mid * (old - new)) / new, (cy * old + vmid * (old - new)) / new
+    root:ClearAllPoints()
+    root:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    OwlHUDDB.pos = { "CENTER", "BOTTOMLEFT", x, y }
+  end
+  local H = O.Owl and O.Owl.hammer
+  if type(H) == "table" and type(H.Place) == "function" then pcall(H.Place) end      -- the Hammer sign keeps the row's size
+  return new
+end
+if root.EnableMouseWheel then
+  root:EnableMouseWheel(true)
+  root:SetScript("OnMouseWheel", function(_, delta) O.cueRow.Size(delta) end)
+end
 
 local judge = CreateFrame("Frame", nil, root)
 judge:SetAllPoints(root)

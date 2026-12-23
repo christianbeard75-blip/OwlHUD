@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 263 (Claude): "is there a way i could move it with my mouse whenever and if it has a sizing option i could
+  like use my mouse wheel to scroll for size percent" (262 seen in his game: "perfect!"). HUD.lua:
+  `O.cueRow.Drag(start)` and `O.cueRow.Size(delta)` (0.05 a notch, 0.4 to 2.5, `OwlHUDDB.scale`; holds the
+  box's middle where it is and re-anchors the row CENTER to BOTTOMLEFT); the row's own drag no longer waits for
+  the fight to end; the wheel on Judge sizes too. Owl.lua: `OwlHUDCueBox` takes the mouse (drag, wheel), and a
+  line under it while the pointer is on it: "Drag to move.  Wheel to size: 65%". Note: with the mouse on, a
+  click on the box no longer reaches the world behind it. Not yet seen in his game.
 - 262 (Claude): "look maybe make the triangle bigger" and "fancy up the health bars" (261 seen working in his
   game first). Seal counter docked: the triforce's square is 48 (was 34), centred on the triforce's own middle
   (11.8k up), empty pips a lighter violet-grey. The foot's bars: 14 and 9 high, ten blocks (nine cuts with a

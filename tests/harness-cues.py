@@ -67,6 +67,7 @@ local function obj(kind, name, parent)
     if k == "SetAllPoints" then return function(s, rel) s._all = rel or s._parent s._pt = "all of " .. tostring(s._all and (s._all._name or s._all._kind)) end end
     if k == "SetPoint" then return function(s, p, rel, rp, x, y)
       if type(rel) == "number" then rel, rp, x, y = nil, nil, rel, rp end
+      s._px, s._py = x or 0, y or 0
       s._pt = p .. " of " .. tostring(type(rel) == "table" and (rel._name or rel._kind) or (rel or "its frame")) .. " " .. tostring(rp or p) .. " " .. n1(x or 0) .. "," .. n1(y or 0)
     end end
     if k == "GetPoint" then return function(s) return "CENTER", UIParent, "CENTER", 0, 0 end end
@@ -260,6 +261,35 @@ pump(2) boxline("nothing targeted, no fight") sealline("")
 W.target = true pump(2) boxline("an enemy targeted") sealline("") foot("  its foot")
 W.hide = true pump(2) foot("  with the numbers hidden") W.hide = false
 W.nomana = true pump(2) foot("  a character with no mana") W.nomana = false pump(2)
+-- (263) the box as the handle: the wheel sizes, a drag moves
+if not rawget(_G, "OwlHUDCueBox") then
+  root._scripts.OnMouseWheel(root, 1)
+  S("  no box: the wheel on Judge itself             scale " .. n1(root._scale))
+  O.commands.scale("0.65")
+else
+  local bx = OwlHUDCueBox
+  local function mid() return (root._cx + O.cueRow.mid) * root._scale, (root._cy + O.cueRow.vmid) * root._scale end
+  root._cx, root._cy = 1757, 856
+  local ax, ay = mid()
+  bx._scripts.OnEnter(bx)
+  S(("  the pointer on the box                        hint %s: '%s' at %s"):format(bx.hint._shown and "shown" or "hidden", tostring(bx.hint._text), tostring(bx.hint._pt)))
+  bx._scripts.OnMouseWheel(bx, 1) root._cx, root._cy = root._px, root._py
+  bx._scripts.OnMouseWheel(bx, 1) root._cx, root._cy = root._px, root._py
+  local cx, cy = mid()
+  S(("  two notches up                                scale %s (kept %s), row at %s, kept %s %s; the box's middle was %.1f, %.1f and is %.1f, %.1f; hint '%s'"):format(n1(root._scale), n1(OwlHUDDB.scale), tostring(root._pt), tostring(OwlHUDDB.pos[1]), tostring(OwlHUDDB.pos[2]), ax, ay, cx, cy, tostring(bx.hint._text)))
+  pump(2) sealline("  the seal after sizing")
+  for _ = 1, 12 do bx._scripts.OnMouseWheel(bx, -1) root._cx, root._cy = root._px, root._py end
+  S("  twelve notches down                           scale " .. n1(root._scale) .. " (never under 0.4)")
+  for _ = 1, 60 do bx._scripts.OnMouseWheel(bx, 1) root._cx, root._cy = root._px, root._py end
+  S("  sixty notches up                              scale " .. n1(root._scale) .. " (never over 2.5)")
+  O.commands.scale("0.65") root._scripts.OnMouseWheel(root, 1)
+  S("  the wheel on Judge itself                     scale " .. n1(root._scale))
+  O.commands.scale("0.65")
+  bx._scripts.OnLeave(bx) S("  the pointer gone                              hint " .. (bx.hint._shown and "shown" or "hidden"))
+  W.combat = true bx._scripts.OnDragStart(bx) bx._scripts.OnDragStop(bx) W.combat = false
+  S("  dragged in a fight                            place kept: " .. tostring(OwlHUDDB.pos[1]) .. " " .. tostring(OwlHUDDB.pos[2]) .. " " .. n1(OwlHUDDB.pos[3]) .. "," .. n1(OwlHUDDB.pos[4]))
+  pump(2)
+end
 O.commands.cuevitals() pump(2) boxline("/owl cuevitals (off)") foot("") O.commands.cuevitals() pump(2) foot("/owl cuevitals (on again)")
 fire("PLAYER_REGEN_DISABLED") W.combat = true fire("PLAYER_SWING", 2, 1) fire("PLAYER_SWING", 2, 1) pump(2) sealline("in a fight, two swings with Command")
 fire("PLAYER_SWING", 2, 1) pump(2) sealline("a third swing")
