@@ -17,6 +17,11 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 267 (Claude): "can cleanse thing be smaller like itll be empty most of the time trying to not have so much
+  open space" (said while three "calmer box" mock-ups were waiting for his letter: `tools/mock-amethyst-calmer.py`,
+  A spotlight on the next press, B tinted zones, C both; still open). Cleanse's place and its game-drawn badge
+  are 36 across (`CS` in `Owl.cluster`, `look.size` in `ROWS.boxcure`; were 56), 66 past the seal, the box
+  ending 36 past it: the box is 39 narrower. Its word is 10 pt on the others' line. Not yet seen in his game.
 - 266 (Claude): "i like the hammer being last btw cleanse be flipped to the beginning". Unclear which ends he
   meant, so he was asked with three orders to tap; he chose "Hammer left, Cleanse right" (Hammer, Judge, Strike,
   Consec, Seal, Cleanse). `Owl.cluster`: Cleanse's place is `sealX + 86` (or `edge + 49` with no seal in the box)

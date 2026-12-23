@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 266, 250
+local BUILD, MEDIA_BUILD = 267, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28753,6 +28753,10 @@ Owl.cluster = CL
 local TOP, FOOT, FOOT2 = 49, -70, -104        -- from Judge's middle: over the rings, under the words, under the two bars
 local VIOLET, GOLD, TEAL = { 0.57, 0.38, 0.84 }, { 1, 0.82, 0.32 }, { 0.45, 0.9, 0.8 }
 local box
+-- (267) "can cleanse thing be smaller like itll be empty most of the time trying to not have so much open space":
+-- Cleanse's place is 36 across (it was 56, the size of Judge), close by the seal, and the box ends 36 past its
+-- middle: 39 less box than before. The game's badge for it is made the same size (ROWS.boxcure, further down).
+local CS = 36
 -- is a place for Cleanse wanted, and can the game-drawn badge be made?
 function CL.CureWanted()
   local R = Owl.rows
@@ -28765,7 +28769,7 @@ function CL.CureSpot()
   if not (CL.on and type(CL.cureX) == "number" and type(r) == "table") then return nil end
   local cx, cy = r:GetCenter()
   if type(cx) ~= "number" or type(cy) ~= "number" then return nil end
-  return cx + CL.cureX - 28, cy + 28, tonumber(r:GetScale()) or 1
+  return cx + CL.cureX - CS / 2, cy + CS / 2, tonumber(r:GetScale()) or 1
 end
 local function CureIcon()
   for _, name in ipairs({ "Cleanse", "Purify" }) do
@@ -28821,10 +28825,10 @@ local function Build()
   K.Tint(box.sockRing, VIOLET, 0.45)
   -- (264) Cleanse's place, dim: its points are set with the layout (past the seal, or past the last small circle)
   box.cure = K.Tex(box, "slot_back", "BORDER")
-  box.cure:SetSize(56 * 1.12, 56 * 1.12)
+  box.cure:SetSize(CS * 1.12, CS * 1.12)
   K.Tint(box.cure, { 1, 1, 1 }, 0.55)
   box.cureIcon = box:CreateTexture(nil, "ARTWORK")
-  box.cureIcon:SetSize(56 * 0.86, 56 * 0.86)
+  box.cureIcon:SetSize(CS * 0.86, CS * 0.86)
   if box.cureIcon.SetTexCoord then box.cureIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
   if box.cureIcon.SetDesaturated then pcall(box.cureIcon.SetDesaturated, box.cureIcon, true) end
   box.cureIcon:SetAlpha(0.3)
@@ -28833,11 +28837,11 @@ local function Build()
     local mask = box:CreateMaskTexture()
     mask:SetTexture(K.LK .. "dot.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     mask:SetPoint("CENTER", box.cureIcon, "CENTER", 0, 0)
-    mask:SetSize(56 * 1.062, 56 * 1.062)
+    mask:SetSize(CS * 1.062, CS * 1.062)
     box.cureIcon:AddMaskTexture(mask)
   end)
   box.cureRing = K.Tex(box, "ring", "OVERLAY")
-  box.cureRing:SetSize(56 * 1.32, 56 * 1.32)
+  box.cureRing:SetSize(CS * 1.32, CS * 1.32)
   K.Tint(box.cureRing, TEAL, 0.4)
   -- (261) the two bars of the foot: the cast track cut for a bar this high, the fill inside it, the percent after it
   -- (262) "and fancy up the health bars": in the way of the experience bar he chose (ten raised blocks, a shine
@@ -28965,8 +28969,8 @@ function CL.Tick()
   -- (266) "i like the hammer being last btw cleanse be flipped to the beginning"; asked which order he meant, he
   -- chose "Hammer left, Cleanse right": Hammer, Judge, the small ones, the seal, Cleanse. So the Hammer's place is
   -- the far left one again, and Cleanse's stands past the seal at the right end (it had been at the far left).
-  local cureX = cure and (seal and (sealX + 86) or (edge + 49)) or nil
-  if cure then right = cureX + 55 end
+  local cureX = cure and (seal and (sealX + 66) or (edge + 37)) or nil
+  if cure then right = cureX + 36 end
   CL.cureX = cureX
   local vit = OwlHUDDB.cueVitals ~= false and type(O.sidesFill) == "function" and type(O.sidesPercent) == "function"
   local key = left .. ":" .. right .. ":" .. tostring(seal) .. ":" .. tostring(vit) .. ":" .. tostring(cureX)
@@ -30734,8 +30738,8 @@ local function Init(button, look)
     count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -1)
     Try(button.SetApplicationCount, button, count, {})
     local note = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    pcall(note.SetFont, note, "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
-    note:SetPoint("TOP", button, "BOTTOM", 0, -11)
+    pcall(note.SetFont, note, "Fonts\\FRIZQT__.TTF", look.noteSize or 12, "OUTLINE")
+    note:SetPoint("TOP", button, "BOTTOM", 0, look.noteY or -11)      -- (a small circle's word on the line the others' stand on)
     note:SetText(look.cue)
     note:SetTextColor(col[1], col[2], col[3])
     Try(button.SetHideTooltipInCombat, button, true)
@@ -30833,7 +30837,7 @@ end
 -- (264) the place for Cleanse in the box round the cooldowns: the one debuff his cure takes off first, as a circle
 -- of that box. Over the box (which lies under the cooldown row), so not in the low layer the other rows keep.
 ROWS.boxcure = { unit = "player", strata = "HIGH", flow = { anchor = "TOPLEFT", gx = 1, gy = -1, line = 60, spacing = 4, lineSpacing = 4 },
-  groups = { { key = "cure", filter = "HARMFUL|RAID", max = 1, look = { size = 56, col = TEAL, cue = "CLEANSE" } } } }
+  groups = { { key = "cure", filter = "HARMFUL|RAID", max = 1, look = { size = 36, col = TEAL, cue = "CLEANSE", noteSize = 10, noteY = -21 } } } }      -- (267) 36: see the box's CS
 local function Make(key)
   if R.made[key] then return R.made[key] end
   local spec = ROWS[key]
