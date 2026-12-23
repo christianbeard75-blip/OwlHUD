@@ -17,6 +17,16 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 273 (Claude): "Nel_Plumes.zip ... real quick this step": ChatGPT's twelve flattened idle paintings of Nel (ten
+  in the plumage order, two rare concepts), kept in `art/nel-plumes/`. Its note is clear that this is one step
+  (no blink, glances, wings, flight, other eyes; a slimmer head the wardrobe was not cut for; her own pictures
+  to stay). `tools/convert-nel-plumes.py` writes `nel2_1..10.tga`, `nel2_aurora.tga`, `nel2_dawn.tga` (each
+  painting 1.13 as large, talons on the sprite's line); marks `art5.ogg`, `m273.ogg`; `MEDIA_BUILD = 273`, so a
+  full restart. Owl.lua: `Owl.paint` (a preview): with `OwlHUDDB.painted` the `Skin` hook shows `nel2_<plumage>`
+  for his own owl's standing pictures (`STAND`), her flying ones stay the sprite, and crest, mark, cloak, neck,
+  extra, gem and hat of his own two stacks are put away (`Tuck`, halos too). On the first time the files are
+  found; `/owl painted`, Settings "Her painted look". Nothing of hers is overwritten; other owls are untouched;
+  the two rare ones are installed and unused. Rig: `tests/harness-painted.py`. Not yet seen in his game.
 - 272 (Claude): "can u turn off the pawn add on that is showing me ret armour upgrades ... i just use BIS add
   on for that". New block "another addon he asked to have switched off": once (`OwlHUDDB.pawnOff`), four
   seconds after login, `DisableAddOn("Pawn")` and `SaveAddOns()`, and a chat line asking for one more /reload

@@ -7354,6 +7354,18 @@ local PLUMES = { "Night Warden", "Bone Seer", "Ember Knight", "Dusk Stalker", "F
 local CRESTS = { "Horned tufts", "Round head", "Swept crest", "Antlers", "Crystal horns" }
 local MARKS = { [0] = "No markings", "Wing runes", "War paint", "Ember veins" }
 local plume = 1   -- his own plumage, kept here so pictures can be swapped without asking each time
+-- (273) Her painted look, a preview ("Nel_Plumes" from ChatGPT, 23 Dec: "real quick this step"). The pack is twelve
+-- flattened paintings of her standing, one for each plumage (nel2_1 .. nel2_10.tga, in the plumage order) and two
+-- rare concepts with no number yet (nel2_aurora, nel2_dawn: installed, not used). Its note says what it is not:
+-- no blink, no looking round, no wings or flight, no eyes of other kinds, and a slimmer head that her wardrobe was
+-- not cut for; and that her own pictures are to stay as they are. So nothing of hers is replaced. While the preview
+-- is on (OwlHUDDB.painted, /owl painted, Settings), his own owl's standing pictures (the ones in STAND) show the
+-- painting of the plumage she wears; flying she is the sprite she was; and her wardrobe, crest and markings are
+-- put away on his own owl (Tuck: they come back as they were when the preview goes off). Other owls are untouched.
+-- The paintings are new files, found only after a full restart (their own mark, art5.ogg).
+Owl.paint = { on = false, there = false, tucked = {}, STAND = { ["owl.tga"] = true, ["owl_happy.tga"] = true, ["owl_worried.tga"] = true,
+  ["owl_sleepy.tga"] = true, ["owl_excited.tga"] = true, ["owl_blink.tga"] = true, ["owl_left.tga"] = true, ["owl_right.tga"] = true,
+  ["owl_stretch.tga"] = true, ["owl_squint.tga"] = true, ["owl_nervous.tga"] = true, ["owl_cold.tga"] = true } }
 local function OwlFile(file, p)
   if type(file) ~= "string" or not p or p <= 1 or not PLUMES[p] then return file end
   if file:find("^owl[%w_]*%.tga$") then return "p" .. p .. "_" .. file end
@@ -7382,6 +7394,15 @@ local function Skin(tex)
   tex.SetTexture = function(self, path, ...)
     rawset(self, "owlPath", path)
     rawset(self, "owlShown", nil)
+    if type(path) == "string" and Owl.paint.on and PLUMES[plume] then          -- (273) the painting, for a standing picture
+      local dir, file = path:match("^(.*\\)(owl[%w_]*%.tga)$")
+      if file and Owl.paint.STAND[file] then
+        local painted = dir .. "nel2_" .. plume .. ".tga"
+        local a, b = orig(self, painted, ...)
+        local okT, got = pcall(self.GetTexture, self)
+        if not (okT and got == nil) then rawset(self, "owlShown", painted) return a, b end
+      end
+    end
     if type(path) == "string" and (plume > 1 or eyeNow ~= "a") then
       local dir, file = path:match("^(.*\\)(owl[%w_]*%.tga)$")
       if file then path = dir .. ((plume > 1 and PLUMES[plume]) and ("p" .. plume .. "_") or "") .. EyeFile(file) end
@@ -7429,6 +7450,43 @@ end
 local function Reskin()
   for _, tex in ipairs(skinned) do local path = rawget(tex, "owlPath") if type(path) == "string" then tex:SetTexture(path) end end
 end
+-- (273) a layer of his own owl that is put away while the painted look is on: whoever shows it meanwhile is
+-- remembered and not obeyed, and it is shown again, if it was wanted, when the preview goes off
+function Owl.paint.Tuck(tex)
+  if not tex or rawget(tex, "owlWant") ~= nil then return end
+  local show, hide, setShown = tex.Show, tex.Hide, tex.SetShown
+  local okS, shown = pcall(tex.IsShown, tex)
+  rawset(tex, "owlWant", okS and shown and true or false)
+  tex.Show = function(self, ...) rawset(self, "owlWant", true) if Owl.paint.on then return end return show(self, ...) end
+  tex.Hide = function(self, ...) rawset(self, "owlWant", false) return hide(self, ...) end
+  if type(setShown) == "function" then
+    tex.SetShown = function(self, v, ...) rawset(self, "owlWant", v and true or false) if v and Owl.paint.on then return hide(self) end return setShown(self, v, ...) end
+  end
+  Owl.paint.tucked[#Owl.paint.tucked + 1] = { tex, show, hide }
+end
+function Owl.paint.Set(on)
+  Owl.paint.on = on and true or false
+  for _, t in ipairs(Owl.paint.tucked) do
+    if Owl.paint.on then pcall(t[3], t[1]) elseif rawget(t[1], "owlWant") then pcall(t[2], t[1]) end
+  end
+  Reskin()
+end
+function Owl.paint.Toggle()
+  if not Owl.paint.there then O.Print("her painted look is not here yet: its pictures are found the next time the game is started afresh (close it fully, not /reload).") return end
+  OwlHUDDB.painted = not (OwlHUDDB.painted == true)
+  Owl.paint.Set(OwlHUDDB.painted)
+  O.Print(OwlHUDDB.painted and "she is in her painted look (a preview: she stands still, and her wardrobe is put away)." or "she is back in the look she had, wardrobe and all.")
+end
+O.commands.painted = function() Owl.paint.Toggle() end
+O.On("PLAYER_LOGIN", function()
+  local K = Owl.look
+  local there = type(K) == "table" and type(K.Found) == "function" and K.Found({ sound = "art5", seen = "artSeen5" }) and true or false
+  Owl.paint.there = there
+  local first = there and OwlHUDDB.painted == nil
+  if first then OwlHUDDB.painted = true end          -- he sent the paintings to see them: on the first time they are found
+  Owl.paint.Set(there and OwlHUDDB.painted == true)
+  if first then O.Print("she is wearing her new painted look. It is a preview: she stands still (no blink, no looking round), flies as she did, and her wardrobe is put away. To go back: Settings, \"Her painted look (preview)\".") end
+end)
 -- the pictures for the eyes he is about to wear, fetched ahead so he does not blink out when they change
 local function PreloadEyes(mode)
   if mode == "a" then return end
@@ -7481,7 +7539,7 @@ local function Halos(s, t, fancy, mirror)
   for slot, at in pairs(HALO_AT) do
     local tier = s.tiers and s.tiers[slot]
     local halo = s.halo and s.halo[slot]
-    if tier and tier >= 2 and s.look[slot] then
+    if tier and tier >= 2 and s.look[slot] and not (s.mine and Owl.paint.on) then
       if not halo then
         s.halo = s.halo or {}
         halo = s.holder:CreateTexture(nil, "ARTWORK")
@@ -7536,6 +7594,11 @@ if perchStack then
   perchStack.aura:SetPoint("CENTER", perchFrame, "CENTER", 0, 0)
 end
 Owl.PerchWorn = function() return perchStack and perchStack.look and perchStack.look.perch and true or false end
+-- (273) the layers of his own owl that the painted look puts away (the perch she stands on and her aura stay)
+for _, s in ipairs({ palStack, perchStack }) do
+  s.mine = true
+  for _, slot in ipairs({ "crest", "mark", "cloak", "neck", "extra", "gem", "hat" }) do pcall(Owl.paint.Tuck, s[slot]) end
+end
 
 local function BestTier(c)
   local best = 0
@@ -23611,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 272, 250
+local BUILD, MEDIA_BUILD = 273, 273
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -29251,6 +29314,10 @@ ev:SetScript("OnEvent", function(_, event)
   end
 end)
 end)() end
+
+if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Her painted look", {
+  { "Her painted look (preview)", "painted", function() return OwlHUDDB.painted == true and Owl.paint and Owl.paint.there end },
+} } end
 
 -- ---- another addon he asked to have switched off ----
 do (function()

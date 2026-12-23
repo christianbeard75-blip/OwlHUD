@@ -1,0 +1,8 @@
+OwlHUD / Nel — Royal Amethyst • art handoff
+
+Open preview.html after extraction. Use 96 px HUD to check small-size legibility.
+The first ten PNGs follow the installed plume order. The CSV names identify reference art only. Iris hex values for those ten are sampled at (105,100) in the existing default open-eye textures. The paintings interpret these colors. Rare values are proposed.
+
+Each file is a transparent 256 x 256 full idle sprite, without costumes or frame. Try Cinder for the first preview. Preserve saved choices including the purple options. Keep these in a separate preview path until the animation set matches. Do not overwrite live TGA files. Check wardrobe fit on the actual sprite, especially ear tips, eye spacing and talons. These are flattened idle poses. Separate moving parts, Black Sun, Soul Fire, blink, expression, wing and flight frames still need production.
+
+Aurora Veil and Dawn Opal are optional concepts with no assigned IDs. Suggested unlocks are the first complete zone torch collection and the first complete dungeon lantern collection respectively. The browser shimmer is a visual test only. In game keep the eyes steady and limit any glint to feather tips. No unlocks or effects have been installed. New game textures require conversion and a full restart.
