@@ -8373,6 +8373,22 @@ end
 -- Where each friend's owl sits: one column in line with him, every owl his size (or, with /owl branch, a row beside
 -- him on one line of branches). Now and then, when grouped and nothing is happening, one flies over to sit with him.
 local VISIT_OUT, VISIT_SIT, VISIT_BACK = 0.9, 4, 0.9
+-- (255) listed under the amethyst arch, a friend's owl and its lines stand on a small card in the arch's own dress
+-- (am_tooltip: night sky, a gold rim) in place of bare words on the world
+local function FriendTag(f, on)
+  if on == (f.tagOn or false) then return end
+  f.tagOn = on
+  if on and f.tag == nil then
+    local K = Owl.look
+    local box = CreateFrame("Frame", nil, f)
+    box:SetPoint("TOPLEFT", f, "TOPLEFT", -7, 5)
+    box:SetPoint("BOTTOM", f, "BOTTOM", 0, -5)
+    box:SetPoint("RIGHT", f.label, "RIGHT", 9, 0)
+    f.tagBox = box
+    f.tag = type(K) == "table" and type(K.Piece) == "function" and K.Piece(f, box, "tooltip", "BACKGROUND", -8) or false
+  end
+  if f.tag then for _, p in ipairs(f.tag) do if on then p:Show() else p:Hide() end end end
+end
 local function PlaceFriend(f, i, w, colDown, e)
   local row = slots.row
   -- every owl is the size of yours. Out of a row they stand in one column in line with him, a small gap between each.
@@ -8430,6 +8446,7 @@ local function PlaceFriend(f, i, w, colDown, e)
   end
   f:SetSize(size, size)
   f:ClearAllPoints()
+  FriendTag(f, boxed and type(Owl.arch) == "table" and Owl.arch.on and true or false)
   if boxed then
     local gap = size * 1.14
     local rowW = size + 6 + math.max(70, w * 1.0)
@@ -8440,8 +8457,10 @@ local function PlaceFriend(f, i, w, colDown, e)
     -- foot and 0.543 above her head (46, 112 and 139 on the art's square, where her own square is 256).
     local AR = Owl.arch
     if type(AR) == "table" and AR.on then
-      if slots.boxUp then f:SetPoint("BOTTOMLEFT", perchFrame, "TOPLEFT", -w * 0.18, w * 0.543 + 5 + (i - 1) * gap + room)
-      else f:SetPoint("TOPLEFT", perchFrame, "BOTTOMLEFT", -w * 0.18, -w * 0.4375 - 5 - (i - 1) * gap - room) end
+      -- (255) on its card now: the card runs 7 past the owl's left and 5 above and below it, and cards stand 6 apart
+      gap = size + 16
+      if slots.boxUp then f:SetPoint("BOTTOMLEFT", perchFrame, "TOPLEFT", -w * 0.18 + 7, w * 0.543 + 9 + (i - 1) * gap + room)
+      else f:SetPoint("TOPLEFT", perchFrame, "BOTTOMLEFT", -w * 0.18 + 7, -w * 0.4375 - 9 - (i - 1) * gap - room) end
     elseif slots.boxUp then f:SetPoint("BOTTOMLEFT", perchFrame, "TOPLEFT", x, w * 0.36 + (i - 1) * gap + room)
     else f:SetPoint("TOPLEFT", perchFrame, "BOTTOMLEFT", x, -w * (Owl.trophiesShown and 0.58 or 0.26) - (i - 1) * gap - room) end
   elseif row then f:SetPoint("BOTTOMRIGHT", perchFrame, "BOTTOMLEFT", 2 - (i - 1) * size * 0.9 - room + vx, vy)
@@ -19048,6 +19067,9 @@ local function Fit(f)
   local c = heavy and 30 or 24
   if math.min(w, h) < 140 then c = c * 0.7 end
   local inset = c * (heavy and 0.2 or 0.07)
+  -- (255) the amethyst panel's corners are cut: its art is solid from 13 in along the diagonal (6.5 as drawn), so
+  -- the solid ground starts 6 in and never shows past a corner
+  if k.am then inset = 6 end
   k.fill:ClearAllPoints()
   k.fill:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
   k.fill:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
@@ -19075,11 +19097,39 @@ local function Fit(f)
   e[4]:SetTexCoord(0, 1, uh, 1, 0, 0, uh, 0)
   k.w, k.h = w, h
 end
+-- (255) "windows still wear the old wood frame": with Royal Amethyst and its expansion there, her windows wear the
+-- set's panel (am_tooltip cut as SKIN.window: night sky, a gold rim, a feather at two corners) over a solid deep
+-- indigo, in place of the box's frame and backdrop. OwlHUDDB.menuAmethyst = false gives the old dress back.
+local function Amethyst()
+  local K = Owl.look
+  return OwlHUDDB.menuAmethyst ~= false and type(K) == "table" and type(K.More) == "function" and K.More() and true or false
+end
 local function Wear(f)
   local k = f.owlDress
   local li = Lists()
   local bd, bk = Look()
-  if k.border ~= bd or k.back ~= bk then
+  local am = Amethyst()
+  if am then bd, bk = "amethyst", "amethyst" end
+  if am and k.border ~= bd then
+    k.border, k.back = bd, bk
+    if k.skin == nil then k.skin = Owl.look.Piece(f, f, "window", "BORDER", 5) or false end
+    if k.skin then
+      k.am = true
+      for _, p in ipairs(k.skin) do p:Show() end
+      for i = 1, 4 do k.edge[i]:Hide() k.corner[i]:Hide() end
+      k.wide, k.scene, k.tiles, k.edgeTiles = false, false, false, false
+      if k.fill.SetColorTexture then k.fill:SetColorTexture(0.05, 0.03, 0.12, 0.97) end
+      k.fill:SetAlpha(1)
+      k.dim:SetColorTexture(0, 0, 0, 0)
+      k.w = nil
+    else k.border = nil am = false bd, bk = Look() end      -- the panel could not be made: the old dress
+  end
+  if not am and k.am then
+    k.am = nil
+    if k.skin then for _, p in ipairs(k.skin) do p:Hide() end end
+    for i = 1, 4 do k.edge[i]:Show() k.corner[i]:Show() end
+  end
+  if not am and (k.border ~= bd or k.back ~= bk) then
     k.border, k.back = bd, bk
     k.edgeTiles = true
     for i = 1, 4 do
@@ -19117,6 +19167,10 @@ local function Show(f, on)
   local k = f.owlDress
   if not k then return end
   for _, t in ipairs({ k.fill, k.dim, k.edge[1], k.edge[2], k.edge[3], k.edge[4], k.corner[1], k.corner[2], k.corner[3], k.corner[4] }) do if on then t:Show() else t:Hide() end end
+  if k.am then          -- (255) in the amethyst panel the box's frame stays down
+    for i = 1, 4 do k.edge[i]:Hide() k.corner[i]:Hide() end
+    if k.skin then for _, p in ipairs(k.skin) do if on then p:Show() else p:Hide() end end end
+  end
   -- what the window used to stand on steps aside, and comes back if the dress is taken off
   if f.bg and f.bg.SetAlpha then f.bg:SetAlpha(on and 0 or 1) end
   if f.panel and f.panel.Color then if on then f.panel.Color(0, 0, 0, 0) else f.panel.Color(0.03, 0.03, 0.04, 0.94) end end
@@ -19150,6 +19204,10 @@ ticker:SetScript("OnUpdate", function(_, e)
   end
 end)
 O.defaults.menuDress = true
+O.commands.menuamethyst = function()
+  OwlHUDDB.menuAmethyst = OwlHUDDB.menuAmethyst == false
+  O.Print("her windows in the amethyst panel" .. (OwlHUDDB.menuAmethyst and ": |cff40ff40on|r" or ": |cffff4040off|r, the box's frame and backdrop again."))
+end
 -- once: the windows are given a night sky of their own (he can change it, or /owl menu same to match the box)
 O.On("PLAYER_LOGIN", function()
   if not OwlHUDDB.nightMenuGiven then
@@ -19719,6 +19777,7 @@ if Owl.moreSets and Owl.arch then
   Owl.moreSets[#Owl.moreSets + 1] = { "Her roost", {
     { "Her roost: the amethyst arch", "archtoggle", function() return OwlHUDDB.roostArch ~= false end },
     { "The arch's scenery (click for the next)", "archscene", function() return Owl.arch.NAMES[Owl.arch.Scene()] end },
+    { "Her windows in the amethyst panel", "menuamethyst", function() return OwlHUDDB.menuAmethyst ~= false end },
   } }
 end
 -- ---------- under him: bag room in a number, the hour on a half-dial with the sun or moon riding it, a star for rested ----------
@@ -23552,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 254, 250
+local BUILD, MEDIA_BUILD = 255, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26620,6 +26679,7 @@ do
     xp      = { "xp_track", 1024, 64, 60, 0, 60, 0, 0.39 },
     tooltip = { "tooltip", 512, 256, 48, 40, 48, 40, 0.3 },          -- (247) small boxes: small corners
     cast    = { "cast_track", 512, 32, 24, 0, 24, 0, 0.5 },
+    window  = { "tooltip", 512, 256, 48, 40, 48, 40, 0.5 },      -- (255) her windows: the same panel, cut larger
     compass = { "compass_strip", 1024, 64, 96, 0, 96, 0, 0.47 },    -- (248) a stone and a gold taper at each end
   }
   -- (248) low health, in the set's red chevrons (am_low: a white mask, two chevrons pointing left). One mark for a
@@ -30286,6 +30346,9 @@ do (function()
 -- see-through; off: the other way round.
 local S, D, GAP = 38, 30, 52                       -- a star's size, a diamond's step, a diamond's middle from its pair's
 local GOLD, LILAC = { 1, 0.82, 0.32 }, { 0.72, 0.66, 1 }
+-- (255) Royal Amethyst: "tint idle rims #9160D5" (the art's note); the names, joins and brackets keep the paler lilac
+local VIOLET = { 0.57, 0.38, 0.84 }
+local function Amethyst() local K = Owl.look return type(K) == "table" and K.mn and type(K.art) == "table" and K.art.key == "am" and true or false end
 local GAME_BARS = { "topBar", "leftBar", "rightBar", "bottomBar" }      -- none, LT, RT, both
 -- our eight places: the D-pad's up, right, down, left; then the face buttons' Y, B, A, X (top, right, bottom, left)
 local KEYS = { "PADDUP", "PADDRIGHT", "PADDDOWN", "PADDLEFT", "PAD4", "PAD2", "PAD1", "PAD3" }
@@ -30429,6 +30492,8 @@ local function Dress(b)
   b.dressed = K and K.Ready and K.Ready() or false
   if not b.dressed then return end
   b.back:SetTexture(K.LK .. "badge.tga")
+  -- (255) Royal Amethyst: the set's own controller slot (am_slot_back: a dark disc in a lilac rim with small lights)
+  if Amethyst() then b.back:SetTexture(K.LK .. "slot_back.tga") end
   if b.back.SetVertexColor then b.back:SetVertexColor(1, 1, 1, 1) end
   b.rim:SetTexture(K.LK .. "ring.tga")
   -- (234) Midnight: each button sits in a star socket (mn_star: a ring with four points and four small lights). Its
@@ -30526,9 +30591,44 @@ for n = 1, 4 do
   B.sets[n] = g
 end
 
+-- (255) Royal Amethyst: each named set's bracket is the set's own (am_bracket, a white mask: a corner tick, a line, a
+-- small stud at the end beside the name), in three pieces a side so only the line stretches. On the art the line is
+-- 22.5 down of 32 and the ticks start 5 down; drawn at half size (0.7 for the large set) the tick is as long as the
+-- drawn one was. The drawn lines stand down. Made once her pictures are known to be there.
+local function ArtBrackets()
+  if B.brackets ~= nil then return end
+  local K = Owl.look
+  if not (type(K) == "table" and K.Ready and K.Ready()) then return end
+  B.brackets = Amethyst()
+  if not B.brackets then return end
+  for n = 2, 4 do
+    local g = B.sets[n]
+    if g and g.label then
+      local y, x, gap = -(D + S / 2 + 16), GAP + D + S / 2, n == 4 and 44 or 20
+      local sc = n == 4 and 0.7 or 0.5
+      local top, foot = y + 22.5 * sc, y - 9.5 * sc
+      local art = {}
+      local function piece(u0, u1, x0, x1)
+        local t = g:CreateTexture(nil, "BACKGROUND")
+        t:SetTexture(K.LK .. "bracket.tga")
+        if t.SetTexCoord then t:SetTexCoord(u0 / 256, u1 / 256, 0, 1) end
+        t:SetPoint("TOPLEFT", g, "CENTER", x0, top)
+        t:SetPoint("BOTTOMRIGHT", g, "CENTER", x1, foot)
+        art[#art + 1] = t
+      end
+      local cw, sw = 18 * sc, 13 * sc                     -- the corner's width and the stud's, as drawn
+      piece(2, 20, -x - 1, -x - 1 + cw) piece(20, 80, -x - 1 + cw, -gap - sw) piece(80, 93, -gap - sw, -gap)
+      piece(162, 175, gap, gap + sw) piece(175, 235, gap + sw, x + 1 - cw) piece(235, 253, x + 1 - cw, x + 1)
+      rawset(g, "art", art)
+      for _, line in ipairs(g.bracket) do pcall(line.Hide, line) end
+    end
+  end
+end
 -- sizes and brightness for the set that is held (1: none)
 local function Light()
   local held = B.active
+  ArtBrackets()
+  local idle = Amethyst() and VIOLET or LILAC
   for n = 1, 4 do
     local set, g = SETS[n], B.sets[n]
     local on = n == held and n ~= 1
@@ -30549,7 +30649,9 @@ local function Light()
     for i, b in ipairs(g.stars) do
       local letter = on and LETTER[i] or nil
       if b.rim.SetVertexColor then
-        if letter then b.rim:SetVertexColor(letter[2], letter[3], letter[4], 1) else b.rim:SetVertexColor(c[1], c[2], c[3], 1) end
+        if letter then b.rim:SetVertexColor(letter[2], letter[3], letter[4], 1)
+        elseif on then b.rim:SetVertexColor(c[1], c[2], c[3], 1)
+        else b.rim:SetVertexColor(idle[1], idle[2], idle[3], 1) end
       end
       b.key:SetShown(letter ~= nil)
       b.keyDot:SetShown(letter ~= nil)
@@ -30560,6 +30662,8 @@ local function Light()
     end
     if g.label then g.label:SetTextColor(c[1], c[2], c[3], on and 1 or 0.9) end
     for _, line in ipairs(g.bracket) do pcall(line.SetColorTexture, line, c[1], c[2], c[3], on and 1 or 0.6) end
+    local art = rawget(g, "art")
+    if art then for _, t in ipairs(art) do if t.SetVertexColor then t:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.8) end end end
   end
 end
 

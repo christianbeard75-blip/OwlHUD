@@ -17,6 +17,20 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 255 (Claude): "1234 and then well go from there" of my list of touch-ups. 254 SEEN first ("look it works"):
+  Chess under the arch, coin and bag room on the plate while mounted, the market coin gone, and her remark box in
+  the amethyst panel beside the arch. (1) ZONE NAME TWICE: not the game's line but the classic look's own older
+  card (Classic.lua, yellow, 190 above the middle); it now stands down while her title cards are on
+  (`titleCards ~= false and fancy`). Classic.lua changed on the PC too. (2) CONTROLLER BAR, Royal Amethyst only:
+  each slot's disc is `am_slot_back`; idle sockets are tinted the art's #9160D5 (`VIOLET`; names, joins and
+  brackets keep lilac); each named set's bracket is `am_bracket` in three pieces a side (`ArtBrackets`,
+  `rawget(g, "art")`, the drawn lines hidden). The stars were already the set's (`am_star`): my "still the old
+  pale style" to him overstated it. (3) FRIEND'S OWL: listed under the arch it stands on a card (`FriendTag`,
+  `am_tooltip` through K.Piece on a box round the owl and its label); cards 6 apart. (4) WINDOWS: with
+  `K.More()` and `menuAmethyst ~= false` the eight dressed windows wear SKIN `window` (am_tooltip at 0.5) over a
+  solid indigo 6 in, the box's edges and corners hidden (`k.am`, `k.skin`); Settings line in "Her roost",
+  `/owl menuamethyst`. Rigs: padbar reports slot and bracket pieces; new `tests/harness-windows.py`. NOT yet
+  seen in the game: any of 255. The thin blue line beside a friend's name was not found in the code.
 - 254 (Claude), 22 Dec evening: "look friend owl in weird place and when im on horse id like to see my bag space
   and stuff still also we can remove the owl market coin for now". Seen on a screenshot (mounted, Nel flying in
   the arch): Chess's owl and its three lines lay across the arch's foot, and the plate was empty. (1) `PlaceFriend`,

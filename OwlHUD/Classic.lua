@@ -418,6 +418,9 @@ end
 local lastZone
 O.On("ZONE_CHANGED_NEW_AREA", function()
   if not OwlHUDDB.classic then return end
+  -- (255) "zone name shows twice" (seen 22 Dec: her title card, and this older card in yellow under it): while her
+  -- title cards are on, this one stands down
+  if OwlHUDDB.titleCards ~= false and OwlHUDDB.fancy then return end
   local zone = GetRealZoneText and GetRealZoneText() or nil
   if zone and zone ~= "" and zone ~= lastZone then
     lastZone = zone

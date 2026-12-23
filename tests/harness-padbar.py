@@ -111,7 +111,7 @@ O.commands.padbar("off") run(2)
 P("  and off again: the game's own bar alpha=" .. GamepadMainActionBarFrame._alpha)
 O.commands.padbar("")
 for _, m in ipairs(said) do P("chat: " .. m:sub(1, 400)) end
-P("midnight art: " .. tostring(Owl.look.mn == true) .. "   a button's rim picture: " .. tostring(rawget(B.sets[2].stars[5].rim, "_tex")))
+P("midnight art: " .. tostring(Owl.look.mn == true) .. "   a button's rim picture: " .. tostring(rawget(B.sets[2].stars[5].rim, "_tex")) .. "   its slot: " .. tostring(rawget(B.sets[2].stars[5].back, "_tex")) .. "   bracket pieces LT " .. tostring(rawget(B.sets[2], "art") and #rawget(B.sets[2], "art")) .. ", LT+RT " .. tostring(rawget(B.sets[4], "art") and #rawget(B.sets[4], "art")) .. ", no trigger " .. tostring(rawget(B.sets[1], "art") and #rawget(B.sets[1], "art")) .. "   first piece: " .. tostring(rawget(B.sets[2], "art") and rawget(rawget(B.sets[2], "art")[1], "_tex")))
 P("errors: " .. #errors .. (errors[1] and ("  " .. errors[1]) or ""))
 return table.concat(out, "\n")
 '''))
