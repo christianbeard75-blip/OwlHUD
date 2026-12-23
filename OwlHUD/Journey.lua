@@ -142,25 +142,46 @@ local function UpdateXP(e)
     xpBar:SetSize(300, 11)
     xpBar:SetStatusBarColor(0.68, 0.35, 1, 1)
     -- (257) "the xp bar i cant tell where it ends" (seen 22 Dec: the part still to earn was as dark as the plate it
-    -- lies on, so the bar seemed to stop at the rested stripe). The whole length now has a trough of lighter indigo
-    -- under it, a gold mark stands at its far end (a full level), and three faint marks stand at the quarters.
+    -- lies on, so the bar seemed to stop at the rested stripe). The whole length has a trough of lighter indigo.
+    -- (258) "more of segmented look maybe deeper line", then of four mock-ups "i like C maybe with studs at beginning
+    -- and end to signify": ten raised blocks (a deep cut at every tenth, a lit edge on its right and a shaded one on
+    -- its left, a soft shine along the top of what is earned), and the set's gold star (am_star_mark) standing at
+    -- the start and at the end of the bar. The plain gold end line and the quarter marks of 257 are gone.
     xpBar.bg:SetColorTexture(0.2, 0.14, 0.4, 0.95)
     xpBar.bg:SetAlpha(1)
     if not xpBar.marks then
       xpBar.marks = {}
-      for i = 1, 4 do
-        local t = xpBar:CreateTexture(nil, "OVERLAY", nil, -1)
-        if i == 4 then
-          t:SetColorTexture(1, 0.82, 0.35, 0.95)
-          t:SetSize(2, 17)
-          t:SetPoint("CENTER", xpBar, "RIGHT", 0, 0)
-        else
-          t:SetColorTexture(0.85, 0.75, 1, 0.3)
-          t:SetSize(1, 11)
-          t:SetPoint("CENTER", xpBar, "LEFT", 75 * i, 0)
-        end
-        xpBar.marks[i] = t
+      local function piece(sub)
+        local t = xpBar:CreateTexture(nil, "OVERLAY", nil, sub)
+        xpBar.marks[#xpBar.marks + 1] = t
+        return t
       end
+      for i = 1, 9 do
+        local cut, lit, dark = piece(-3), piece(-3), piece(-3)
+        cut:SetColorTexture(0.03, 0.02, 0.08, 1)
+        cut:SetSize(2.5, 11)
+        cut:SetPoint("CENTER", xpBar, "LEFT", 30 * i, 0)
+        lit:SetColorTexture(1, 1, 1, 0.24)
+        lit:SetSize(1, 11)
+        lit:SetPoint("LEFT", cut, "RIGHT", 0, 0)
+        dark:SetColorTexture(0, 0, 0, 0.35)
+        dark:SetSize(1, 11)
+        dark:SetPoint("RIGHT", cut, "LEFT", 0, 0)
+      end
+      for _, x in ipairs({ 0, 300 }) do
+        local star = piece(-1)
+        star:SetTexture(K.LK .. "star_mark.tga")
+        star:SetSize(15, 15)
+        star:SetPoint("CENTER", xpBar, "LEFT", x, 0)
+      end
+      pcall(function()
+        local earned = xpBar:GetStatusBarTexture()
+        local shine = piece(-4)
+        shine:SetColorTexture(1, 1, 1, 0.16)
+        shine:SetPoint("TOPLEFT", earned, "TOPLEFT", 0, 0)
+        shine:SetPoint("TOPRIGHT", earned, "TOPRIGHT", 0, 0)
+        shine:SetHeight(2.5)
+      end)
     end
     if xpBar.marksOff then xpBar.marksOff = nil for _, t in ipairs(xpBar.marks) do t:Show() end end
     xpBar.tip:ClearAllPoints()

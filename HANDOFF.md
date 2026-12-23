@@ -17,6 +17,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 258 (Claude): "can it have more of segmented look maybe deeper line ... but make ups for a reload": four
+  mock-ups sent first (`tools/mock-amethyst-xp.py`: A ten blocks, B twenty, C ten raised blocks, D five with
+  studs); he chose "C maybe with studs at beginning and end to signify or some design". Journey.lua: nine deep
+  cuts at the tenths, each with a lit edge to its right and a shaded one to its left, a soft shine along the top
+  of what is earned (anchored to the status bar's own texture), and `am_star_mark` 15 across at the bar's start
+  and end (my pick over plain diamonds; told him). 257's gold end line and quarter marks are gone; its lighter
+  trough stays. He had not reloaded 257 before this. NOT yet seen in the game.
 - 257 (Claude): 256 SEEN ("look"): the wheel is clean, names outside the ring, the lit name gold, the middle
   plate with its gold line. Then "the xp bar i cant tell where it ends": on the expansion's track the part still
   to earn was as dark as the plate (xpBar.bg was clear), so the bar seemed to stop at the rested stripe.
