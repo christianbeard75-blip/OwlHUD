@@ -23611,7 +23611,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 265, 250
+local BUILD, MEDIA_BUILD = 266, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28737,7 +28737,7 @@ do (function()
 -- mouse wheel to scroll for size percent": the box takes the mouse. Dragging it anywhere moves the whole cluster,
 -- in a fight as well; the wheel over it sizes the cluster a twentieth a notch (the row does both: O.cueRow.Drag,
 -- O.cueRow.Size). While the pointer is on it a line under it says so, with the size as a percent.
--- (264) "how do we get cleanse in that box": a place at the far left, beside the Hammer's. Dim, with Cleanse's own
+-- (264) "how do we get cleanse in that box": a place of its own (at the right end, past the seal: 266). Dim, with Cleanse's own
 -- picture faint in it, until a debuff his cure takes off is on him; then the game's own badge for that debuff
 -- stands there in the set's teal ring with CLEANSE under it. That badge is one of her game-drawn rows (Owl.rows,
 -- "boxcure"): the game fills it, so it holds in a fight; and being a guarded frame it is placed out of a fight
@@ -28819,7 +28819,7 @@ local function Build()
   box.sockRing:SetSize(56 * 1.32, 56 * 1.32)
   box.sockRing:SetPoint("CENTER", root, "CENTER", -78, 0)
   K.Tint(box.sockRing, VIOLET, 0.45)
-  -- (264) Cleanse's place, dim: its points are set with the layout (it stands left of the Hammer's, or in its stead)
+  -- (264) Cleanse's place, dim: its points are set with the layout (past the seal, or past the last small circle)
   box.cure = K.Tex(box, "slot_back", "BORDER")
   box.cure:SetSize(56 * 1.12, 56 * 1.12)
   K.Tint(box.cure, { 1, 1, 1 }, 0.55)
@@ -28962,8 +28962,11 @@ function CL.Tick()
   local seal = type(SE) == "table" and type(SE.Docked) == "function" and SE.Docked() and true or false
   local left, right = sock and -129 or -51, seal and (sealX + 55) or (edge + 16)
   local cure = CL.CureWanted() and true or false
-  local cureX = cure and (sock and -156 or -78) or nil
-  if cure then left = cureX - 51 end
+  -- (266) "i like the hammer being last btw cleanse be flipped to the beginning"; asked which order he meant, he
+  -- chose "Hammer left, Cleanse right": Hammer, Judge, the small ones, the seal, Cleanse. So the Hammer's place is
+  -- the far left one again, and Cleanse's stands past the seal at the right end (it had been at the far left).
+  local cureX = cure and (seal and (sealX + 86) or (edge + 49)) or nil
+  if cure then right = cureX + 55 end
   CL.cureX = cureX
   local vit = OwlHUDDB.cueVitals ~= false and type(O.sidesFill) == "function" and type(O.sidesPercent) == "function"
   local key = left .. ":" .. right .. ":" .. tostring(seal) .. ":" .. tostring(vit) .. ":" .. tostring(cureX)
@@ -29081,7 +29084,7 @@ O.commands.cuebanner = function()
 end
 O.commands.cuecleanse = function()
   OwlHUDDB.cueCleanse = not (OwlHUDDB.cueCleanse ~= false)
-  O.Print(OwlHUDDB.cueCleanse and "Cleanse has a place at the left of the box round the cooldowns: it lights teal when there is something to cleanse." or "Cleanse's place in the box is gone: what to cleanse shows left of your character, as before.")
+  O.Print(OwlHUDDB.cueCleanse and "Cleanse has a place at the right end of the box round the cooldowns: it lights teal when there is something to cleanse." or "Cleanse's place in the box is gone: what to cleanse shows left of your character, as before.")
 end
 if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Cooldown area", {
   { "One box round the cooldowns, the Hammer and the seal", "cuebox", function() return OwlHUDDB.cueBox ~= false end },

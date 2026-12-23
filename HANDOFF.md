@@ -17,6 +17,10 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 266 (Claude): "i like the hammer being last btw cleanse be flipped to the beginning". Unclear which ends he
+  meant, so he was asked with three orders to tap; he chose "Hammer left, Cleanse right" (Hammer, Judge, Strike,
+  Consec, Seal, Cleanse). `Owl.cluster`: Cleanse's place is `sealX + 86` (or `edge + 49` with no seal in the box)
+  and the box's right edge 55 past it; the Hammer's place is the far left one again. Not yet seen in his game.
 - 265 (Claude): "Maybe some text over the top that says no seal where that is then command and the other color
   coded but in our style". Owl.lua (`Owl.cluster`): `box.ban`, a plate on the box's top edge (`am_counter` by
   `K.Piece`, new `K.SKIN.banner`; Morpheus 16) naming the seal: COMMAND blue, another seal red, NO SEAL or the
