@@ -17,6 +17,15 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 254 (Claude), 22 Dec evening: "look friend owl in weird place and when im on horse id like to see my bag space
+  and stuff still also we can remove the owl market coin for now". Seen on a screenshot (mounted, Nel flying in
+  the arch): Chess's owl and its three lines lay across the arch's foot, and the plate was empty. (1) `PlaceFriend`,
+  the listed ("boxed") branch: with `Owl.arch.on` the list starts 5 clear of the arch's stone, its left edge on
+  the arch's (-0.18 w; below at -0.4375 w, or above at +0.543 w when `slots.boxUp`). (2) `Status`: the row no
+  longer goes away while she is in the air when the arch is up (the old row still does). (3) The market coin:
+  `OwlHUDDB.marketButton = false` set once (`coinAway = 254`); its Settings line brings it back. On 21 Dec he said
+  "look all good" of 250-253 (screenshot: DEEDS in capitals reads well, the arch right). Rig: harness-roost has
+  the mounted case; the friend's place is not in a rig. NOT yet seen in the game.
 - 253 (Claude): "i cant see debuffs either" (he had just died; screenshot showed no debuff on him at that
   moment). His saved `rows` = on, all unset, "buffs=made debuffs=made target=made; buttons dressed 90", no dress
   error: the rows work, but since 198 the row of every debuff on him was off unless asked for, so anything his

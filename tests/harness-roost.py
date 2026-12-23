@@ -90,6 +90,12 @@ FREE, MONEY = 3, 12345678 Status() S("  three slots left, 1,234 gold: " .. row()
 MONEY = 4321 Status() S("  43 silver: coin '" .. tostring(A.status.coin._text) .. "'  long: " .. tostring(A.coinLong))
 O.commands.archtoggle() tick() Status() S("arch off, the old row: " .. row())
 O.commands.archtoggle() tick() Status() S("arch on again: dial shown " .. tostring(A.status.dial._shown) .. "  coin " .. tostring(A.status.gem._tex))
+-- (254) mounted (she is in the air): the counts stay on the arch's plate, and go with the old row as before
+O.OwlFlying = function() return FLY end
+FLY = true Status() S("(254) in the air, arch up: row shown " .. tostring(A.status._shown) .. " '" .. tostring(A.status.count._text) .. "'")
+O.commands.archtoggle() tick() Status() S("  in the air, arch off: row shown " .. tostring(A.status._shown))
+FLY = false Status() S("  landed, arch off: row shown " .. tostring(A.status._shown))
+O.commands.archtoggle() tick() Status() S("  landed, arch on: row shown " .. tostring(A.status._shown) .. " dial shown " .. tostring(A.status.dial._shown))
 -- (252) where the arch's stone stands, and the answer panel on top of it
 AR.f._left, AR.f._top = 12.7, 666
 local l, r, t, b = AR.Edges()

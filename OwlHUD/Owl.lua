@@ -8434,7 +8434,15 @@ local function PlaceFriend(f, i, w, colDown, e)
     local gap = size * 1.14
     local rowW = size + 6 + math.max(70, w * 1.0)
     local x = w / 2 - rowW / 2
-    if slots.boxUp then f:SetPoint("BOTTOMLEFT", perchFrame, "TOPLEFT", x, w * 0.36 + (i - 1) * gap + room)
+    -- (254) "friend owl in weird place" (seen 22 Dec: Chess lay across the foot of the amethyst arch, higher still
+    -- while mounted, when the row under her was away). With the arch up the list starts clear of the arch's own
+    -- stone, in line with its outer edge: the arch runs 0.18 of her width past her left side, 0.4375 below her
+    -- foot and 0.543 above her head (46, 112 and 139 on the art's square, where her own square is 256).
+    local AR = Owl.arch
+    if type(AR) == "table" and AR.on then
+      if slots.boxUp then f:SetPoint("BOTTOMLEFT", perchFrame, "TOPLEFT", -w * 0.18, w * 0.543 + 5 + (i - 1) * gap + room)
+      else f:SetPoint("TOPLEFT", perchFrame, "BOTTOMLEFT", -w * 0.18, -w * 0.4375 - 5 - (i - 1) * gap - room) end
+    elseif slots.boxUp then f:SetPoint("BOTTOMLEFT", perchFrame, "TOPLEFT", x, w * 0.36 + (i - 1) * gap + room)
     else f:SetPoint("TOPLEFT", perchFrame, "BOTTOMLEFT", x, -w * (Owl.trophiesShown and 0.58 or 0.26) - (i - 1) * gap - room) end
   elseif row then f:SetPoint("BOTTOMRIGHT", perchFrame, "BOTTOMLEFT", 2 - (i - 1) * size * 0.9 - room + vx, vy)
   elseif colDown then f:SetPoint("TOP", perchFrame, "TOP", vx, -step - room + vy)
@@ -19749,7 +19757,10 @@ local function BuildStatus()
 end
 local function Status()
   local up = perchFrame and (perchFrame:IsShown() or (pal and pal:IsShown() and OwlHUDDB.tips and OwlHUDDB.perch))
-  local on = Want("statusRow") and up and not (O.OwlFlying and O.OwlFlying())
+  -- (254) "when im on horse id like to see my bag space and stuff still": the row hung under her and went away
+  -- while she was in the air; on the amethyst arch it is the arch's own plate, which stays, so it stays
+  local arch = type(Owl.arch) == "table" and Owl.arch.on and true or false
+  local on = Want("statusRow") and up and (arch or not (O.OwlFlying and O.OwlFlying()))
   if not on then if A.status then A.status:Hide() end Owl.statusRowShown = false return end
   if not A.status then local ok, err = pcall(BuildStatus) if not ok then Owl.Oops("status row", err) return end end
   local C = _G.C_Container
@@ -20468,6 +20479,9 @@ ticker:SetScript("OnUpdate", function(_, e)
   if slow < 0.3 then return end
   slow = 0
   local up = perchFrame and (perchFrame:IsShown() or (pal and pal:IsShown())) and OwlHUDDB.tips and OwlHUDDB.perch
+  -- (254) "we can remove the owl market coin for now": switched off once, here; its own line in Settings
+  -- ("marketbutton") brings it back, and the market itself still opens from the Roost
+  if OwlHUDDB.coinAway ~= 254 then OwlHUDDB.coinAway = 254 OwlHUDDB.marketButton = false end
   local on = OwlHUDDB.marketButton ~= false and OwlHUDDB.fancy and up and type(_G.Auctionator) == "table"
   if not on then if btn then btn:Hide() if btn.big then btn.big:Hide() end btn.hoverT = nil end return end
   if not btn then local ok, err = pcall(Build) if not ok then Owl.Oops("market button", err) return end end
@@ -23538,7 +23552,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 253, 250
+local BUILD, MEDIA_BUILD = 254, 250
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
