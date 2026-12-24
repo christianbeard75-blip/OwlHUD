@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 275, 273
+local BUILD, MEDIA_BUILD = 276, 273
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28226,15 +28226,16 @@ local function AurasHidden()
   return false
 end
 local function ReadSeal()
-  if AurasHidden() or not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return false end
+  -- (276) S.read: the last look at the buffs was a real one (the plate's "no seal" between fights leans on it)
+  if AurasHidden() or not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then S.read = false return false end
   for i = 1, 40 do
     local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
     if not ok or not aura then break end
     local name = aura.name
-    if Secret(name) then return false end
-    if type(name) == "string" and name:find("^Seal of ") then S.active = name return true end
+    if Secret(name) then S.read = false return false end
+    if type(name) == "string" and name:find("^Seal of ") then S.active, S.read = name, true return true end
   end
-  S.active = nil
+  S.active, S.read = nil, true
   return true
 end
 
@@ -29244,7 +29245,7 @@ local function Build()
   end
   -- (265) the seal's plate, over everything of the row
   K.SKIN.banner = { "counter", 256, 64, 40, 0, 40, 0, 28 / 64 }
-  box.ban = CreateFrame("Frame", nil, box)
+  box.ban = CreateFrame("Frame", nil, root)          -- (276) the row's child, not the box's: it stands between fights too, when the box is away
   box.ban:SetSize(170, 28)
   if type(lv) == "number" and box.ban.SetFrameLevel then pcall(box.ban.SetFrameLevel, box.ban, lv + 3) end
   box.ban.skin = K.Piece(box.ban, box.ban, "banner", "BACKGROUND")
@@ -29292,7 +29293,24 @@ local function Off()
   CL.cureX, CL.cureKey = nil, nil
   if type(Owl.rows) == "table" and type(Owl.rows.BoxCure) == "function" then pcall(Owl.rows.BoxCure) end      -- its badge goes with the box
   if type(O.cueRow) == "table" then O.cueRow.boxed, O.cueRow.vitals, O.cueRow.banner = false, false, false end
-  if box then box:Hide() end
+  if box then box:Hide() if box.ban then box.ban:Hide() end end
+end
+-- (276) "i dont see no seal give me a no seal": he stood in a dungeon between fights, no seal on, nothing targeted,
+-- and nothing said so: the box and its plate come up only in a fight or with something to attack targeted. Now the
+-- plate stands on its own in the box's place whenever there is no seal on him and the box is away: the larger plate,
+-- NO SEAL in red, steady, with no glow and no beat (those are for a fight or a target, when it is urgent). Not in a
+-- town or inn (resting), on a mount or a flight, or dead; and only when the buffs could really be read.
+-- /owl sealidle, Settings.
+function CL.IdleSeal(SE)
+  if OwlHUDDB.sealIdle == false then return false end
+  if type(SE) ~= "table" or SE.active ~= nil or SE.read ~= true or SE.combat or SE.demoUntil then return false end
+  local function yes(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, v = pcall(fn, ...)
+    return ok and Plain(v) and true or false
+  end
+  if yes(UnitIsDeadOrGhost, "player") or yes(IsResting) or yes(UnitOnTaxi, "player") or yes(IsMounted) then return false end
+  return true
 end
 function CL.Tick()
   if not CL.Can() then
@@ -29350,9 +29368,11 @@ function CL.Tick()
   -- (265) the seal's plate: on the top edge, over the box's middle
   local ban = OwlHUDDB.cueBanner ~= false and type(SE) == "table" and SE.ready == true and not (type(OwlHUDDB.seals) == "table" and OwlHUDDB.seals.on == false)
   row.banner = ban and true or false
-  if ban then
+  local idle = ban and not row.shown and CL.IdleSeal(SE) and true or false          -- (276) no seal, between fights
+  if ban and (row.shown or idle) then
     local say, r, g, b, beat = "NO SEAL", 1, 0.3, 0.28, false
-    if row.sealText then say, beat = row.sealText, true
+    if idle then say = "NO SEAL"
+    elseif row.sealText then say, beat = row.sealText, true
     elseif type(SE.active) == "string" then
       say = (SE.active:gsub("^Seal of ", "")):upper()
       if SE.active == "Seal of Command" then r, g, b = 0.5, 0.76, 1 else r, g, b = 1, 0.45, 0.36 end
@@ -29360,14 +29380,15 @@ function CL.Tick()
     -- (275) "its not saying no seal": it said it, sixteen points high and at the low point of its beat. While the
     -- plate warns (NO SEAL, or the row's SEAL?) it is a quarter larger, its letters a brighter red, a red glow round
     -- it, and it always beats; with a seal up it is the calm plate it was.
-    local warn = (row.sealText ~= nil or type(SE.active) ~= "string") and true or false
-    if warn then r, g, b, beat = 1, 0.24, 0.18, true end
-    if warn ~= box.ban.warn then
-      box.ban.warn = warn
+    local warn = (idle or row.sealText ~= nil or type(SE.active) ~= "string") and true or false
+    if warn then r, g, b, beat = 1, 0.24, 0.18, not idle end
+    local look = warn and (idle and "calm" or "loud") or false          -- (276) calm: the large plate, steady, no glow
+    if look ~= box.ban.warn then
+      box.ban.warn = look
       box.ban.say = nil
       box.ban:SetSize(warn and 214 or 170, warn and 34 or 28)
       pcall(box.ban.text.SetFont, box.ban.text, "Fonts\\MORPHEUS.TTF", warn and 21 or 16, "OUTLINE")
-      if box.ban.glow then if warn then box.ban.glow:Show() else box.ban.glow:Hide() end end
+      if box.ban.glow then if look == "loud" then box.ban.glow:Show() else box.ban.glow:Hide() end end
     end
     if say ~= box.ban.say then
       box.ban.say = say
@@ -29441,6 +29462,10 @@ O.commands.cuebanner = function()
   OwlHUDDB.cueBanner = not (OwlHUDDB.cueBanner ~= false)
   O.Print(OwlHUDDB.cueBanner and "the seal is named on a plate over the box: COMMAND in blue, another seal in red, NO SEAL in bright red." or "the plate over the box is gone: NO SEAL is the plain red line again, the seal's name under its circle.")
 end
+O.commands.sealidle = function()
+  OwlHUDDB.sealIdle = not (OwlHUDDB.sealIdle ~= false)
+  O.Print(OwlHUDDB.sealIdle and "NO SEAL stands where the box comes up whenever you have no seal on, between fights too (not in towns, on a mount or on a flight)." or "NO SEAL is said only in a fight or with something to attack targeted, as before.")
+end
 O.commands.cuecleanse = function()
   OwlHUDDB.cueCleanse = not (OwlHUDDB.cueCleanse ~= false)
   O.Print(OwlHUDDB.cueCleanse and "Cleanse has a place at the right end of the box round the cooldowns: it lights teal when there is something to cleanse." or "Cleanse's place in the box is gone: what to cleanse shows left of your character, as before.")
@@ -29450,6 +29475,7 @@ if Owl.moreSets then Owl.moreSets[#Owl.moreSets + 1] = { "Cooldown area", {
   { "Your health and mana in the foot of that box", "cuevitals", function() return OwlHUDDB.cueVitals ~= false end },
   { "A place for Cleanse in that box", "cuecleanse", function() return OwlHUDDB.cueCleanse ~= false end },
   { "The seal named on a plate over that box", "cuebanner", function() return OwlHUDDB.cueBanner ~= false end },
+  { "NO SEAL shown between fights too (not in towns)", "sealidle", function() return OwlHUDDB.sealIdle ~= false end },
 } } end
 end)() end
 

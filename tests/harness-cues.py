@@ -484,6 +484,50 @@ do
     W.seal = nil fire("UNIT_AURA", "player") pump(4)
     line("no seal, a target, no fight")
     if bx.ban.text._text ~= "NO SEAL" or not tostring(seals.ring._tint):find("^1%.00 0%.20 0%.16") then Bad("out of a fight with a target, no seal is not red on both") end
+    -- (276) "i dont see no seal give me a no seal": between fights, nothing targeted
+    S("no seal between fights, nothing targeted:")
+    local function idle(label)
+      local b = bx.ban
+      local up = seen(b)
+      S(("  %-46s"):format(label) .. (up and ("plate SHOWN '%s' %s size %s, %sx%s%s, glow %s"):format(tostring(b.text._text), tostring(b.text._col), tostring(b.text._font), n1(b._w), n1(b._h),
+        b.beat._playing and ", beating" or ", steady", (b.glow and b.glow._shown) and "on" or "off") or "plate hidden") .. "; the box " .. (seen(bx) and "SHOWN" or "hidden"))
+      return up
+    end
+    local b = bx.ban
+    W.target = false pump(4)
+    if not idle("no seal, no fight, nothing targeted") then Bad("no plate between fights") end
+    if b.text._text ~= "NO SEAL" or b._w ~= 214 or b.beat._playing or (b.glow and b.glow._shown) or seen(bx) then Bad("the plate between fights is not the calm large one on its own") end
+    IsResting = function() return true end pump(3)
+    if idle("in a town (resting)") then Bad("it stands in a town") end
+    IsResting = nil IsMounted = function() return true end pump(3)
+    if idle("on a mount") then Bad("it stands on a mount") end
+    IsMounted = nil UnitOnTaxi = function() return true end pump(3)
+    if idle("on a flight") then Bad("it stands on a flight") end
+    UnitOnTaxi = nil pump(3)
+    if not idle("on foot again") then Bad("it did not come back") end
+    O.commands.sealidle() pump(3)
+    if idle("/owl sealidle (off)") then Bad("switched off, it still stands") end
+    O.commands.sealidle() pump(3)
+    if not idle("/owl sealidle (on again)") then Bad("switched on, it does not stand") end
+    W.seal = "Seal of Command" fire("UNIT_AURA", "player") pump(3)
+    if idle("Command put up, nothing targeted") then Bad("with a seal up and nothing targeted the plate stands") end
+    C_Secrets = { ShouldAurasBeSecret = function() return true end }
+    W.seal = nil fire("UNIT_AURA", "player") pump(3)
+    if idle("the buffs cannot be read, no fight") then Bad("it guesses when the buffs cannot be read") end
+    C_Secrets = { ShouldAurasBeSecret = function() return W.combat and true or false end }
+    fire("UNIT_AURA", "player") pump(3)
+    if not idle("the buffs read again: no seal") then Bad("with the buffs read again it does not stand") end
+    W.target = true pump(3)
+    idle("something to attack targeted")
+    if b.text._text ~= "NO SEAL" or not b.beat._playing or not (b.glow and b.glow._shown) or not seen(bx) then Bad("with a target the plate is not the loud one on the box") end
+    fire("PLAYER_REGEN_DISABLED") W.combat = true W.target = false pump(3)
+    idle("a fight, nothing targeted")
+    if not seen(b) or not b.beat._playing then Bad("in a fight the plate is not the loud one") end
+    W.combat = false fire("PLAYER_REGEN_ENABLED") pump(3)
+    O.commands.cuebox() pump(3)
+    if idle("/owl cuebox (the box switched off)") then Bad("with the box switched off the plate stands") end
+    O.commands.cuebox() pump(3)
+    if not idle("/owl cuebox (on again)") then Bad("with the box on again it does not stand") end
     C_Secrets = nil
   end
 end

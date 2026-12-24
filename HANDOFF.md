@@ -21,6 +21,14 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 276 (Claude): "i dont see no seal give me a no seal" (after 275 and a /reload; the screenshot: Maraudon, no
+  fight, nothing targeted, no seal among his buffs, and no box, so no plate: both come up only in a fight or with
+  something to attack targeted). Owl.lua: the plate is the row's child now (not the box's), hidden with the box's
+  switch; `CL.IdleSeal(SE)`: no seal on him, the last look at the buffs a real one (`S.read`, set in `ReadSeal`),
+  no fight, not resting, mounted, on a flight or dead; then the plate stands alone in the box's place: the large
+  one (214x34, 21), NO SEAL in red, steady, no glow ("calm"; the beat and glow stay for a fight or a target).
+  `/owl sealidle`, Settings "NO SEAL shown between fights too (not in towns)", `OwlHUDDB.sealIdle`. Rig: fourteen
+  more steps in `tests/harness-cues.py`. Code only: /reload. 275 and 276 not yet seen in his game.
 - 275 (Claude): "its not saying no seal" (in a fight in Maraudon; the screenshot seconds later: the plate read
   NO SEAL, 16 points and at the low point of its beat, while the seal's circle was blue with Command's picture
   on its corner, and no seal among his buffs). Two things said at once, the large one wrong: the game hides buffs
