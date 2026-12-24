@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 273, 273
+local BUILD, MEDIA_BUILD = 274, 273
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26594,6 +26594,186 @@ do
     else
       O.Print("open mic: |cffff4040off|r.")
     end
+  end
+end
+-- (274) A finer trap for "my UI cleared off". On 23 Dec it went as he switched open mic, and the record above had
+-- nothing: the interface as a whole had not been hidden, made see-through or shrunk. So either pieces of it go, or the
+-- game stalls. This watches a handful of pieces that are up all the time (hers and the game's), from outside the
+-- interface so it runs while that is gone. When most of them go at once it keeps which went and how (hidden, or
+-- see-through), what was going on, what of hers he had just pressed, and who hid hers (three of her own are hooked for
+-- that); and when they are back, how long it lasted. A stall (no frame drawn for 1.5 s) is kept too. And three seconds
+-- after each switch of open mic it keeps how many pieces stand, so that a miss still leaves a trace.
+-- Nothing is shown, hidden, moved or changed by any of it. OwlHUDDB.uiTrap, the last twenty lines.
+do
+  local T = { marks = {}, hid = {}, was = {}, wait = 0, low = 0 }
+  Owl.uiTrap = T
+  T.NAMES = { "OwlHUDPerch", "OwlHUDPadBar", "OwlHUDShortSettings", "OwlHUDShortWheel", "OwlHUDShortEmotes", "OwlHUDChatPlate", "OwlHUDMapPlate",
+    "OwlHUDMapRing", "OwlHUDLife", "ChatFrame1", "Minimap", "MinimapCluster", "PlayerFrame", "ObjectiveTrackerFrame" }
+  T.HOOK = { "OwlHUDPerch", "OwlHUDShortSettings", "OwlHUDShortWheel" }
+  local function Keep(line)
+    if type(OwlHUDDB) ~= "table" then return end
+    if type(OwlHUDDB.uiTrap) ~= "table" then OwlHUDDB.uiTrap = {} end
+    table.insert(OwlHUDDB.uiTrap, 1, date("%m-%d %H:%M:%S") .. " " .. tostring(line):sub(1, 1500))
+    while #OwlHUDDB.uiTrap > 20 do table.remove(OwlHUDDB.uiTrap) end
+  end
+  local function Tenth(n) return floor((Num(n) or 0) * 10 + 0.5) / 10 end
+  function T.Mark(what)
+    table.insert(T.marks, 1, { Now(), what })
+    while #T.marks > 6 do table.remove(T.marks) end
+  end
+  local function Marks()
+    local out, now = {}, Now()
+    for _, m in ipairs(T.marks) do if now - m[1] <= 40 then out[#out + 1] = m[2] .. " " .. Tenth(now - m[1]) .. "s before" end end
+    return #out > 0 and table.concat(out, ", ") or "nothing of hers pressed in the 40s before"
+  end
+  -- how a piece stands: "up", "hidden", "clear" (see-through); nil when there is no such piece or it cannot be told
+  local function State(name)
+    local f = rawget(_G, name)
+    if type(f) ~= "table" or type(f.IsVisible) ~= "function" then return nil end
+    local okV, vis = pcall(f.IsVisible, f)
+    if not okV then return nil end
+    vis = Plain(vis)
+    if vis == nil then return nil end
+    if not vis then return "hidden" end
+    if type(f.GetEffectiveAlpha) == "function" then
+      local okA, a = pcall(f.GetEffectiveAlpha, f)
+      a = okA and Num(Plain(a)) or nil
+      if a and a < 0.05 then return "clear" end
+    end
+    return "up"
+  end
+  -- the pieces counted: those up now, and those that were up a little while ago and are not (while pieces are gone,
+  -- "a little while" does not run out, so a long absence is still one absence)
+  local function Count(held)
+    local up, down, now = {}, {}, Now()
+    for _, name in ipairs(T.NAMES) do
+      local s = State(name)
+      if s == "up" then
+        up[#up + 1] = name
+        T.was[name] = now
+      elseif s and T.was[name] and (held or now - T.was[name] < 20) then
+        down[#down + 1] = name .. " " .. s
+      end
+    end
+    return up, down
+  end
+  -- what was going on, in words
+  local function Around()
+    local bits = {}
+    pcall(function()
+      local okS, shown = pcall(UIParent.IsShown, UIParent)
+      local okA, alpha = pcall(UIParent.GetAlpha, UIParent)
+      local okC, scale = pcall(UIParent.GetEffectiveScale, UIParent)
+      local okW, w = pcall(UIParent.GetWidth, UIParent)
+      bits[#bits + 1] = "the interface itself: shown=" .. tostring(okS and Plain(shown)) .. " alpha=" .. tostring(okA and Plain(alpha)) .. " scale=" .. tostring(okC and Tenth((Num(Plain(scale)) or 0) * 10) / 10)
+        .. " width=" .. tostring(okW and floor(Num(Plain(w)) or 0))
+      if type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) then bits[#bits + 1] = "in a fight" end
+      if type(IsMounted) == "function" and Plain(IsMounted()) then bits[#bits + 1] = "mounted" end
+      if type(UnitOnTaxi) == "function" and Plain(UnitOnTaxi("player")) then bits[#bits + 1] = "on a flight" end
+      if type(InCinematic) == "function" and Plain(InCinematic()) then bits[#bits + 1] = "in a film" end
+      if type(IsInCinematicScene) == "function" and Plain(IsInCinematicScene()) then bits[#bits + 1] = "in a scene" end
+      if type(UnitIsAFK) == "function" and Plain(UnitIsAFK("player")) then bits[#bits + 1] = "away" end
+      bits[#bits + 1] = "open mic " .. (OwlHUDDB.aiOpenMic and "on" or "off")
+      local p = A.pending
+      if p then bits[#bits + 1] = "she was " .. (p.listen and "listening" or (p.beacon and "telling the bridge how things stand" or (p.chip and "making a remark" or "thinking"))) end
+      for _, name in ipairs({ "OwlHUDWheel", "OwlHUDAISettings", "OwlHUDRoost", "OwlHUDOptions", "WorldMapFrame", "GameMenuFrame" }) do
+        local s = State(name)
+        if s == "up" then bits[#bits + 1] = name .. " open" end
+      end
+      local full = type(GetUIPanel) == "function" and GetUIPanel("fullscreen") or nil
+      if type(full) == "table" then
+        local okN, n = pcall(full.GetName, full)
+        bits[#bits + 1] = "whole-screen window: " .. tostring(okN and Plain(n) or "?")
+      end
+    end)
+    return table.concat(bits, "; ")
+  end
+  local function Who()
+    local out, now = {}, Now()
+    for _, name in ipairs(T.HOOK) do
+      local h = T.hid[name]
+      if h and now - h[1] <= 3 then out[#out + 1] = name .. " hidden " .. Tenth(now - h[1]) .. "s ago by: " .. h[2] end
+    end
+    return #out > 0 and (" || " .. table.concat(out, " || ")) or ""
+  end
+  local watch, goneAt, goneWhat = CreateFrame("Frame"), nil, nil
+  watch:SetScript("OnUpdate", function(_, e)
+    e = Num(Plain(e)) or 0
+    -- not while the game is loading, nor in the first seconds after (pieces come and go then, and no frame is drawn)
+    if T.loading or not T.from or Now() < T.from then T.low = 0 return end
+    if e >= 1.5 then Keep("the game stalled for " .. Tenth(e) .. "s (no frame drawn in that time); " .. Marks()) end
+    T.wait = T.wait + e
+    if T.wait < 0.25 then return end
+    T.wait = 0
+    -- an absence of two minutes is no absence: those pieces are simply not up any more, and the count starts afresh
+    if goneAt and Now() - goneAt > 120 then
+      Keep("still gone after 120s (" .. tostring(goneWhat) .. "): counted afresh from here")
+      goneAt, goneWhat, T.low, T.was = nil, nil, 0, {}
+    end
+    local ok, up, down = pcall(Count, goneAt and true or false)
+    if not ok or type(up) ~= "table" then return end
+    local all = #up + #down
+    local low = all >= 4 and #up <= all * 0.4
+    if low and not goneAt then
+      T.low = T.low + 1
+      if T.low >= 2 then          -- two looks running: half a second, not a flicker
+        goneAt = Now() - 0.25
+        goneWhat = #down .. " of " .. all .. " pieces"
+        local okL, line = pcall(function()
+          return "GONE " .. goneWhat .. ": " .. table.concat(down, ", ") .. (#up > 0 and (". Still up: " .. table.concat(up, ", ")) or ". None still up") .. ". " .. Around() .. ". " .. Marks() .. Who()
+        end)
+        Keep(okL and line or ("GONE " .. goneWhat .. " (the rest could not be written: " .. tostring(line) .. ")"))
+      end
+    elseif not low then
+      T.low = 0
+      if goneAt then
+        Keep("BACK after " .. Tenth(Now() - goneAt) .. "s (" .. tostring(goneWhat) .. ")")
+        goneAt, goneWhat = nil, nil
+      end
+    end
+  end)
+  O.On("LOADING_SCREEN_ENABLED", function() T.loading = true end)
+  O.On("LOADING_SCREEN_DISABLED", function() T.loading = nil T.from = Now() + 8 T.was = {} end)
+  -- who hides hers: three pieces of her own that are up all the time (what hid them is held in mind, and written only when most pieces go)
+  O.On("PLAYER_LOGIN", function()
+    T.from = Now() + 15
+    if not (C_Timer and type(C_Timer.After) == "function") then return end
+    pcall(C_Timer.After, 4, function()
+      for _, name in ipairs(T.HOOK) do
+        local f = rawget(_G, name)
+        if type(f) == "table" and type(f.HookScript) == "function" and not T.hid[name] then
+          T.hid[name] = { -999, "" }
+          pcall(f.HookScript, f, "OnHide", function()
+            local stack = type(debugstack) == "function" and tostring(debugstack(2, 14, 0)) or "?"
+            T.hid[name] = { Now(), stack:gsub("%s+", " "):gsub("Interface/AddOns/", ""):sub(1, 420) }
+          end)
+        end
+      end
+    end)
+  end)
+  -- what of hers he pressed, for lining up with what went
+  local mic, listen = O.commands.openmic, A.Listen
+  if type(mic) == "function" then
+    O.commands.openmic = function(...)
+      local before = OwlHUDDB.aiOpenMic and true or false
+      mic(...)
+      local now = OwlHUDDB.aiOpenMic and true or false
+      if now ~= before then
+        local word = "open mic switched " .. (now and "on" or "off")
+        pcall(T.Mark, word)
+        if C_Timer and type(C_Timer.After) == "function" then
+          pcall(C_Timer.After, 3, function()
+            local ok, up, down = pcall(Count, false)
+            if ok and type(up) == "table" then
+              Keep("3s after " .. word .. ": " .. #up .. " of " .. (#up + #down) .. " pieces up" .. (#down > 0 and (" (not up: " .. table.concat(down, ", ") .. ")") or "") .. "; " .. Around())
+            end
+          end)
+        end
+      end
+    end
+  end
+  if type(listen) == "function" then
+    A.Listen = function(...) pcall(T.Mark, "talk pressed") return listen(...) end
   end
 end
 O.commands.aichat = function()

@@ -10,6 +10,10 @@ Newest first. One or two lines each. Both assistants add to this.
 - The whole interface sometimes vanishes for about ten seconds. One capture (Dec 16, 23:47) shows the game's own
   panel manager hiding it because a whole-screen window was shown (`ShowUIPanel`). Who asked is not yet known; build
   168 records the full trail in `OwlHUDDB.uiHid` and `OwlHUDDB.uiGone`. Not OwlHUD's own code.
+  Dec 19, 02:35: four absences in a minute of about 8 s each, whole-screen window `BarberShopFrame` (who shows it is
+  not known). Dec 23, about 23:20: "cleard off my ui when i went open mic", and nothing in either list for it (the
+  only `uiHid` lines are MelloUI's login curtain, `login.Raise`, a third of a second at each login): the interface
+  itself was not hidden, see-through or shrunk that time. Build 274's trap (`OwlHUDDB.uiTrap`) watches pieces.
 - The game's settings file was not saved between Dec 15 and Dec 17 across play sessions: unclean exits, cause unknown.
 - Notices and the pin list are not yet in the night-sky look.
 - `Owl.lua` is one file and should be split into parts (needs a two-step rollout: new files are found only at start).
@@ -17,6 +21,18 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 274 (Claude): "did that weird thing and cleard off my ui when i went open mic": a finer trap, nothing else
+  changed. `Owl.uiTrap` (Owl.lua, after the open mic block): from a frame outside the interface, every quarter
+  second, how fourteen always-up pieces stand (hers and the game's; up, hidden, or see-through by effective
+  alpha). When 60% or more of those lately up are gone for two looks it keeps `GONE n of m: which, how; still up;
+  the interface's own shown/alpha/scale/width; fight, mount, flight, film; open mic; what she was doing; her
+  windows open; whole-screen window; what of hers was pressed in the 40 s before (talk, open mic); who hid her
+  perch and two shortcut buttons (OnHide hooks, debugstack)`, then `BACK after Ns`. Also a stall (no frame for
+  1.5 s), and the count 3 s after each open mic switch. Quiet during loading screens and 15 s after login; an
+  absence over 120 s is closed and counted afresh. `OwlHUDDB.uiTrap`, 20 lines, written at /reload or logout.
+  It shows, hides and changes nothing. Rig: `tests/harness-trap.py` (11 cases, problems: 0). Code only: /reload.
+  Also seen on 23 Dec: the painted Nel (273) in his game, in her arch, Night Warden (he changed her plumage from
+  Cinder that session; `body.p` 6 to 1); the plate reading NO SEAL; no foot ring out of a fight; Emotes button.
 - 273 (Claude): "Nel_Plumes.zip ... real quick this step": ChatGPT's twelve flattened idle paintings of Nel (ten
   in the plumage order, two rare concepts), kept in `art/nel-plumes/`. Its note is clear that this is one step
   (no blink, glances, wings, flight, other eyes; a slimmer head the wardrobe was not cut for; her own pictures
