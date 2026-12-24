@@ -21,6 +21,18 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 275 (Claude): "its not saying no seal" (in a fight in Maraudon; the screenshot seconds later: the plate read
+  NO SEAL, 16 points and at the low point of its beat, while the seal's circle was blue with Command's picture
+  on its corner, and no seal among his buffs). Two things said at once, the large one wrong: the game hides buffs
+  from an addon in a fight, so the counter kept the seal last cast. Owl.lua, seal counter: `S.castAt` at a seal's
+  cast; in the tick, in a fight, when the row has said its plain `NO SEAL` (not `SEAL?`) for 0.6 s and no seal was
+  cast in the last 1.5 s, `S.active = nil` (so the ring, the corner badge and the pips' logic follow). Docked
+  circle with no seal where one is wanted (a fight, or the row warning): ring and glow `S.WARN` red, beating (was
+  a dim violet). Plate while it warns (NO SEAL or SEAL?): 214x34, Morpheus 21, brighter red, a red glow round it,
+  always beating, floor of the beat 0.62 (was 0.45); with a seal up it is the calm 170x28 plate. The row's seal
+  time is still 30 s from a cast seen in a fight (`SEAL_TIME`, HUD.lua, unchanged): if his seals last longer than
+  that the row itself would warn early; not seen so far. Rig: a new part of `tests/harness-cues.py` (eleven
+  steps). Code only: /reload. Not yet seen in his game.
 - 274 (Claude): "did that weird thing and cleard off my ui when i went open mic": a finer trap, nothing else
   changed. `Owl.uiTrap` (Owl.lua, after the open mic block): from a frame outside the interface, every quarter
   second, how fourteen always-up pieces stand (hers and the game's; up, hidden, or see-through by effective

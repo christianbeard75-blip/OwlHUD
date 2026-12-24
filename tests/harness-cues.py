@@ -431,7 +431,63 @@ O.commands.hammer("reset") ham("after /owl hammer reset")
 W.hp = 600 W.usable = false pump(1, 0.09)
 O.commands.hammer("test") pump(1, 0.09) ham("/owl hammer test, nothing to throw it at")
 S("  said: " .. tostring(said[#said - 1]) .. "  ||  " .. tostring(said[#said]))
+-- (275) "its not saying no seal": a seal that runs out in a fight, where the game hides the buffs
+local extra = 0
+do
+  local bx, SE = rawget(_G, "OwlHUDCueBox"), rawget(_G, "OwlSeals")
+  W.hide, W.hp, W.usable, W.target = false, 600, false, true pump(3)
+  -- (only with the box up and the plate on it: without them the row's own red line says it, as it always did)
+  if bx and rawget(bx, "ban") and type(SE) == "table" and seals.ring and type(O.cueRow) == "table" and O.cueRow.boxed and O.cueRow.banner then
+    S("a seal that runs out in a fight, the buffs hidden there:")
+    local function Bad(why) extra = extra + 1 S("  PROBLEM: " .. why) end
+    local function line(label)
+      local b = bx.ban
+      S(("  %-46s"):format(label) .. ("plate '%s' %s size %s, %sx%s%s, glow %s; circle's ring %s; corner badge %s; the counter's seal: %s"):format(tostring(b.text._text), tostring(b.text._col), tostring(b.text._font),
+        n1(b._w), n1(b._h), b.beat._playing and ", beating" or "", (b.glow and b.glow._shown) and "on" or "off", tostring(seals.ring._tint), (seals.tag and seals.tag._shown) and "shown" or "hidden", tostring(SE.active)))
+    end
+    C_Secrets = { ShouldAurasBeSecret = function() return W.combat and true or false end }
+    W.hide, W.hp, W.usable = false, 600, false
+    W.combat = false fire("PLAYER_REGEN_ENABLED") W.target = true W.seal = "Seal of Command" fire("UNIT_AURA", "player") pump(4)
+    line("Command up, a target, no fight yet")
+    if SE.active ~= "Seal of Command" or bx.ban.text._text ~= "COMMAND" or bx.ban._w ~= 170 or (bx.ban.glow and bx.ban.glow._shown) then Bad("the calm plate is not as it was") end
+    fire("PLAYER_REGEN_DISABLED") W.combat = true pump(4)
+    line("the fight begins")
+    if bx.ban.text._text ~= "COMMAND" then Bad("the plate changed as the fight began") end
+    W.seal = nil now = now + 26 pump(2)
+    line("its time is up: the first quarter second")
+    if SE.active ~= "Seal of Command" then Bad("taken off at the first look (a seal just cast could be lost so)") end
+    if bx.ban.text._text ~= "NO SEAL" or bx.ban._w ~= 214 or not bx.ban.beat._playing or not (bx.ban.glow and bx.ban.glow._shown) then Bad("the plate does not warn at once") end
+    pump(8)
+    line("a second on")
+    if SE.active ~= nil then Bad("the counter still holds the seal that ran out") end
+    if seals.tag and seals.tag._shown then Bad("the seal's picture is still on the corner") end
+    if not tostring(seals.ring._tint):find("^1%.00 0%.20 0%.16") then Bad("the circle's ring is not the warning red: " .. tostring(seals.ring._tint)) end
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 20375) pump(1)
+    line("Command cast in the fight: the first look")
+    if SE.active ~= "Seal of Command" then Bad("the cast was not taken") end
+    pump(12)
+    line("a second and a half on")
+    if SE.active ~= "Seal of Command" or bx.ban.text._text ~= "COMMAND" or bx.ban._w ~= 170 or bx.ban.beat._playing or (bx.ban.glow and bx.ban.glow._shown) then Bad("the fresh seal was lost, or the plate still warns") end
+    if not (seals.tag and seals.tag._shown) then Bad("the fresh seal's picture is not on the corner") end
+    now = now + 31 pump(10)
+    line("thirty-one seconds on, no new cast")
+    if SE.active ~= nil or bx.ban.text._text ~= "NO SEAL" then Bad("the second running-out was missed") end
+    -- a game that hides the casts: the row only asks (SEAL?), and the counter keeps what it knows
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 20375) pump(3)
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, { secret = true }) now = now + 31 pump(10)
+    line("casts hidden by the game, its time up")
+    if SE.active ~= "Seal of Command" then Bad("with casts hidden the seal was taken off on a guess") end
+    if bx.ban.text._text ~= "SEAL?" or bx.ban._w ~= 214 or not bx.ban.beat._playing then Bad("the unsure SEAL? is not on the warning plate") end
+    W.combat = false fire("PLAYER_REGEN_ENABLED") W.seal = "Seal of Command" fire("UNIT_AURA", "player") pump(4)
+    line("the fight over, Command read from the buffs")
+    if SE.active ~= "Seal of Command" or bx.ban.text._text ~= "COMMAND" or bx.ban._w ~= 170 then Bad("after the fight the plate is not calm again") end
+    W.seal = nil fire("UNIT_AURA", "player") pump(4)
+    line("no seal, a target, no fight")
+    if bx.ban.text._text ~= "NO SEAL" or not tostring(seals.ring._tint):find("^1%.00 0%.20 0%.16") then Bad("out of a fight with a target, no seal is not red on both") end
+    C_Secrets = nil
+  end
+end
 local errs = 0 for _, m in ipairs(said) do if m:find("ERROR") or m:find("stopped") or m:find("turned off") then errs = errs + 1 S("  PROBLEM: " .. m) end end
-S("problems: " .. errs)
+S("problems: " .. (errs + extra))
 return table.concat(out, "\n")
 '''))

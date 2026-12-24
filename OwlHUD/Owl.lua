@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 274, 273
+local BUILD, MEDIA_BUILD = 275, 273
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -28275,7 +28275,7 @@ end
 function S.Cast(spellID)
   if Secret(spellID) then S.secretCasts = S.secretCasts + 1 return end
   local name = SpellName(spellID)
-  if name and name:find("^Seal of ") then S.active = name end
+  if name and name:find("^Seal of ") then S.active, S.castAt = name, Now() end
 end
 
 -- what to tell him: the words, and whether they should pulse
@@ -28358,6 +28358,7 @@ f:Hide()
 -- /owl seals reset puts it back in the box.
 local DS = 56
 local BLUE, RED, HOT, IDLE = { 0.35, 0.65, 1 }, { 1, 0.35, 0.28 }, { 1, 0.82, 0.32 }, { 0.57, 0.38, 0.84 }
+S.WARN = { 1, 0.2, 0.16 }          -- (275) no seal: the circle's ring and glow (on S: the main chunk is near its limit of locals)
 -- (264) "how do we get cleanse in that box and my swing timer", and of three drawings for the swing, A ("maybe a
 -- works overall"): the seal's own ring is the swing timer. The game says, as each swing begins, how many seconds it
 -- is to the next (PLAYER_SWING: the seconds, then the hand: 0 main, 1 off, 2 ranged), and its own cooldown sweep
@@ -28543,11 +28544,16 @@ local function Draw()
       f.slot:Show() f.ring:Show() f.plate:Hide()
       f.halo:SetSize(DS * 1.9, DS * 1.9)
       f.halo:ClearAllPoints() f.halo:SetPoint("CENTER", f, "CENTER", 0, 0)
-      K.Tint(f.halo, hot and HOT or col, S.active and (0.3 + 0.1 * S.stacks) or 0)
+      -- (275) no seal where one is wanted (a fight, or the row's own warning up): the circle is red and beats, with a
+      -- red glow behind it, in time with the plate. It was a dim violet, which read as "nothing to say".
+      local none = (not S.active) and (S.combat or (type(O.cueRow) == "table" and O.cueRow.sealText ~= nil)) and true or false
+      local alarm = none and (0.5 + 0.5 * math.abs(math.sin(Now() * 5))) or 0
+      if none then K.Tint(f.halo, S.WARN, 0.55 * alarm) else K.Tint(f.halo, hot and HOT or col, S.active and (0.3 + 0.1 * S.stacks) or 0) end
       -- (264) between a swing and the next the ring under the sweep is dim, so the part that has filled stands out
       local swinging = DB().swing ~= false and f.sweep and S.swingAt and S.swingFor and Now() < S.swingAt + S.swingFor and true or false
       local dim = swinging and 0.36 or 1
-      if not S.active then K.Tint(f.ring, IDLE, 0.6 * dim) elseif hot then K.Tint(f.ring, HOT, beat * dim) else K.Tint(f.ring, col, dim) end
+      if none then K.Tint(f.ring, S.WARN, 0.45 + 0.55 * alarm)
+      elseif not S.active then K.Tint(f.ring, IDLE, 0.6 * dim) elseif hot then K.Tint(f.ring, HOT, beat * dim) else K.Tint(f.ring, col, dim) end
       if f.tag then
         -- which seal: its picture, asked for when the seal changes (nothing when there is none, or no picture)
         if S.active ~= f.tagFor then
@@ -28620,6 +28626,18 @@ driver:SetScript("OnUpdate", function(_, e)
   tick = 0
   if not S.ready then return end
   if S.demoUntil and Now() > S.demoUntil then S.demoUntil = nil S.stacks, S.stored = 0, nil ReadSeal() end
+  -- (275) "its not saying no seal": a seal that runs out in a fight. The game shows no buffs to an addon then, so the
+  -- seal last cast stayed "on" here (the circle blue, its picture on the corner) while the plate over the box said
+  -- NO SEAL, small and beating: two things said at once, and the big one was wrong. The row counts the seal's time
+  -- from its cast; once it has said for over half a second that the seal is gone (its plain NO SEAL, not the unsure
+  -- SEAL? of a game that hides casts), and no seal was cast in the last second and a half, the seal is off here too.
+  -- Out of a fight nothing changes: the buffs are read there.
+  if S.combat and S.active and not S.demoUntil and type(O.cueRow) == "table" and O.cueRow.sealText == "NO SEAL" then
+    S.goneSince = S.goneSince or Now()
+    if Now() - S.goneSince >= 0.6 and Now() - (S.castAt or -100) >= 1.5 then S.active, S.goneSince, S.ranOut = nil, nil, Now() end
+  else
+    S.goneSince = nil
+  end
   -- in a fight, and for three seconds after it: stored copies no longer keep it on the screen for their full fifteen
   -- (/owl unlock moves it along with everything else of hers)
   local free = (S.unlocked or O.unlocked) and true or false
@@ -29236,7 +29254,15 @@ local function Build()
   box.ban.beat = box.ban.text:CreateAnimationGroup()
   box.ban.beat:SetLooping("BOUNCE")
   local ba = box.ban.beat:CreateAnimation("Alpha")
-  ba:SetFromAlpha(0.45) ba:SetToAlpha(1) ba:SetDuration(0.4)
+  ba:SetFromAlpha(0.62) ba:SetToAlpha(1) ba:SetDuration(0.4)
+  -- (275) a red glow round the plate while it warns (under its own picture)
+  pcall(function()
+    box.ban.glow = K.Tex(box.ban, "glow", "BACKGROUND", true, -6)
+    box.ban.glow:SetPoint("CENTER", box.ban, "CENTER", 0, 0)
+    box.ban.glow:SetSize(330, 96)
+    K.Tint(box.ban.glow, { 1, 0.16, 0.12 }, 0.7)
+    box.ban.glow:Hide()
+  end)
   box.ban:Hide()
   -- (263) the box is the handle
   box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -29330,6 +29356,18 @@ function CL.Tick()
     elseif type(SE.active) == "string" then
       say = (SE.active:gsub("^Seal of ", "")):upper()
       if SE.active == "Seal of Command" then r, g, b = 0.5, 0.76, 1 else r, g, b = 1, 0.45, 0.36 end
+    end
+    -- (275) "its not saying no seal": it said it, sixteen points high and at the low point of its beat. While the
+    -- plate warns (NO SEAL, or the row's SEAL?) it is a quarter larger, its letters a brighter red, a red glow round
+    -- it, and it always beats; with a seal up it is the calm plate it was.
+    local warn = (row.sealText ~= nil or type(SE.active) ~= "string") and true or false
+    if warn then r, g, b, beat = 1, 0.24, 0.18, true end
+    if warn ~= box.ban.warn then
+      box.ban.warn = warn
+      box.ban.say = nil
+      box.ban:SetSize(warn and 214 or 170, warn and 34 or 28)
+      pcall(box.ban.text.SetFont, box.ban.text, "Fonts\\MORPHEUS.TTF", warn and 21 or 16, "OUTLINE")
+      if box.ban.glow then if warn then box.ban.glow:Show() else box.ban.glow:Hide() end end
     end
     if say ~= box.ban.say then
       box.ban.say = say
