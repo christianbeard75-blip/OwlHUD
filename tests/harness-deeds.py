@@ -201,14 +201,39 @@ if D.f.body._shown == before or followed ~= 999 then Bad("a left click on the ca
 D.f.card._OnClick(D.f.card, "LeftButton") run(1)
 C_SuperTrack = nil
 
+P("the game's own quest list:")
+local G = CreateFrame("Frame", "ObjectiveTrackerFrame")
+G._alpha, G._prot = 1, false
+G.SetAlpha = function(self, v) self._alpha = v end
+G.IsProtected = function(self) return self._prot end
+G.HookScript = function(self, n, fn) self._hook = fn end
+G.Show = function(self) self._shown = true if self._hook then self._hook(self) end end
+run(1.5)
+P("  hers up: the game's shown=" .. tostring(G._shown) .. " alpha " .. G._alpha)
+if G._shown or G._alpha ~= 0 then Bad("the game's own list stays over hers") end
+G:Show()
+if G._shown then Bad("the game shows its list again and it stays") end
+fight = true G._prot = true G._shown = true G._alpha = 1 run(1.5)
+P("  shown by the game in a fight, protected: shown=" .. tostring(G._shown) .. " alpha " .. G._alpha)
+if not G._shown or G._alpha ~= 0 then Bad("in a fight a protected list is hidden by her code, or is still seen") end
+fight = false run(1.5)
+if G._shown then Bad("after the fight the game's list is not hidden") end
+O.commands.deedstoggle() run(1)
+P("  hers switched off: the game's shown=" .. tostring(G._shown) .. " alpha " .. G._alpha)
+if not G._shown or G._alpha ~= 1 then Bad("hers gone, the game's list is not given back") end
+O.commands.deedstoggle() run(3)
+if G._shown then Bad("hers back, the game's list is not hidden again") end
+ObjectiveTrackerFrame = nil
+
 P("dragged, and put back:")
 D.f.card._OnDragStop() P("  kept: " .. tostring(OwlHUDDB.deeds.pos and (OwlHUDDB.deeds.pos[1] .. "," .. OwlHUDDB.deeds.pos[2])))
 O.commands.deeds("reset") if OwlHUDDB.deeds.pos then Bad("the place was not forgotten") end
 
 P("switched off, and on:")
+local t0 = toggles
 O.commands.deedstoggle() run(3)
 P("  list shown=" .. tostring(D.f._shown) .. "  Questie's tracker on: " .. tostring(Questie.db.profile.trackerEnabled) .. "  flips " .. toggles)
-if D.f._shown or not Questie.db.profile.trackerEnabled or toggles ~= 2 then Bad("switched off, the list stays or Questie's tracker is not back") end
+if D.f._shown or not Questie.db.profile.trackerEnabled or toggles ~= t0 + 1 then Bad("switched off, the list stays or Questie's tracker is not back") end
 O.commands.deedstoggle() run(3)
 if not D.f._shown or Questie.db.profile.trackerEnabled then Bad("switched on again, it does not stand") end
 

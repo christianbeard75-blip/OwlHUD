@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 284, 283
+local BUILD, MEDIA_BUILD = 285, 283
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -34687,14 +34687,47 @@ function D.Theirs(off)
   return "nothing"
 end
 
+-- the game's own quest list (ObjectiveTrackerFrame): out of sight while hers stands. With Questie's list switched off
+-- the game shows its own again, right where hers is (seen in his game, build 284: the two on top of each other). Done
+-- the way Questie itself does it on this game: alpha 0 at once (alpha is never protected), hidden when that is
+-- allowed (not in a fight while the frame is protected), again whenever the game shows it; nothing moved or reparented.
+function D.Game(off)
+  local T = rawget(_G, "ObjectiveTrackerFrame")
+  if type(T) ~= "table" or type(T.SetAlpha) ~= "function" then return "none" end
+  local guarded = false
+  pcall(function() guarded = Fighting() and Plain(T:IsProtected()) and true or false end)
+  if off then
+    if not D.gameHook and type(T.HookScript) == "function" then
+      D.gameHook = true
+      pcall(T.HookScript, T, "OnShow", function() if D.gameOff then O.Try("deeds: the game's list", D.Game, true) end end)
+    end
+    D.gameOff = true
+    pcall(T.SetAlpha, T, 0)
+    if guarded then return "unseen" end
+    local up = false
+    pcall(function() up = Plain(T:IsShown()) and true or false end)
+    if up then pcall(T.Hide, T) end
+    return "hidden"
+  end
+  if not D.gameOff then return "as it was" end
+  if guarded then return nil end                          -- asked again after the fight
+  D.gameOff = nil
+  pcall(T.SetAlpha, T, 1)
+  pcall(T.Show, T)
+  return "given back"
+end
+
 -- ---------- kept going ----------
 function D.Tick(e)
   if not D.Wanted() then
     if D.f and D.shown then D.shown = nil D.f:Hide() end
+    if D.gameOff then pcall(D.Game, false) end
     if DB().took and not Fighting() then pcall(D.Theirs, false) D.theirs = nil end
     return
   end
   D.since = D.since + e
+  D.gameAt = (D.gameAt or 1) + e
+  if D.gameAt >= 1 then D.gameAt = 0 pcall(D.Game, true) end
   if D.theirs == nil then
     D.askAt = (D.askAt or 2) + e
     if D.askAt >= 2 then

@@ -21,6 +21,13 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 285 (Claude): the game's own quest list no longer lies over her Deeds. Seen in his game (build 284, screenshot):
+  with Questie's list switched off the game shows its own `ObjectiveTrackerFrame` again ("All Objectives" /
+  "Quests"), right on top of hers. Owl.lua, her deeds: `D.Game(off)`: alpha 0 at once, hidden when allowed (not
+  in a fight while the frame is protected), again on its OnShow, once a second from the driver; given back (alpha
+  1, shown) when hers is switched off, before Questie's list is given back. The same way Questie's own
+  `QuestieCompat.HideWatchFrame` does it on this game; nothing moved or reparented. Rig: harness-deeds.py
+  (problems: 0). Code only: /reload. Not yet seen in his game. The map line (284) is still to be seen too.
 - 284 (Claude): the way to a quest on the map is back. He: "i lost the ability to get the line to follow on map
   for quest". The line is MelloUI's Route, drawn to the game's followed quest (`C_SuperTrack`); he chose that quest
   by a click on MelloUI's mark on Questie's list (`QuestActs.Follow`), and build 283 switched Questie's list off.
