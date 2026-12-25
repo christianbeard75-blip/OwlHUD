@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 283, 283
+local BUILD, MEDIA_BUILD = 284, 283
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -34409,7 +34409,13 @@ function D.Frame()
   c.compass:SetPoint("RIGHT", c.pointer, "LEFT", -4 * S, 0)
   c.range:Hide() c.pointer:Hide() c.compass:Hide()
   if c.RegisterForClicks then c:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-  c:SetScript("OnClick", function() if D.pin then Flip(D.pin.key) end end)
+  c:SetScript("OnClick", function(self, button)
+    local pin = D.pin
+    if not pin then return end
+    if button ~= "RightButton" then Flip(pin.key) return end
+    if not pin.id then return end
+    if D.Followed() == pin.id then D.Follow(nil) DB().wayOff = true else D.Follow(pin.id) DB().wayOff = nil end
+  end)
   c.medal:SetScript("OnClick", function() if D.pin then Flip(D.pin.key) end end)
   if c.RegisterForDrag then c:RegisterForDrag("LeftButton") end
   c:SetScript("OnDragStart", function() if f.StartMoving then pcall(f.StartMoving, f) end end)
@@ -34476,7 +34482,10 @@ local function Row(i)
   r:SetScript("OnClick", function(self, button)
     local q = self.q
     if not q then return end
-    if button == "RightButton" then Flip(q.key) else DB().pin = q.key D.dirty = true end
+    if button == "RightButton" then Flip(q.key) return end
+    DB().pin = q.key
+    D.dirty = true
+    if q.id then D.Follow(q.id) DB().wayOff = nil end
   end)
   r.medal:SetScript("OnClick", function() if r.q then Flip(r.q.key) end end)
   D.rows[i] = r
@@ -34598,7 +34607,29 @@ function D.Layout()
   D.fight = fight
   f:Show()
 end
--- the compass, the pointer and the yards on the card: only what the game itself says
+-- ---------- the way shown: the game's followed quest ----------
+-- The game keeps one followed ("super-tracked") quest, and whatever draws a way to a quest on the map draws it to that
+-- one (MelloUI's Route: its line and arrow). Before her list he chose it by a click on a mark on Questie's list, which
+-- is switched off now, so her list does it: a click on a row takes that quest in hand AND follows it; a right click on
+-- the card lets the quest in hand go, or follows it again. Nothing of MelloUI's is called: only the game's own.
+function D.Followed()
+  local ST = rawget(_G, "C_SuperTrack")
+  if type(ST) ~= "table" or type(ST.GetSuperTrackedQuestID) ~= "function" then return nil end
+  local ok, id = pcall(ST.GetSuperTrackedQuestID)
+  id = ok and Num(Plain(id)) or nil
+  return id and id > 0 and id or nil
+end
+function D.Follow(id)                                    -- nil: let go
+  local ST = rawget(_G, "C_SuperTrack")
+  if type(ST) ~= "table" or type(ST.SetSuperTrackedQuestID) ~= "function" then return false end
+  local want = Num(id) or 0
+  local call = rawget(_G, "securecallfunction")
+  if type(call) == "function" then call(ST.SetSuperTrackedQuestID, want) else pcall(ST.SetSuperTrackedQuestID, want) end
+  return true
+end
+
+-- the compass, the pointer and the yards on the card: only what the game itself says ("followed" where it is the
+-- game's followed quest and the game gives no yards)
 function D.Bearing()
   local f = D.f
   if not f then return end
@@ -34608,7 +34639,8 @@ function D.Bearing()
     local ok, a, b = pcall(D.Where, pin.id)
     if ok then yards, turn = a, b end
   end
-  if yards or turn then
+  local followed = pin and pin.id and D.Followed() == pin.id
+  if yards or turn or followed then
     c.compass:Show()
     if turn and type(c.pointer.SetRotation) == "function" then
       pcall(c.pointer.SetRotation, c.pointer, turn)
@@ -34618,6 +34650,9 @@ function D.Bearing()
     end
     if yards then
       c.range:SetText(yards >= 1000 and (floor(yards / 100 + 0.5) / 10 .. "k yd") or (floor(yards + 0.5) .. " yd"))
+      c.range:Show()
+    elseif followed then
+      c.range:SetText("followed")
       c.range:Show()
     else
       c.range:SetText("")
@@ -34678,6 +34713,10 @@ function D.Tick(e)
     if fresh then D.scan = D.Scan() end
     D.Layout()
     D.shown = true
+  end
+  if not D.wayAsked and D.shown and D.pin then
+    D.wayAsked = true
+    if DB().pin ~= nil and D.pin.key == DB().pin and D.pin.id and not DB().wayOff and not D.Followed() then D.Follow(D.pin.id) end
   end
   D.Bearing()
 end

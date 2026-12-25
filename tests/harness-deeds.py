@@ -173,6 +173,34 @@ if math.abs(c.pointer._rot or 9) > 0.01 then Bad("the pointer does not follow th
 C_QuestLog.GetQuestsOnMap = function() return {} end run(1)
 if c.compass._shown then Bad("the compass stays when the game no longer says where") end
 
+P("the way shown (the game's followed quest):")
+local followed, sets = 0, 0
+C_SuperTrack = { GetSuperTrackedQuestID = function() return followed end, SetSuperTrackedQuestID = function(id) followed = id sets = sets + 1 end }
+OwlHUDDB.deeds.pin = nil for _, fn in ipairs(hooks.QUEST_LOG_UPDATE) do fn() end run(1)
+if sets ~= 0 then Bad("a quest is followed that he never clicked") end
+local target = D.rows[2].q
+D.rows[2]._OnClick(D.rows[2], "LeftButton") run(1)
+P("  row clicked: " .. tostring(target.title) .. "  in hand: " .. tostring(D.pin.title) .. "  followed id " .. followed .. "  card says '" .. tostring(c.range._text) .. "' compass=" .. tostring(c.compass._shown))
+if followed ~= target.id or D.pin.id ~= target.id then Bad("a click on a row does not follow that quest") end
+if c.range._text ~= "followed" or not c.compass._shown or c.pointer._shown then Bad("the card does not say followed (with no place from the game: no pointer)") end
+D.f.card._OnClick(D.f.card, "RightButton") run(1)
+P("  card right-clicked: followed id " .. followed .. "  kept off: " .. tostring(OwlHUDDB.deeds.wayOff) .. "  compass=" .. tostring(c.compass._shown))
+if followed ~= 0 or c.compass._shown or OwlHUDDB.deeds.wayOff ~= true then Bad("a right click on the card does not let it go") end
+D.wayAsked = nil run(1)
+if followed ~= 0 then Bad("let go by him, it is followed again by itself") end
+D.f.card._OnClick(D.f.card, "RightButton") run(1)
+if followed ~= target.id or OwlHUDDB.deeds.wayOff ~= nil then Bad("a second right click does not follow it again") end
+followed = 0 D.wayAsked = nil run(1)
+P("  after a login with nothing followed: followed id " .. followed)
+if followed ~= target.id then Bad("the quest he took in hand is not followed again after a login") end
+followed = 999 D.wayAsked = nil run(1)
+if followed ~= 999 then Bad("another followed quest was taken over") end
+local before = D.f.body._shown
+D.f.card._OnClick(D.f.card, "LeftButton") run(1)
+if D.f.body._shown == before or followed ~= 999 then Bad("a left click on the card no longer opens its objectives only") end
+D.f.card._OnClick(D.f.card, "LeftButton") run(1)
+C_SuperTrack = nil
+
 P("dragged, and put back:")
 D.f.card._OnDragStop() P("  kept: " .. tostring(OwlHUDDB.deeds.pos and (OwlHUDDB.deeds.pos[1] .. "," .. OwlHUDDB.deeds.pos[2])))
 O.commands.deeds("reset") if OwlHUDDB.deeds.pos then Bad("the place was not forgotten") end

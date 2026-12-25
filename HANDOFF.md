@@ -21,6 +21,14 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 284 (Claude): the way to a quest on the map is back. He: "i lost the ability to get the line to follow on map
+  for quest". The line is MelloUI's Route, drawn to the game's followed quest (`C_SuperTrack`); he chose that quest
+  by a click on MelloUI's mark on Questie's list (`QuestActs.Follow`), and build 283 switched Questie's list off.
+  Owl.lua, her deeds: `D.Follow(id)` / `D.Followed()` (the game's `C_SuperTrack.SetSuperTrackedQuestID` through
+  `securecallfunction`; nothing of MelloUI's is called). A click on a row takes the quest in hand and follows it;
+  a right click on the card lets it go or follows it again (`deeds.wayOff`); the card shows its compass and
+  "followed" where the game gives no yards; once after a login the quest he took in hand is followed again if
+  nothing else is. Rig: harness-deeds.py (problems: 0). Code only: /reload. Not yet seen in his game.
 - Bridge, 12-25 (Claude): her voice can be changed by asking her, and her own is kept. He wants to try other
   ElevenLabs voices and personalities without losing Nel. `Bridge/owl-bridge.js` only (no game change, no build
   number; the bridge was restarted on his PC):
