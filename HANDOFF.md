@@ -21,6 +21,38 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 277 (Claude): the chat box as one piece. On 24 Dec he sent a ChatGPT mock-up (grounds A Original Navy, B
+  Midnight Blue, C Twilight Glass; tabs, the time before each line, a typing row with a "Party" picker and an
+  emote button, the experience bar in the foot; feather wings on both top corners) and asked "is this possible";
+  on 25 Dec "ok back to chat box". Built from the pieces in hand, B by default (he was told so):
+  - Owl.lua, her chat box: the plate's foot goes down round a typing row (46 under the chat) and, with her own
+    experience bar on and the chat in her place, round that too (78 under). `C.Boxed`, `C.boxedXP`,
+    `OwlHUDDB.chat.box`, `/owl chatbox`. Journey.lua: the bar stands at x 120 (was 99) while `chat.boxedXP`.
+  - The typing row `OwlHUDChatRow` (`C.Row`, `C.RowTick`): a pill naming the kind of chat the typing box is set to
+    (read with `GetChatType`, in that kind's colour), a line where the typing box opens, a small round emote button
+    (`C.EmoteFlip`; the Emotes shortcut hides while the row is up unless `shortPos.Emotes` says he placed it). The
+    game's typing boxes are anchored on the line (`C.Boxes`; old points kept and given back). MelloUI's
+    "Input Box On Top" (`Chat.editBoxTop`, default true, it put the box over the tabs) is switched off through
+    `NotifySettingChanged` and given back (`C.TheirSet`, `C.TheirBack`, `chat.theirTop`).
+  - The game's `ChatFrameMenuButton` is laid clear over the pill (`C.MenuButton`), so the click is on the game's
+    own button. Her line's click calls `ChatFrameUtil.OpenChat` only when the pad UI is not up
+    (`MelloUI.Safe.GamepadUI`, else `C_GamePad.IsEnabled`): MelloUI's Chat.lua notes that the chat line opened from
+    an addon's code is the pad UI's in that addon's run. No chat global is written (a tainted global read by the
+    game's chat code could meet secret text in a fight).
+  - The time before each line: CVar `showTimestamps`, switched to the game's `%I:%M ` (or the 24-hour one) only
+    when it is `none`, through MelloUI's `timestamps` switch where there is one; back to `none` when switched off
+    if it is still hers (`chat.stamped`). `/owl chatstamps`.
+  - Grounds: `am_chat_b.tga`, `am_chat_c.tga` made from Royal Amethyst's chat.png by
+    `tools/convert-chat-colours.py` (the dark ground inside recoloured; frame, feathers and stars kept);
+    `K.SKIN.chat_b/chat_c`; found by `marks/art6.ogg` (`artSeen6`). `C.Ground`, `/owl chatground [a|b|c]`.
+    NEW FILES: B and C need the game started afresh (MEDIA_BUILD 277); until then A.
+  - Settings, "Her chat": three more lines. Rig: `tests/harness-chatbox.py` (problems: 0).
+  - Asked of ChatGPT (prompt given to him): `OwlHUD-ChatFrame.zip` with chat_frame.png (1024x512, the winged
+    frame, see-through inside, outer box x 24..1000, y 56..488, detail kept in 300x120 top corners and 64x48
+    bottom corners), chat_stars.png (512x32), chat_picker.png (256x64), preview.png, For-Claude.txt.
+  - Not seen in his game yet. Unknowns to look for: whether the typing box really lies on the line (MelloUI may
+    move it again), whether the game's menu button is there to be clicked (MelloUI may hide it), whether the
+    times show in MelloUI's "minimal" chat view.
 - 276 (Claude): "i dont see no seal give me a no seal" (after 275 and a /reload; the screenshot: Maraudon, no
   fight, nothing targeted, no seal among his buffs, and no box, so no plate: both come up only in a fight or with
   something to attack targeted). Owl.lua: the plate is the row's child now (not the box's), hidden with the box's

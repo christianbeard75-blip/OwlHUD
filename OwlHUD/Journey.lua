@@ -138,7 +138,9 @@ local function UpdateXP(e)
     xpBar.text:SetPoint("LEFT", xpBar, "LEFT", -69, 0)
   end
   if more then
-    xpBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 99, 13)
+    -- (277) inside the chat box's foot it stands 21 further in, so its track is centred under the chat
+    local inBox = O.Owl and O.Owl.chat and O.Owl.chat.boxedXP
+    xpBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", inBox and 120 or 99, 13)
     xpBar:SetSize(300, 11)
     xpBar:SetStatusBarColor(0.68, 0.35, 1, 1)
     -- (257) "the xp bar i cant tell where it ends" (seen 22 Dec: the part still to earn was as dark as the plate it

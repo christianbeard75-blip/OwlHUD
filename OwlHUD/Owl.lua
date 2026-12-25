@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 276, 273
+local BUILD, MEDIA_BUILD = 277, 277
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26914,6 +26914,8 @@ do
   -- Returns the list of its textures (the callers show and hide them as they did their gold lines), or nil.
   K.SKIN = {
     chat    = { "chat", 1024, 512, 300, 84, 180, 40, 0.35 },         -- a header band (tabs), a feather at two corners
+    chat_b  = { "chat_b", 1024, 512, 300, 84, 180, 40, 0.35 },       -- (277) the same panel on a midnight-blue ground,
+    chat_c  = { "chat_c", 1024, 512, 300, 84, 180, 40, 0.35 },       --       and on a ground more than half see-through
     tracker = { "tracker", 512, 512, 160, 84, 170, 40, 0.35 },
     entry   = { "entry", 1024, 64, 44, 0, 44, 0, 0.4 },
     clock   = { "clock", 256, 64, 36, 0, 36, 0, 0.375 },
@@ -27959,7 +27961,9 @@ do
       end, "icon_chat")
       W.EmoteLit()
     end
-    for _, b in pairs(W.short) do b:SetShown(on) end
+    -- (277) the Emotes button steps aside while the chat's typing row has one, unless he has put it somewhere himself
+    local theirs = type(Owl.chat) == "table" and Owl.chat.rowUp and not (type(OwlHUDDB.shortPos) == "table" and type(OwlHUDDB.shortPos.Emotes) == "table")
+    for key, b in pairs(W.short) do b:SetShown(on and not (key == "Emotes" and theirs)) end
   end
   O.On("PLAYER_LOGIN", function() O.Try("shortcuts", W.Shortcuts) end)
   O.commands.shortcuts = function(arg)
@@ -33149,10 +33153,313 @@ function C.TheirTabs(show)
   end
   return "nothing to give back"
 end
+-- (277) The chat box as one piece. He sent a mock-up (three grounds: A Original Navy, B Midnight Blue, C Twilight
+-- Glass; tabs, the time before each line, a typing row with a "Party" picker and an emote button, and the experience
+-- bar in the box's foot) and asked "is this possible", then "ok back to chat box". With the pieces in hand:
+--   the panel reaches down round a typing row and her experience bar (C.Boxed; OwlHUDDB.chat.box, /owl chatbox);
+--   the typing row: a pill naming where the next line goes (Say, Party, Guild ...), a line where the typing box
+--     opens, and a small round emote button (it does what the Emotes button did; that one steps aside unless he has
+--     dragged it somewhere himself). The game's typing box is laid on that line: MelloUI's "Input Box On Top" is
+--     switched off through its own switch for it, and given back with the rest;
+--   the pill is the game's own chat menu button, clear as glass, laid over hers: the click is his, on the game's
+--     button, so what it opens runs as the game's own. (MelloUI's note, its Chat.lua: the game's chat line opened
+--     from an addon's code is the pad UI's in that addon's run. Nothing here opens the chat line from her code while
+--     the game's pad UI is up.)
+--   the time before each line: the game's own Chat Timestamps setting, switched on when it is at None (through
+--     MelloUI's switch for it where there is one), and put back to None with the rest. /owl chatstamps;
+--   the ground: am_chat (A, as it came), am_chat_b and am_chat_c (made from it by tools/convert-chat-colours.py;
+--     new files, so B and C stand from the next start of the game: until then A). /owl chatground.
+-- The winged frame of the mock-up is not in hand yet (asked of ChatGPT on 25 Dec).
+local GROUND = { a = "chat", b = "chat_b", c = "chat_c" }
+local GROUND_NAME = { a = "Original Navy", b = "Midnight Blue", c = "Twilight Glass" }
+function C.Ground()
+  local want = DB().ground
+  if want ~= "a" and want ~= "c" then want = "b" end
+  if want ~= "a" then
+    if C.grounds == nil then
+      local K = Owl.look
+      C.grounds = (K and K.More and K.More() and K.Found and K.Found({ sound = "art6", seen = "artSeen6" })) and true or false
+    end
+    if not C.grounds then return "a", want end
+  end
+  return want, want
+end
+function C.Boxed() return DB().box ~= false and C.plate ~= nil and C.plate.more and true or false end
+-- one of MelloUI's Chat settings, through the switch its own settings page flips; what it was is kept, to give back
+function C.TheirSet(key, want, held)
+  local U = rawget(_G, "MelloUI")
+  if type(U) ~= "table" or type(U.NotifySettingChanged) ~= "function" or type(U.GetModuleDB) ~= "function" then return "no MelloUI" end
+  local ok, db = pcall(U.GetModuleDB, U, "Chat")
+  if not ok or type(db) ~= "table" then return "no such setting" end
+  if db[key] == want then return "already" end
+  if Fighting() then return nil end
+  DB()[held] = { db[key] }
+  pcall(U.NotifySettingChanged, U, "Chat", key, want)
+  return "switched"
+end
+function C.TheirBack(key, held)
+  local was = DB()[held]
+  if type(was) ~= "table" then return "nothing" end
+  if Fighting() then return nil end
+  local U = rawget(_G, "MelloUI")
+  if type(U) == "table" and type(U.NotifySettingChanged) == "function" then pcall(U.NotifySettingChanged, U, "Chat", key, was[1]) end
+  DB()[held] = nil
+  return "given back"
+end
+-- the time before each line (the game's own setting; his own choice of a format is never touched)
+function C.Stamps(on)
+  local d = DB()
+  if type(GetCVar) ~= "function" or type(SetCVar) ~= "function" then return "no setting" end
+  local okV, cur = pcall(GetCVar, "showTimestamps")
+  cur = okV and Plain(cur) or nil
+  if type(cur) ~= "string" then return "cannot read" end
+  local function set(value)
+    local U = rawget(_G, "MelloUI")
+    if type(U) == "table" and type(U.NotifySettingChanged) == "function" then pcall(U.NotifySettingChanged, U, "Chat", "timestamps", value) end
+    local ok2, now = pcall(GetCVar, "showTimestamps")
+    if not (ok2 and Plain(now) == value) then pcall(SetCVar, "showTimestamps", value) end
+  end
+  if on and d.stamps ~= false then
+    if cur ~= "none" then return "already" end
+    local fmt = rawget(_G, "TIMESTAMP_FORMAT_HHMM")
+    fmt = type(fmt) == "string" and fmt or "%I:%M "
+    local okM, mil = pcall(GetCVar, "timeMgrUseMilitaryTime")
+    if okM and Plain(mil) == "1" then
+      local f24 = rawget(_G, "TIMESTAMP_FORMAT_HHMM_24HR")
+      fmt = type(f24) == "string" and f24 or "%H:%M "
+    end
+    set(fmt)
+    d.stamped = fmt
+    return "on"
+  elseif d.stamped then
+    if cur == d.stamped then set("none") end
+    d.stamped = nil
+    return "off"
+  end
+  return "nothing"
+end
+local KIND = { SAY = "Say", YELL = "Yell", PARTY = "Party", PARTY_LEADER = "Party", RAID = "Raid", RAID_LEADER = "Raid", RAID_WARNING = "Warning", GUILD = "Guild", OFFICER = "Officer",
+  WHISPER = "Whisper", BN_WHISPER = "Whisper", INSTANCE_CHAT = "Instance", INSTANCE_CHAT_LEADER = "Instance", CHANNEL = "Channel", EMOTE = "Emote" }
+local function PadUI()
+  local U = rawget(_G, "MelloUI")
+  if type(U) == "table" and type(U.Safe) == "table" and type(U.Safe.GamepadUI) == "function" then
+    local ok, v = pcall(U.Safe.GamepadUI)
+    if ok then return v and true or false end
+  end
+  local G = rawget(_G, "C_GamePad")
+  if type(G) == "table" and type(G.IsEnabled) == "function" then
+    local ok, v = pcall(G.IsEnabled)
+    return ok and Plain(v) and true or false
+  end
+  return false
+end
+function C.EmoteFlip()
+  OwlHUDDB.emoFold = not OwlHUDDB.emoFold and true or nil
+  if Owl.emo and Owl.emo.Refresh then O.Try("emotes", Owl.emo.Refresh) end
+  if type(Owl.wheel) == "table" and type(Owl.wheel.EmoteLit) == "function" then pcall(Owl.wheel.EmoteLit) end
+end
+function C.Row()
+  if C.row then return C.row end
+  local K = Owl.look
+  local r = CreateFrame("Frame", "OwlHUDChatRow", UIParent)
+  r:SetFrameStrata("BACKGROUND")
+  local lv = C.plate and C.plate.GetFrameLevel and C.plate:GetFrameLevel()
+  if type(lv) == "number" and r.SetFrameLevel then pcall(r.SetFrameLevel, r, lv + 2) end
+  r:SetHeight(22)
+  r.lines = {}
+  for i, y in ipairs({ 5, -6 }) do
+    local t = r:CreateTexture(nil, "ARTWORK")
+    t:SetColorTexture(0.55, 0.36, 0.85, 0.55)
+    t:SetHeight(1)
+    t:SetPoint(i == 1 and "BOTTOMLEFT" or "TOPLEFT", r, i == 1 and "TOPLEFT" or "BOTTOMLEFT", -6, y)
+    t:SetPoint(i == 1 and "BOTTOMRIGHT" or "TOPRIGHT", r, i == 1 and "TOPRIGHT" or "BOTTOMRIGHT", 6, y)
+    r.lines[i] = t
+  end
+  -- the pill: where the next line goes
+  r.pick = CreateFrame("Frame", nil, r)
+  r.pick:SetPoint("LEFT", r, "LEFT", 0, 0)
+  r.pick:SetSize(66, 22)
+  r.pick.skin = K.Piece(r.pick, r.pick, "tab_off", "BACKGROUND")
+  r.pick.text = r.pick:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  r.pick.text:SetPoint("LEFT", r.pick, "LEFT", 11, 0)
+  pcall(r.pick.text.SetFont, r.pick.text, "Fonts\\FRIZQT__.TTF", 10.5, "")
+  r.pick.arrow = r.pick:CreateTexture(nil, "OVERLAY")
+  r.pick.arrow:SetTexture(K.LK .. "icon_down.tga")
+  r.pick.arrow:SetSize(9, 9)
+  r.pick.arrow:SetPoint("RIGHT", r.pick, "RIGHT", -9, 0)
+  if r.pick.arrow.SetVertexColor then r.pick.arrow:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 0.95) end
+  -- the line the typing box opens on
+  r.entry = CreateFrame("Button", nil, r)
+  r.entry:SetPoint("LEFT", r, "LEFT", 70, 0)
+  r.entry:SetPoint("RIGHT", r, "RIGHT", -32, 0)
+  r.entry:SetHeight(22)
+  r.entry.skin = K.Piece(r.entry, r.entry, "entry", "BACKGROUND")
+  r.entry.hint = r.entry:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  r.entry.hint:SetPoint("LEFT", r.entry, "LEFT", 11, 0)
+  pcall(r.entry.hint.SetFont, r.entry.hint, "Fonts\\FRIZQT__.TTF", 10, "")
+  r.entry.hint:SetTextColor(0.6, 0.6, 0.82, 0.55)
+  r.entry.hint:SetText("Enter to type")
+  if r.entry.RegisterForClicks then r.entry:RegisterForClicks("LeftButtonUp") end
+  r.entry:SetScript("OnClick", function()
+    -- never from her code while the game's pad UI is up (see above): there Enter is the way, as it always was
+    if PadUI() then return end
+    local U = rawget(_G, "ChatFrameUtil")
+    local open = type(U) == "table" and U.OpenChat or rawget(_G, "ChatFrame_OpenChat")
+    if type(open) == "function" then pcall(open, "", C.front or rawget(_G, "ChatFrame1")) end
+  end)
+  -- the emote button
+  r.emo = CreateFrame("Button", nil, r)
+  r.emo:SetSize(26, 26)
+  r.emo:SetPoint("RIGHT", r, "RIGHT", 2, 0)
+  r.emo.rim = r.emo:CreateTexture(nil, "BACKGROUND")
+  r.emo.rim:SetAllPoints()
+  r.emo.rim:SetTexture(K.LK .. "shortcut.tga")
+  r.emo.icon = r.emo:CreateTexture(nil, "ARTWORK")
+  r.emo.icon:SetPoint("CENTER", r.emo, "CENTER", 0, 0)
+  r.emo.icon:SetSize(15, 15)
+  r.emo.icon:SetTexture(K.LK .. "icon_chat.tga")
+  if r.emo.icon.SetVertexColor then r.emo.icon:SetVertexColor(0.78, 0.66, 1, 1) end
+  if r.emo.RegisterForClicks then r.emo:RegisterForClicks("LeftButtonUp") end
+  r.emo:SetScript("OnClick", function() O.Try("chat emotes", C.EmoteFlip) end)
+  r.emo:SetScript("OnEnter", function(self) self.over = true self.rim:SetTexture(Owl.look.LK .. "shortcut_on.tga") end)
+  r.emo:SetScript("OnLeave", function(self) self.over = nil self.rim:SetTexture(Owl.look.LK .. (self.lit and "shortcut_on.tga" or "shortcut.tga")) end)
+  r:Hide()
+  C.row = r
+  return r
+end
+-- the typing boxes laid on her line (true), or given back where they stood (false)
+local function Points(o)
+  local list = {}
+  pcall(function() for i = 1, o:GetNumPoints() do list[i] = { o:GetPoint(i) } end end)
+  return list
+end
+local function Back(o, list)
+  if type(list) ~= "table" or #list == 0 then return end
+  pcall(o.ClearAllPoints, o)
+  for _, pt in ipairs(list) do pcall(o.SetPoint, o, unpack(pt)) end
+end
+function C.Boxes(on, list)
+  for _, w in ipairs(list or Windows()) do
+    local box = rawget(_G, w.name .. "EditBox")
+    if type(box) == "table" and type(box.SetPoint) == "function" then
+      if on and box.owlRow ~= w.f then
+        if not box.owlWas then
+          local okH, h = pcall(box.GetHeight, box)
+          box.owlWas = { Points(box), okH and Plain(h) or nil }
+        end
+        pcall(box.ClearAllPoints, box)
+        pcall(box.SetPoint, box, "TOPLEFT", w.f, "BOTTOMLEFT", 68, -15)
+        pcall(box.SetPoint, box, "TOPRIGHT", w.f, "BOTTOMRIGHT", -30, -15)
+        pcall(box.SetHeight, box, 28)
+        box.owlRow = w.f
+      elseif not on and box.owlRow then
+        box.owlRow = nil
+        if box.owlWas then
+          Back(box, box.owlWas[1])
+          if type(box.owlWas[2]) == "number" then pcall(box.SetHeight, box, box.owlWas[2]) end
+          box.owlWas = nil
+        end
+      end
+    end
+  end
+end
+-- the game's chat menu button, clear, over her pill (true), or back where it stood (false)
+function C.MenuButton(on)
+  local b = rawget(_G, "ChatFrameMenuButton")
+  if type(b) ~= "table" or type(b.SetPoint) ~= "function" then return false end
+  if on and C.row and not C.menuWas then
+    local okW, w, h = pcall(b.GetSize, b)
+    C.menuWas = { Points(b), okW and Plain(w) or nil, okW and Plain(h) or nil }
+    pcall(b.ClearAllPoints, b)
+    pcall(b.SetPoint, b, "TOPLEFT", C.row.pick, "TOPLEFT", 0, 0)
+    pcall(b.SetPoint, b, "BOTTOMRIGHT", C.row.pick, "BOTTOMRIGHT", 0, 0)
+    return true
+  elseif not on and C.menuWas then
+    Back(b, C.menuWas[1])
+    if type(C.menuWas[2]) == "number" and type(C.menuWas[3]) == "number" then pcall(b.SetSize, b, C.menuWas[2], C.menuWas[3]) end
+    C.menuWas = nil
+    return true
+  end
+  return false
+end
+-- all of the box mode's borrowed things given back (her chat switched off, or /owl chatbox)
+function C.Unbox()
+  if C.row then C.row:Hide() end
+  local was = C.rowUp
+  C.rowUp, C.boxedXP = nil, nil
+  if Fighting() then
+    C.unboxLater = true          -- the typing boxes and the menu button go back when the fight is over (C.Tick)
+  else
+    C.unboxLater = nil
+    C.Boxes(false)
+    C.MenuButton(false)
+    pcall(C.TheirBack, "editBoxTop", "theirTop")
+    C.theirTop = nil
+  end
+  if was and type(Owl.wheel) == "table" and type(Owl.wheel.Shortcuts) == "function" then pcall(Owl.wheel.Shortcuts) end
+end
+-- her typing row kept: where it stands, what the pill says, the buttons under it
+function C.RowTick(front, list)
+  local r = C.Row()
+  if r.front ~= front then
+    r.front = front
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", front, "BOTTOMLEFT", 0, -18)
+    r:SetPoint("TOPRIGHT", front, "BOTTOMRIGHT", 0, -18)
+  end
+  r:Show()
+  if not C.rowUp then
+    C.rowUp = true
+    if type(Owl.wheel) == "table" and type(Owl.wheel.Shortcuts) == "function" then pcall(Owl.wheel.Shortcuts) end
+  end
+  -- MelloUI's "Input Box On Top", asked every three seconds until it answers; then the typing boxes are laid
+  if C.theirTop == nil then
+    C.topAt = (C.topAt or 25) + 1
+    if C.topAt >= 30 then
+      C.topAt = 0
+      local okS, did = pcall(C.TheirSet, "editBoxTop", false, "theirTop")
+      if okS and did then C.theirTop = did end
+    end
+  elseif not Fighting() then
+    C.Boxes(true, list)
+    if not C.menuWas then C.MenuButton(true) end
+  end
+  if C.menuWas then Alpha(rawget(_G, "ChatFrameMenuButton"), 0) end
+  -- the pill's word, in that kind of chat's colour
+  local name = nil
+  for _, w in ipairs(list) do if w.f == front then name = w.name end end
+  local box = name and rawget(_G, name .. "EditBox") or nil
+  local kind = "SAY"
+  if type(box) == "table" then
+    local okK, v
+    if type(box.GetChatType) == "function" then okK, v = pcall(box.GetChatType, box)
+    elseif type(box.GetAttribute) == "function" then okK, v = pcall(box.GetAttribute, box, "chatType") end
+    v = okK and Plain(v) or nil
+    if type(v) == "string" and v ~= "" then kind = v end
+    -- typing: her resting line's hint steps aside
+    local okS, shown = pcall(box.IsShown, box)
+    local typing = okS and Plain(shown) and true or false
+    if typing ~= r.typing then r.typing = typing if typing then r.entry.hint:Hide() else r.entry.hint:Show() end end
+  end
+  if kind ~= r.kind then
+    r.kind = kind
+    r.pick.text:SetText(KIND[kind] or (kind:sub(1, 1) .. kind:sub(2):lower()))
+    local info = rawget(_G, "ChatTypeInfo")
+    info = type(info) == "table" and info[kind] or nil
+    local cr, cg, cb = type(info) == "table" and Plain(info.r) or nil, type(info) == "table" and Plain(info.g) or nil, type(info) == "table" and Plain(info.b) or nil
+    if type(cr) == "number" and type(cg) == "number" and type(cb) == "number" then r.pick.text:SetTextColor(cr, cg, cb) else r.pick.text:SetTextColor(0.9, 0.88, 1) end
+  end
+  local lit = not OwlHUDDB.emoFold
+  if lit ~= r.emo.lit then
+    r.emo.lit = lit
+    if not r.emo.over then r.emo.rim:SetTexture(Owl.look.LK .. (lit and "shortcut_on.tga" or "shortcut.tga")) end
+  end
+end
 function C.Tick()
   local on = Wanted() and not Loaded(THEIRS)
   if not on then
     if C.dressed then C.Undress() end
+    if C.unboxLater and not Fighting() then C.Unbox() end
     return
   end
   if not C.faintWas then O.Try("her chat tabs shown", C.Tabs2, true) end
@@ -33165,8 +33472,12 @@ function C.Tick()
       if okT and did then C.theirTabs = did DB().tabsHow = did end
     end
   end
-  if not C.dressed then C.placeAt = 10 end   -- a second after her look goes on: the game has laid its windows by then
+  if not C.dressed then C.placeAt = 10 C.stampAt = 15 end   -- a second after her look goes on: the game has laid its windows by then
   C.dressed = true
+  if C.stampAt then
+    C.stampAt = C.stampAt - 1
+    if C.stampAt <= 0 then C.stampAt = nil local okS, how = pcall(C.Stamps, true) DB().stampsHow = okS and how or "failed" end
+  end
   if C.placeAt then
     C.placeAt = C.placeAt - 1
     if C.placeAt <= 0 then C.placeAt = nil O.Try("her chat place", C.Place) C.tabsAt = 20 end
@@ -33243,13 +33554,31 @@ function C.Tick()
   for _, w in ipairs(list) do Alpha(rawget(_G, w.name .. "ButtonFrame"), over and 1 or 0) end
   for _, name in ipairs(BUTTONS) do Alpha(rawget(_G, name), over and 1 or 0) end
   local p = C.Plate()
+  -- (277) one box: the plate's foot goes down round the typing row (to 46 under the chat) and, when her own experience
+  -- bar lies under a chat that is in her place, round that too (to 78 under: two from the foot of the screen)
+  local boxed = front and C.Boxed() and true or false
+  C.boxedXP = boxed and OwlHUDDB.xpOwn == true and not DB().free and true or nil
+  local foot = boxed and (C.boxedXP and -78 or -46) or -11
+  if p.more then
+    local g = C.Ground()
+    if g ~= p.ground then
+      local K = Owl.look
+      p.grounds = p.grounds or { a = p.edges }
+      if not p.grounds[g] and K and K.Piece then p.grounds[g] = K.Piece(p, p, GROUND[g], "BACKGROUND") end
+      if p.grounds[g] then
+        for key, pieces in pairs(p.grounds) do for _, t in ipairs(pieces) do if key == g then t:Show() else t:Hide() end end end
+        p.edges, p.ground = p.grounds[g], g
+      end
+    end
+  end
+  if boxed then O.Try("her chat row", C.RowTick, front, list) elseif C.rowUp or (C.unboxLater and not Fighting()) then C.Unbox() end
   if front then
-    if C.front ~= front then
-      C.front = front
+    if C.front ~= front or C.foot ~= foot then
+      C.front, C.foot = front, foot
       p:ClearAllPoints()
       if p.more then
         p:SetPoint("TOPLEFT", front, "TOPLEFT", -12, 31)
-        p:SetPoint("BOTTOMRIGHT", front, "BOTTOMRIGHT", 12, -11)
+        p:SetPoint("BOTTOMRIGHT", front, "BOTTOMRIGHT", 12, foot)
       else
         p:SetPoint("TOPLEFT", front, "TOPLEFT", -6, 6)
         p:SetPoint("BOTTOMRIGHT", front, "BOTTOMRIGHT", 6, -8)
@@ -33382,7 +33711,10 @@ function C.Tabs()
   return #made > 0
 end
 function C.Undress()
-  C.dressed, C.front = nil, nil
+  C.dressed, C.front, C.foot = nil, nil, nil
+  O.Try("her chat row away", C.Unbox)
+  pcall(C.Stamps, false)
+  C.stampAt = nil
   O.Try("her chat tabs shown", C.Tabs2, false)
   O.Try("their chat tabs", C.TheirTabs, false)
   C.theirTabs, C.theirAt = nil, nil
@@ -33449,6 +33781,26 @@ O.On("PLAYER_LOGIN", function()
   end
 end)
 O.commands.chattoggle = function() C.Switch(not Wanted()) end
+O.commands.chatbox = function()
+  if DB().box == false then DB().box = nil else DB().box = false end
+  O.Print(DB().box ~= false and "the chat is one box: the typing line and your experience bar are inside it." or "the chat box is as it was: the typing line and the experience bar stand outside it.")
+end
+O.commands.chatstamps = function()
+  local d = DB()
+  if d.stamps == false then d.stamps = nil else d.stamps = false end
+  local ok, how = pcall(C.Stamps, d.stamps ~= false)
+  if d.stamps ~= false then O.Print(how == "already" and "the time before each chat line: the game already shows it in the way you picked." or "the time stands before each new chat line.")
+  else O.Print("no time before chat lines (if you had picked a format yourself in the game's settings, that one is left alone).") end
+end
+O.commands.chatground = function(arg)
+  local w = tostring(arg or ""):lower():match("^%s*(%a?)")
+  local d = DB()
+  local now = d.ground
+  if now ~= "a" and now ~= "c" then now = "b" end
+  if w == "a" or w == "b" or w == "c" then d.ground = w else d.ground = (now == "a" and "b") or (now == "b" and "c") or "a" end
+  local got, want = C.Ground()
+  O.Print("the chat box's colour: " .. GROUND_NAME[want] .. "." .. (got ~= want and "  Its picture is new: close the game fully and start it again, and it is there." or ""))
+end
 O.commands.chat = function(arg)
   local w = tostring(arg or ""):lower():match("^%s*(%S*)")
   if w == "free" then DB().free = true O.Print("the chat box stays wherever you put it from now on.  /owl chat home  puts it back in my place.")
@@ -33458,6 +33810,9 @@ end
 if Owl.moreSets then
   Owl.moreSets[#Owl.moreSets + 1] = { "Her chat", {
     { "Her chat box (Chattynator off)", "chattoggle", function() return Wanted() end },
+    { "One box: the typing line and experience bar inside it", "chatbox", function() return DB().box ~= false end },
+    { "The time before each chat line", "chatstamps", function() return DB().stamps ~= false end },
+    { "The chat box's colour", "chatground", function() local _, want = C.Ground() return GROUND_NAME[want] end },
   } }
 end
 end)() end

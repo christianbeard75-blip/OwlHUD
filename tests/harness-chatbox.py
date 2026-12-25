@@ -1,0 +1,202 @@
+# The chat box as one piece (build 277): the typing row, the plate's foot, the grounds, the time before each line.
+#   python3 -I tests/harness-chatbox.py
+from lupa import lua51
+src = open('/home/claude/owlhud/OwlHUD/Owl.lua', encoding='utf-8').read()
+a = src.index('-- ---- her chat box ----'); b = src.index('end)() end', a) + len('end)() end')
+lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+lua.globals().BLOCK = src[a:b]
+print(lua.execute(r'''
+local errs, said, hooks, problems, out = {}, {}, {}, 0, {}
+local function P(s) out[#out + 1] = s end
+local function Bad(s) problems = problems + 1 P("  PROBLEM: " .. s) end
+local fight = false
+local function obj(name)
+  local o = { _name = name, _a = 1, _shown = true, _pts = {} }
+  return setmetatable(o, { __index = function(t, k)
+    if type(k) == "string" and (k:sub(1, 3) == "owl" or k:sub(1, 1) == "_" or k:match("^%l")) then return nil end
+    if k == "SetAlpha" then return function(s, v) s._a = v end end
+    if k == "Show" then return function(s) s._shown = true end end
+    if k == "Hide" then return function(s) s._shown = false end end
+    if k == "IsShown" then return function(s) return s._shown end end
+    if k == "SetText" then return function(s, v) s._text = v end end
+    if k == "SetTexture" then return function(s, v) s._tex = v end end
+    if k == "SetTextColor" then return function(s, r, g, b) s._col = ("%.2f %.2f %.2f"):format(r, g, b) end end
+    if k == "SetScript" then return function(s, n, fn) s["_" .. n] = fn end end
+    if k == "IsMouseOver" then return function() return false end end
+    if k == "ClearAllPoints" then return function(s) s._pts = {} end end
+    if k == "SetPoint" then return function(s, p, rel, rp, x, y) s._pts[#s._pts + 1] = { p, rel, rp, x, y } end end
+    if k == "GetNumPoints" then return function(s) return #s._pts end end
+    if k == "GetPoint" then return function(s, i) return unpack(s._pts[i]) end end
+    if k == "SetSize" then return function(s, w, h) s._w, s._h = w, h end end
+    if k == "GetSize" then return function(s) return s._w or 32, s._h or 32 end end
+    if k == "SetHeight" then return function(s, h) s._h = h end end
+    if k == "GetHeight" then return function(s) return s._h or 32 end end
+    if k == "GetScale" then return function(s) return 1 end end
+    if k == "GetLeft" then return function(s) return 31 end end
+    if k == "GetBottom" then return function(s) return 80 end end
+    if k == "GetWidth" then return function(s) return s._w or 400 end end
+    if k == "GetFrameLevel" then return function() return 1 end end
+    if k == "CreateTexture" or k == "CreateFontString" then return function() return obj() end end
+    return function() end
+  end })
+end
+local function pts(o)
+  local t = {}
+  for _, p in ipairs(o._pts) do t[#t + 1] = tostring(p[1]) .. ">" .. tostring(type(p[2]) == "table" and p[2]._name or p[2]) .. "." .. tostring(p[3]) .. " " .. tostring(p[4]) .. "," .. tostring(p[5]) end
+  return table.concat(t, " | ")
+end
+function CreateFrame(kind, name) local f = obj(name) if name then _G[name] = f end return f end
+UIParent = obj("UIParent")
+NUM_CHAT_WINDOWS = 2
+for i = 1, 2 do
+  local n = "ChatFrame" .. i
+  _G[n] = obj(n) _G[n .. "ButtonFrame"] = obj()
+  local tab = obj(n .. "Tab") rawset(tab, "Text", obj()) _G[n .. "Tab"] = tab
+  local box = obj(n .. "EditBox") box._shown = false box._kind = "SAY"
+  box._pts = { { "TOPLEFT", _G[n], "BOTTOMLEFT", -5, -2 }, { "TOPRIGHT", _G[n], "BOTTOMRIGHT", 5, -2 } }
+  rawset(box, "GetChatType", function(s) return s._kind end)
+  _G[n .. "EditBox"] = box
+end
+ChatFrame2._shown = false
+ChatFrameMenuButton = obj("ChatFrameMenuButton")
+ChatFrameMenuButton._pts = { { "BOTTOM", ChatFrame1ButtonFrame, "BOTTOM", 0, 4 } }
+ChatTypeInfo = { SAY = { r = 1, g = 1, b = 1 }, PARTY = { r = 0.67, g = 0.67, b = 1 } }
+function Plain(v) return v end
+function InCombatLockdown() return fight end
+function UnitName() return "Owlishi" end
+function UnitGUID() return "Player-91-0ABC" end
+function GetChatWindowInfo(i) return "Chat " .. i end
+unpack = unpack or table.unpack
+local CV = { showTimestamps = "none", timeMgrUseMilitaryTime = "0" }
+function GetCVar(n) return CV[n] end
+function SetCVar(n, v) CV[n] = v end
+TIMESTAMP_FORMAT_HHMM, TIMESTAMP_FORMAT_HHMM_24HR = "%I:%M ", "%H:%M "
+C_AddOns = { IsAddOnLoaded = function() return false end }
+local opened, shortcuts, found = {}, 0, false
+ChatFrameUtil = { OpenChat = function(text, f) opened[#opened + 1] = tostring(text) .. "@" .. tostring(f and f._name) end }
+O = { commands = {}, Print = function(m) said[#said + 1] = m end, On = function(e, fn) hooks[e] = hooks[e] or {} table.insert(hooks[e], fn) end,
+  Try = function(l, fn, ...) local ok, e = pcall(fn, ...) if not ok then errs[#errs + 1] = l .. ": " .. tostring(e) end end }
+local pieces = {}
+Owl = { moreSets = {}, emo = { Refresh = function() end },
+  wheel = { Shortcuts = function() shortcuts = shortcuts + 1 end, EmoteLit = function() end },
+  look = { LK = "am_", More = function() return true end, Midnight = function() return true end,
+    Found = function(set) return found end,
+    Piece = function(f, box, skin) local list = { obj("piece:" .. skin), obj("piece:" .. skin) } pieces[skin] = list return list end } }
+OwlHUDDB = { tidy = true, xpOwn = true, chat = { on = true, tabs = "had them" } }
+local MELLOCHAT, mello = { tabsOnMouseover = false, editBoxTop = true }, {}
+local padUI = false
+MelloUI = { Safe = { GamepadUI = function() return padUI end }, ForgetPosition = function() end, SavePosition = function() end }
+function MelloUI:GetModuleDB(name) if name == "Chat" then return MELLOCHAT end end
+function MelloUI:NotifySettingChanged(module, key, value)
+  if module ~= "Chat" then return end
+  mello[#mello + 1] = key .. "=" .. tostring(value)
+  if key == "timestamps" then CV.showTimestamps = value else MELLOCHAT[key] = value end
+  if key == "editBoxTop" and value == false then           -- its own handler puts the typing boxes back under the chat
+    for i = 1, 2 do local box, f = _G["ChatFrame" .. i .. "EditBox"], _G["ChatFrame" .. i] box._pts = { { "TOPLEFT", f, "BOTTOMLEFT", -5, -2 }, { "TOPRIGHT", f, "BOTTOMRIGHT", 5, -2 } } end
+  end
+end
+assert(loadstring(BLOCK))()
+local C = Owl.chat
+local function ticks(n) for _ = 1, n do C.Tick() end end
+local function shown(list) local n = 0 for _, t in ipairs(list or {}) do if t._shown then n = n + 1 end end return n end
+for _, fn in ipairs(hooks.PLAYER_LOGIN) do fn() end
+
+P("her chat goes on (Royal Amethyst's expansion there, her own experience bar on):")
+ticks(40)
+local p, r = OwlHUDChatPlate, rawget(_G, "OwlHUDChatRow")
+P("  plate: " .. pts(p))
+if not pts(p):find("BOTTOMRIGHT>ChatFrame1.BOTTOMRIGHT 12,-78", 1, true) then Bad("the plate's foot is not 78 under the chat") end
+if not r or not r._shown then Bad("no typing row") else
+  P("  row: " .. pts(r) .. "   pill '" .. tostring(r.pick.text._text) .. "' " .. tostring(r.pick.text._col) .. "   hint shown=" .. tostring(r.entry.hint._shown))
+  if r.pick.text._text ~= "Say" then Bad("the pill does not say Say") end
+end
+P("  typing box: " .. pts(ChatFrame1EditBox) .. "  height " .. tostring(ChatFrame1EditBox._h))
+if not pts(ChatFrame1EditBox):find("TOPLEFT>ChatFrame1.BOTTOMLEFT 68,-15", 1, true) or ChatFrame1EditBox._h ~= 28 then Bad("the typing box is not on her line") end
+if not pts(ChatFrame2EditBox):find("TOPLEFT>ChatFrame2.BOTTOMLEFT 68,-15", 1, true) then Bad("the second window's typing box is not on her line") end
+P("  game's menu button: " .. pts(ChatFrameMenuButton) .. "  alpha " .. ChatFrameMenuButton._a)
+if not pts(ChatFrameMenuButton):find("TOPLEFT", 1, true) or ChatFrameMenuButton._a ~= 0 then Bad("the game's menu button is not over her pill, clear") end
+P("  MelloUI asked: " .. table.concat(mello, ", ") .. "   kept to give back: editBoxTop " .. tostring(OwlHUDDB.chat.theirTop and OwlHUDDB.chat.theirTop[1]))
+if MELLOCHAT.editBoxTop ~= false then Bad("MelloUI's Input Box On Top was not switched off") end
+P("  the time before each line: showTimestamps='" .. CV.showTimestamps .. "'  noted: " .. tostring(OwlHUDDB.chat.stamped) .. "  how: " .. tostring(OwlHUDDB.chat.stampsHow))
+if CV.showTimestamps ~= "%I:%M " then Bad("the time was not switched on") end
+P("  for her experience bar: boxedXP=" .. tostring(C.boxedXP) .. "   Emotes shortcut asked to step aside: " .. shortcuts .. " time; rowUp=" .. tostring(C.rowUp))
+if C.boxedXP ~= true or shortcuts < 1 then Bad("the experience bar or the Emotes shortcut was not told") end
+local g, want = C.Ground()
+P("  ground: " .. g .. " (asked for " .. want .. ", the new pictures not found yet)   pieces shown: chat " .. shown(pieces.chat))
+if g ~= "a" or want ~= "b" then Bad("without its picture the ground is not A") end
+
+P("typing, to the party:")
+ChatFrame1EditBox._shown, ChatFrame1EditBox._kind = true, "PARTY" ticks(2)
+P("  pill '" .. tostring(r.pick.text._text) .. "' " .. tostring(r.pick.text._col) .. "   hint shown=" .. tostring(r.entry.hint._shown))
+if r.pick.text._text ~= "Party" or r.entry.hint._shown then Bad("the pill or the hint did not follow the typing") end
+ChatFrame1EditBox._shown = false ticks(2)
+if not r.entry.hint._shown then Bad("the hint did not come back") end
+
+P("a click on her line, and on her emote button:")
+r.entry._OnClick() P("  opened: " .. table.concat(opened, ", "))
+if #opened ~= 1 then Bad("the click did not open the typing box") end
+padUI = true r.entry._OnClick() padUI = false
+P("  with the game's pad UI up: opened " .. #opened .. " in all")
+if #opened ~= 1 then Bad("with the pad UI up her code opened the chat line") end
+local was = OwlHUDDB.emoFold
+r.emo._OnClick() ticks(1)
+P("  emotes folded: " .. tostring(was) .. " -> " .. tostring(OwlHUDDB.emoFold) .. "   button lit=" .. tostring(r.emo.lit) .. " picture " .. tostring(r.emo.rim._tex))
+if (OwlHUDDB.emoFold and true or false) == (was and true or false) then Bad("the emote button did nothing") end
+
+P("the colour:")
+found = true C.grounds = nil ticks(1)
+g = C.Ground()
+P("  with the new pictures found: " .. g .. "   pieces shown: chat " .. shown(pieces.chat) .. ", chat_b " .. shown(pieces.chat_b))
+if g ~= "b" or shown(pieces.chat) ~= 0 or shown(pieces.chat_b) ~= 2 then Bad("Midnight Blue did not take the plate") end
+O.commands.chatground() ticks(1) P("  /owl chatground: " .. tostring(said[#said]) .. "   chat_b " .. shown(pieces.chat_b) .. ", chat_c " .. shown(pieces.chat_c))
+if shown(pieces.chat_c) ~= 2 or shown(pieces.chat_b) ~= 0 then Bad("Twilight Glass did not take the plate") end
+O.commands.chatground() ticks(1) P("  again: " .. tostring(said[#said]) .. "   chat " .. shown(pieces.chat))
+O.commands.chatground("b") ticks(1) P("  /owl chatground b: " .. tostring(said[#said]))
+if OwlHUDDB.chat.ground ~= "b" or shown(pieces.chat_b) ~= 2 then Bad("the colour was not set by its letter") end
+
+P("her experience bar switched off, then the chat set free:")
+OwlHUDDB.xpOwn = false ticks(1) P("  plate: " .. pts(p) .. "  boxedXP=" .. tostring(C.boxedXP))
+if not pts(p):find("12,-46", 1, true) or C.boxedXP then Bad("without her bar the foot is not 46 under") end
+OwlHUDDB.xpOwn = true OwlHUDDB.chat.free = true ticks(1)
+if not pts(p):find("12,-46", 1, true) or C.boxedXP then Bad("with the chat set free the bar is still taken into the box") end
+OwlHUDDB.chat.free = nil ticks(1)
+
+P("/owl chatbox (off), in a fight, then the fight over:")
+fight = true O.commands.chatbox() ticks(2)
+P("  " .. tostring(said[#said]))
+P("  in the fight: row shown=" .. tostring(r._shown) .. "  plate " .. pts(p) .. "  typing box still " .. pts(ChatFrame1EditBox):sub(1, 36))
+if r._shown or not pts(p):find("12,-11", 1, true) then Bad("the box did not open up") end
+fight = false ticks(2)
+P("  after it: typing box " .. pts(ChatFrame1EditBox) .. "  height " .. tostring(ChatFrame1EditBox._h) .. "   menu button " .. pts(ChatFrameMenuButton) .. "   MelloUI editBoxTop=" .. tostring(MELLOCHAT.editBoxTop))
+if not pts(ChatFrame1EditBox):find("-5,-2", 1, true) or ChatFrame1EditBox._h ~= 32 then Bad("the typing box was not given back") end
+if not pts(ChatFrameMenuButton):find("BOTTOM>", 1, true) then Bad("the menu button was not given back") end
+if MELLOCHAT.editBoxTop ~= true or OwlHUDDB.chat.theirTop ~= nil then Bad("MelloUI's Input Box On Top was not given back") end
+O.commands.chatbox() ticks(40)
+P("  on again: row shown=" .. tostring(r._shown) .. "  typing box " .. pts(ChatFrame1EditBox):sub(1, 36) .. "  MelloUI editBoxTop=" .. tostring(MELLOCHAT.editBoxTop))
+if not r._shown or MELLOCHAT.editBoxTop ~= false then Bad("the box did not close up again") end
+
+P("the time before each line:")
+O.commands.chatstamps() P("  off: showTimestamps='" .. CV.showTimestamps .. "'  " .. tostring(said[#said]):sub(1, 60))
+if CV.showTimestamps ~= "none" then Bad("the time was not switched off") end
+CV.showTimestamps = "%H:%M:%S " O.commands.chatstamps()
+P("  his own format picked meanwhile, on: showTimestamps='" .. CV.showTimestamps .. "'  noted: " .. tostring(OwlHUDDB.chat.stamped))
+if CV.showTimestamps ~= "%H:%M:%S " or OwlHUDDB.chat.stamped then Bad("his own format was touched") end
+O.commands.chatstamps() if CV.showTimestamps ~= "%H:%M:%S " then Bad("his own format was switched off") end
+CV.showTimestamps = "none" CV.timeMgrUseMilitaryTime = "1" O.commands.chatstamps()
+P("  a 24-hour clock: showTimestamps='" .. CV.showTimestamps .. "'")
+if CV.showTimestamps ~= "%H:%M " then Bad("the 24-hour clock was not followed") end
+
+P("her chat switched off:")
+OwlHUDDB.chat.on = false ticks(2)
+P("  row shown=" .. tostring(r._shown) .. "  typing box " .. pts(ChatFrame1EditBox) .. "  time '" .. CV.showTimestamps .. "'  MelloUI editBoxTop=" .. tostring(MELLOCHAT.editBoxTop) .. "  rowUp=" .. tostring(C.rowUp))
+if r._shown or not pts(ChatFrame1EditBox):find("-5,-2", 1, true) or CV.showTimestamps ~= "none" or MELLOCHAT.editBoxTop ~= true then Bad("not everything was given back") end
+
+P("without MelloUI, and without the game's menu button:")
+MelloUI = nil ChatFrameMenuButton = nil OwlHUDDB.chat.on = true C.theirTop = nil ticks(45)
+P("  row shown=" .. tostring(r._shown) .. "  typing box " .. pts(ChatFrame1EditBox):sub(1, 36) .. "  how MelloUI answered: " .. tostring(C.theirTop))
+if not r._shown or not pts(ChatFrame1EditBox):find("68,-15", 1, true) then Bad("without MelloUI the box does not close up") end
+
+for _, e in ipairs(errs) do Bad("stopped: " .. e) end
+P("problems: " .. problems)
+return table.concat(out, "\n")
+'''))
