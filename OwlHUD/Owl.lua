@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 281, 279
+local BUILD, MEDIA_BUILD = 282, 279
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -33722,7 +33722,29 @@ function C.Tick()
   local wings = p.more and C.Wings() and true or false
   if p.more then
     local g = C.Ground()
-    local key = (wings and "w" or "") .. g
+    -- (282) "can we get that starry background again": under the winged frame the ground was a plain colour, and
+    -- the first panel's ground had stars in it. The ground is that picture's own again: the part of am_chat (A),
+    -- am_chat_b (B) or am_chat_c (C) that lies inside its border and under its header line (90 to 490 down, of
+    -- 512), as wide a piece from its middle as keeps the stars round at the plate's shape. No new files. B and C
+    -- are the pictures of 277: where those are not found the plain colour stands, as before.
+    local sky = nil
+    if wings then
+      if g == "a" then sky = "chat"
+      else
+        if C.skyArt == nil then
+          local K = Owl.look
+          C.skyArt = (K and K.Found and K.Found({ sound = "art6", seen = "artSeen6" })) and true or false
+        end
+        if C.skyArt then sky = GROUND[g] end
+      end
+    end
+    local fw, fh = nil, nil
+    if sky and front then
+      local okW, w = pcall(front.GetWidth, front)
+      local okH, h = pcall(front.GetHeight, front)
+      fw, fh = okW and Num(Plain(w)) or nil, okH and Num(Plain(h)) or nil
+    end
+    local key = (wings and "w" or "") .. g .. (sky and (":" .. sky .. ":" .. tostring(fw and floor(fw)) .. "x" .. tostring(fh and floor(fh)) .. ":" .. tostring(foot)) or "")
     if key ~= p.ground then
       local K = Owl.look
       p.grounds = p.grounds or { a = p.edges }
@@ -33754,11 +33776,28 @@ function C.Tick()
           local c = FILL[g]
           p.bg:SetPoint("TOPLEFT", p, "TOPLEFT", 2.5, -2.5)
           p.bg:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -2.5, 2.5)
-          p.bg:SetColorTexture(c[1], c[2], c[3], c[4])
+          local starry = false
+          if sky and fw and fh and fw > 10 and fh > 10 then
+            -- the plate's own shape: the chat and 12 at each side, 31 and the rise over it, the foot under it
+            local w, h = fw + 24 - 5, fh + 31 + W.rise - foot - 5
+            local px, py = 400 * w / h, 400                     -- the piece of the picture, in its own pixels
+            if px > 960 then px, py = 960, 960 * h / w end
+            starry = pcall(function()
+              p.bg:SetTexture(K.LK .. sky .. ".tga")
+              p.bg:SetTexCoord((512 - px / 2) / 1024, (512 + px / 2) / 1024, (290 - py / 2) / 512, (290 + py / 2) / 512)
+              if p.bg.SetVertexColor then p.bg:SetVertexColor(1, 1, 1, 1) end
+            end)
+          end
+          if not starry then
+            p.bg:SetColorTexture(c[1], c[2], c[3], c[4])
+            if p.bg.SetTexCoord then pcall(p.bg.SetTexCoord, p.bg, 0, 1, 0, 1) end
+          end
+          p.starry = starry
           p.bg:SetAlpha(1)
         else
           p.bg:SetAllPoints()
           p.bg:SetAlpha(0)
+          p.starry = nil
           p.edges = p.grounds[g]
         end
         p.ground, p.framed = key, framed

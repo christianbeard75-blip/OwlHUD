@@ -19,7 +19,8 @@ local function obj(name)
     if k == "Hide" then return function(s) s._shown = false end end
     if k == "IsShown" then return function(s) return s._shown end end
     if k == "SetText" then return function(s, v) s._text = v end end
-    if k == "SetTexture" then return function(s, v) s._tex = v end end
+    if k == "SetTexture" then return function(s, v) s._tex = v s._fill = nil end end
+    if k == "SetTexCoord" then return function(s, a, b, c, d) s._uv = ("%.3f %.3f %.3f %.3f"):format(a, b, c, d) end end
     if k == "SetParent" then return function(s, par) s._parent = par end end
     if k == "GetParent" then return function(s) return s._parent end end
     if k == "SetFrameStrata" then return function(s, v) s._strata = v end end
@@ -27,7 +28,7 @@ local function obj(name)
     if k == "EnableMouse" then return function(s, v) s._mouse = v end end
     if k == "SetFont" then return function(s, file, size, flags) s._font = { file, size, flags } return true end end
     if k == "GetFont" then return function(s) local f = s._font or { "Interface\\AddOns\\MelloUI\\Media\\Fonts\\Alegreya\\Alegreya-Regular.ttf", 14, "OUTLINE" } return f[1], f[2], f[3] end end
-    if k == "SetColorTexture" then return function(s, r, g, b, a) s._fill = ("%.3f %.3f %.3f %.2f"):format(r, g, b, a or 1) end end
+    if k == "SetColorTexture" then return function(s, r, g, b, a) s._fill = ("%.3f %.3f %.3f %.2f"):format(r, g, b, a or 1) s._tex = nil end end
     if k == "SetTextColor" then return function(s, r, g, b) s._col = ("%.2f %.2f %.2f"):format(r, g, b) end end
     if k == "SetScript" then return function(s, n, fn) s["_" .. n] = fn end end
     if k == "IsMouseOver" then return function() return false end end
@@ -72,6 +73,8 @@ local HIDDEN = obj("MelloUIHidden") HIDDEN._shown = false
 ChatFrameMenuButton._parent, ChatFrameMenuButton._shown, ChatFrameMenuButton._mouse = HIDDEN, true, false     -- as MelloUI keeps it: a hidden frame's child
 ChatTypeInfo = { SAY = { r = 1, g = 1, b = 1 }, PARTY = { r = 0.67, g = 0.67, b = 1 } }
 function Plain(v) return v end
+function Num(v) return type(v) == "number" and v or nil end
+floor = math.floor
 function InCombatLockdown() return fight end
 function UnitName() return "Owlishi" end
 function UnitGUID() return "Player-91-0ABC" end
@@ -178,10 +181,30 @@ P("  plate: " .. pts(p) .. "   frame pieces shown " .. shown(p.wing or {}) .. " 
 P("  ground: " .. tostring(p.bg._fill) .. " alpha " .. tostring(p.bg._a) .. " at " .. pts(p.bg) .. "   star line shown=" .. tostring(p.stars and p.stars._shown) .. "   line under the tabs shown=" .. tostring(p.under and p.under._shown))
 if not pts(p):find("TOPLEFT>ChatFrame1.TOPLEFT -12,38", 1, true) then Bad("the plate did not rise for the star line") end
 if shown(p.wing or {}) ~= 2 or shown(pieces.chat_b) ~= 0 or shown(pieces.chat) ~= 0 then Bad("the frame is not alone on the plate") end
-if p.bg._fill ~= "0.054 0.112 0.270 0.90" or p.bg._a ~= 1 or not pts(p.bg):find("2.5,-2.5", 1, true) then Bad("the ground under the frame is not Midnight Blue tucked under the rim") end
+if (p.bg._fill ~= "0.054 0.112 0.270 0.90" and p.bg._tex ~= "am_chat_b.tga") or p.bg._a ~= 1 or not pts(p.bg):find("2.5,-2.5", 1, true) then Bad("the ground under the frame is not Midnight Blue tucked under the rim") end
 P("  pill: new picture shown " .. shown(r.pick.skin2 or {}) .. ", old " .. shown(r.pick.skin) .. ", her own arrow shown=" .. tostring(r.pick.arrow._shown))
 if shown(r.pick.skin2 or {}) ~= 2 or shown(r.pick.skin) ~= 0 or r.pick.arrow._shown then Bad("the pill does not wear its new picture") end
-found = false C.grounds = nil
+-- (282) the starry ground: the old panel's own, where its picture is there
+found = true C.skyArt = nil O.commands.chatground("a") ticks(1) O.commands.chatground("b") ticks(1)
+P("  the starry ground, B: picture " .. tostring(p.bg._tex) .. "  piece " .. tostring(p.bg._uv) .. "  plain colour: " .. tostring(p.bg._fill))
+if p.bg._tex ~= "am_chat_b.tga" or p.bg._fill then Bad("Midnight Blue's ground is not the starry picture") end
+do
+  local u0, u1, v0, v1 = tostring(p.bg._uv):match("([%d%.]+) ([%d%.]+) ([%d%.]+) ([%d%.]+)")
+  u0, u1, v0, v1 = tonumber(u0), tonumber(u1), tonumber(v0), tonumber(v1)
+  local shape = ((u1 - u0) * 1024) / ((v1 - v0) * 512)              -- the piece's shape, in the picture's pixels
+  local plate = (ChatFrame1:GetWidth() + 24 - 5) / (ChatFrame1:GetHeight() + 31 + 7 + 78 - 5)             -- the plate's, less the rim
+  P(("  the piece's shape %.2f, the plate's %.2f; it lies %d to %d across and %d to %d down the picture"):format(shape, plate, u0 * 1024, u1 * 1024, v0 * 512, v1 * 512))
+  if math.abs(shape - plate) > 0.03 then Bad("the stars would be stretched") end
+  if u0 * 1024 < 30 or u1 * 1024 > 994 or v0 * 512 < 88 or v1 * 512 > 492 then Bad("the piece reaches the picture's border or its header line") end
+end
+O.commands.chatground("a") ticks(1)
+if p.bg._tex ~= "am_chat.tga" then Bad("Original Navy's ground is not the starry picture") end
+O.commands.chatground("c") ticks(1)
+if p.bg._tex ~= "am_chat_c.tga" then Bad("Twilight Glass's ground is not the starry picture") end
+O.commands.chatground("b") ticks(1)
+found = false C.grounds = nil C.skyArt = nil O.commands.chatground("a") ticks(1) O.commands.chatground("b") ticks(1)
+P("  without the pictures of 277, B: picture " .. tostring(p.bg._tex) .. "  plain colour: " .. tostring(p.bg._fill))
+if p.bg._tex or p.bg._fill ~= "0.054 0.112 0.270 0.90" then Bad("without its picture B is not the plain colour") end
 O.commands.chatground() ticks(1) P("  /owl chatground: " .. tostring(said[#said]) .. "  ground " .. tostring(p.bg._fill))
 if p.bg._fill ~= "0.100 0.150 0.220 0.58" then Bad("Twilight Glass is not a colour under the frame") end
 O.commands.chatground() ticks(1) P("  again: " .. tostring(said[#said]) .. "  ground " .. tostring(p.bg._fill))

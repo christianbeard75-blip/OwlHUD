@@ -21,6 +21,15 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 282 (Claude): the pill's click works in his game (281: "perfect!!"). Then "can we gfet that star=ry background
+  again": under the winged frame the ground was a plain colour; the first panel's ground had a few faint stars.
+  Owl.lua, her chat box: the plate's ground (`p.bg`) is a piece of the old panel's own picture again: `am_chat`
+  (A), `am_chat_b` (B), `am_chat_c` (C; B and C only where `art6` is found, else the plain colour as before), the
+  part inside the border and under the header line (y 90..490 of 512), as wide a piece from the middle as has
+  the plate's own shape so the stars stay round (`SetTexCoord`); recomputed when the chat's size or the plate's
+  foot changes (the ground's key carries them). `p.starry`. No new files: /reload. Rig: more of
+  `tests/harness-chatbox.py` (problems: 0). Not yet seen in his game. The stars in that picture are few and
+  faint (about fifty bright pixels in the piece): if he wants more, a starfield of its own would be a new file.
 - 281 (Claude): seen 25 Dec (build 280): the chat's lines in Lexend at 13, one emote button, no stars on the boxed
   experience bar. He: "ente rworks to talk the say drop down thing does not react to clicks". MelloUI's Chat
   module keeps the game's chat buttons out of sight as children of a hidden frame (`SetButtonsHidden`, its
