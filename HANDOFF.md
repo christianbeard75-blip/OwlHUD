@@ -21,6 +21,17 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 279 (Claude): "is ther eany ways to change fonts": six shown on his chat box (`tools/mock-chat-fonts.py`:
+  Alegreya as now, Atkinson Hyperlegible, Lexend, Spectral, Marcellus, Fredoka), he took "c just for chat for rn".
+  `OwlHUD/Media/Fonts/Lexend-Regular.ttf` (a fixed 400 weight cut from Google Fonts' variable Lexend with
+  fontTools; SIL OFL 1.1, `OFL-Lexend.txt` beside it); found by `marks/art8.ogg` (`artSeen8`); MEDIA_BUILD 279.
+  Owl.lua, her chat box: `C.FontOn`, `C.FontTick` (once a second), `C.FontBack`: the chat windows' lines and
+  typing boxes (and the box's header strings) at 0.9 of the size they had, the tabs' names at 0.86, her row's
+  pill at 9.5 and hint at 9; what each had is kept (`C.fontWas`) and given back. A font set again by another
+  hand is followed at that hand's size. `OwlHUDDB.chat.font`, `/owl chatfont`, Settings. Only the chat: nothing
+  else of hers changed face. Rig: more of `tests/harness-chatbox.py` (problems: 0). NEW FILE: a full restart.
+  To look for in his game: tabs' names fitting their pills (the game sizes a tab to its name before the face
+  changes), a tab's name flickering back to its old face when pointed at, lines wrapping.
 - 278 (Claude): the winged chat frame. ChatGPT's `OwlHUD-ChatFrame.zip` came (art/chat-frame: chat_frame.png
   1024x512, clear inside, outer border x 24..1000, y 56..488, 12 thick, the straight runs checked to be uniform;
   chat_stars.png 512x32; chat_picker.png 256x64; its For-Claude.txt read as notes on the art).

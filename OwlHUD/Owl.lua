@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 278, 278
+local BUILD, MEDIA_BUILD = 279, 279
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -33420,6 +33420,67 @@ function C.Unbox()
   end
   if was and type(Owl.wheel) == "table" and type(Owl.wheel.Shortcuts) == "function" then pcall(Owl.wheel.Shortcuts) end
 end
+-- (279) "is there any ways to change fonts": six on his chat box to choose from, and he took C, Lexend, "just for
+-- chat for rn". Lexend-Regular.ttf ships in Media\Fonts (SIL Open Font License, its text beside it; a new file, so
+-- from the next start of the game: art8). The chat's lines, its typing line and that line's header, the tabs' names
+-- and her typing row's own words are set in it. It is a wide face: each thing gets it a little smaller than the
+-- letters it had (lines and typing nine tenths, tabs a little under), so lines wrap where they did. Whatever a
+-- thing had is kept and given back when this is switched off (/owl chatfont, Settings) or her chat is. Looked at
+-- once a second: another hand that sets a font again (the game's own size setting, MelloUI's Fonts) is followed by
+-- hers at the size that hand asked for.
+local LEXEND = "Interface\\AddOns\\OwlHUD\\Media\\Fonts\\Lexend-Regular.ttf"
+function C.FontOn()
+  if DB().font == false then return false end
+  if C.fontArt == nil then
+    local K = Owl.look
+    C.fontArt = (K and K.Found and K.Found({ sound = "art8", seen = "artSeen8" })) and true or false
+  end
+  return C.fontArt
+end
+local function Hers(file) return type(file) == "string" and file:lower():find("lexend-regular", 1, true) ~= nil end
+local function Letters(o, key, k, size)
+  if type(o) ~= "table" or type(o.GetFont) ~= "function" or type(o.SetFont) ~= "function" then return end
+  local ok, file, sz, flags = pcall(o.GetFont, o)
+  if not ok then return end
+  file, sz, flags = Plain(file), Plain(sz), Plain(flags)
+  if type(sz) ~= "number" then return end
+  C.fontWas = C.fontWas or {}
+  local was = C.fontWas[key]
+  if not Hers(file) then
+    was = { file, sz, flags, o }
+    C.fontWas[key] = was
+  end
+  local want = size or (was and type(was[2]) == "number" and was[2] * k) or sz
+  if Hers(file) and math.abs(sz - want) < 0.3 then return end
+  pcall(o.SetFont, o, LEXEND, want, type(flags) == "string" and flags or "")
+end
+function C.FontBack()
+  for _, was in pairs(C.fontWas or {}) do
+    if type(was[1]) == "string" and type(was[4]) == "table" then pcall(was[4].SetFont, was[4], was[1], was[2], type(was[3]) == "string" and was[3] or "") end
+  end
+  C.fontWas = nil
+end
+function C.FontTick(list)
+  if not C.FontOn() then
+    if C.fontWas then C.FontBack() end
+    return
+  end
+  for _, w in ipairs(list) do
+    Letters(w.f, w.name, 0.9)
+    local box = rawget(_G, w.name .. "EditBox")
+    if type(box) == "table" then
+      Letters(box, w.name .. "EditBox", 0.9)
+      Letters(rawget(box, "header"), w.name .. "Header", 0.9)
+      Letters(rawget(box, "headerSuffix"), w.name .. "HeaderSuffix", 0.9)
+    end
+    local tab = rawget(_G, w.name .. "Tab")
+    if type(tab) == "table" then Letters(Part(tab, w.name .. "Tab", "Text"), w.name .. "TabText", 0.86) end
+  end
+  if C.row then
+    Letters(C.row.pick.text, "pill", 1, 9.5)
+    Letters(C.row.entry.hint, "hint", 1, 9)
+  end
+end
 -- her typing row kept: where it stands, what the pill says, the buttons under it
 function C.RowTick(front, list)
   local r = C.Row()
@@ -33640,6 +33701,9 @@ function C.Tick()
   end
   local rise = (p.more and p.framed) and C.WING.rise or 0
   if boxed then O.Try("her chat row", C.RowTick, front, list) elseif C.rowUp or (C.unboxLater and not Fighting()) then C.Unbox() end
+  -- (279) her letters, looked at once a second
+  C.fontAt = (C.fontAt or 9) + 1
+  if C.fontAt >= 10 then C.fontAt = 0 O.Try("her chat letters", C.FontTick, list) end
   if front then
     if C.front ~= front or C.foot ~= foot or C.rise ~= rise then
       C.front, C.foot, C.rise = front, foot, rise
@@ -33780,6 +33844,8 @@ function C.Tabs()
 end
 function C.Undress()
   C.dressed, C.front, C.foot, C.rise = nil, nil, nil, nil
+  O.Try("her chat letters back", C.FontBack)
+  C.fontAt = nil
   O.Try("her chat row away", C.Unbox)
   pcall(C.Stamps, false)
   C.stampAt = nil
@@ -33860,6 +33926,12 @@ O.commands.chatstamps = function()
   if d.stamps ~= false then O.Print(how == "already" and "the time before each chat line: the game already shows it in the way you picked." or "the time stands before each new chat line.")
   else O.Print("no time before chat lines (if you had picked a format yourself in the game's settings, that one is left alone).") end
 end
+O.commands.chatfont = function()
+  if DB().font == false then DB().font = nil else DB().font = false end
+  C.fontAt = 9
+  local have = C.FontOn()
+  O.Print(DB().font == false and "the chat's letters are as they were before." or (have and "the chat is set in Lexend." or "Lexend is a new file: close the game fully and start it again, and the chat is set in it."))
+end
 O.commands.chatwings = function()
   if DB().wings == false then DB().wings = nil else DB().wings = false end
   local have = C.Wings()
@@ -33887,6 +33959,7 @@ if Owl.moreSets then
     { "The time before each chat line", "chatstamps", function() return DB().stamps ~= false end },
     { "The chat box's colour", "chatground", function() local _, want = C.Ground() return GROUND_NAME[want] end },
     { "The winged frame round the chat box", "chatwings", function() return DB().wings ~= false end },
+    { "The chat's letters in Lexend (made for easy reading)", "chatfont", function() return DB().font ~= false end },
   } }
 end
 end)() end

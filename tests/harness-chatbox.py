@@ -20,6 +20,8 @@ local function obj(name)
     if k == "IsShown" then return function(s) return s._shown end end
     if k == "SetText" then return function(s, v) s._text = v end end
     if k == "SetTexture" then return function(s, v) s._tex = v end end
+    if k == "SetFont" then return function(s, file, size, flags) s._font = { file, size, flags } return true end end
+    if k == "GetFont" then return function(s) local f = s._font or { "Interface\\AddOns\\MelloUI\\Media\\Fonts\\Alegreya\\Alegreya-Regular.ttf", 14, "OUTLINE" } return f[1], f[2], f[3] end end
     if k == "SetColorTexture" then return function(s, r, g, b, a) s._fill = ("%.3f %.3f %.3f %.2f"):format(r, g, b, a or 1) end end
     if k == "SetTextColor" then return function(s, r, g, b) s._col = ("%.2f %.2f %.2f"):format(r, g, b) end end
     if k == "SetScript" then return function(s, n, fn) s["_" .. n] = fn end end
@@ -73,7 +75,7 @@ function GetCVar(n) return CV[n] end
 function SetCVar(n, v) CV[n] = v end
 TIMESTAMP_FORMAT_HHMM, TIMESTAMP_FORMAT_HHMM_24HR = "%I:%M ", "%H:%M "
 C_AddOns = { IsAddOnLoaded = function() return false end }
-local opened, shortcuts, found, found7 = {}, 0, false, false
+local opened, shortcuts, found, found7, found8 = {}, 0, false, false, false
 ChatFrameUtil = { OpenChat = function(text, f) opened[#opened + 1] = tostring(text) .. "@" .. tostring(f and f._name) end }
 O = { commands = {}, Print = function(m) said[#said + 1] = m end, On = function(e, fn) hooks[e] = hooks[e] or {} table.insert(hooks[e], fn) end,
   Try = function(l, fn, ...) local ok, e = pcall(fn, ...) if not ok then errs[#errs + 1] = l .. ": " .. tostring(e) end end }
@@ -81,7 +83,7 @@ local pieces = {}
 Owl = { moreSets = {}, emo = { Refresh = function() end },
   wheel = { Shortcuts = function() shortcuts = shortcuts + 1 end, EmoteLit = function() end },
   look = { LK = "am_", More = function() return true end, Midnight = function() return true end,
-    Found = function(set) if set.sound == "art7" then return found7 end return found end,
+    Found = function(set) if set.sound == "art7" then return found7 end if set.sound == "art8" then return found8 end return found end,
     Piece = function(f, box, skin) local list = { obj("piece:" .. skin), obj("piece:" .. skin) } pieces[skin] = list return list end } }
 OwlHUDDB = { tidy = true, xpOwn = true, chat = { on = true, tabs = "had them" } }
 local MELLOCHAT, mello = { tabsOnMouseover = false, editBoxTop = true }, {}
@@ -177,6 +179,28 @@ P("  on again: " .. tostring(said[#said]) .. "   frame pieces shown " .. shown(p
 if shown(p.wing) ~= 2 or p.bg._a ~= 1 or shown(pieces.chat) ~= 0 then Bad("the winged frame did not come back") end
 found7 = false C.wingArt = nil OwlHUDDB.chat.wings = nil ticks(1) found = true C.grounds = nil ticks(1)
 
+P("her letters (Lexend, found at the next start of the game):")
+local function fnt(o) local f, sz, fl = o:GetFont() return tostring(f):match("[^\\\\]+$") .. " " .. tostring(sz) .. " " .. tostring(fl) end
+ticks(12)
+P("  before it is found: lines " .. fnt(ChatFrame1))
+if not fnt(ChatFrame1):find("Alegreya", 1, true) then Bad("the letters were changed before the file was found") end
+found8 = true C.fontArt = nil ticks(12)
+P("  lines " .. fnt(ChatFrame1) .. "   typing " .. fnt(ChatFrame1EditBox) .. "   tab " .. fnt(ChatFrame1Tab.Text) .. "   pill " .. fnt(r.pick.text) .. "   hint " .. fnt(r.entry.hint))
+if fnt(ChatFrame1) ~= "Lexend-Regular.ttf 12.6 OUTLINE" then Bad("the lines are not in Lexend at nine tenths") end
+if not fnt(ChatFrame2):find("Lexend", 1, true) or not fnt(ChatFrame1Tab.Text):find("Lexend-Regular.ttf 12.04", 1, true) or fnt(r.pick.text):sub(1, 22) ~= "Lexend-Regular.ttf 9.5" then Bad("the second window, a tab or the pill is not in Lexend") end
+ChatFrame1:SetFont("Interface\\AddOns\\OwlHUD\\Media\\Fonts\\Lexend-Regular.ttf", 14, "OUTLINE") ticks(12)
+P("  the game's size setting puts the lines at 14: a second on " .. fnt(ChatFrame1))
+if fnt(ChatFrame1) ~= "Lexend-Regular.ttf 12.6 OUTLINE" then Bad("a size set by the game was not brought back") end
+ChatFrame1:SetFont("Fonts\\FRIZQT__.TTF", 16, "") ticks(12)
+P("  another hand sets another font at 16: a second on " .. fnt(ChatFrame1))
+if fnt(ChatFrame1) ~= "Lexend-Regular.ttf 14.4 " then Bad("another hand's size was not followed") end
+O.commands.chatfont() ticks(12)
+P("  /owl chatfont (off): " .. tostring(said[#said]) .. "   lines " .. fnt(ChatFrame1) .. "   tab " .. fnt(ChatFrame1Tab.Text) .. "   pill " .. fnt(r.pick.text))
+if fnt(ChatFrame1) ~= "FRIZQT__.TTF 16 " or not fnt(ChatFrame1Tab.Text):find("Alegreya", 1, true) then Bad("the letters were not given back") end
+O.commands.chatfont() ticks(12)
+P("  on again: " .. tostring(said[#said]) .. "   lines " .. fnt(ChatFrame1))
+if not fnt(ChatFrame1):find("Lexend", 1, true) then Bad("Lexend did not come back") end
+
 P("her experience bar switched off, then the chat set free:")
 OwlHUDDB.xpOwn = false ticks(1) P("  plate: " .. pts(p) .. "  boxedXP=" .. tostring(C.boxedXP))
 if not pts(p):find("12,-46", 1, true) or C.boxedXP then Bad("without her bar the foot is not 46 under") end
@@ -213,6 +237,8 @@ P("her chat switched off:")
 OwlHUDDB.chat.on = false ticks(2)
 P("  row shown=" .. tostring(r._shown) .. "  typing box " .. pts(ChatFrame1EditBox) .. "  time '" .. CV.showTimestamps .. "'  MelloUI editBoxTop=" .. tostring(MELLOCHAT.editBoxTop) .. "  rowUp=" .. tostring(C.rowUp))
 if r._shown or not pts(ChatFrame1EditBox):find("-5,-2", 1, true) or CV.showTimestamps ~= "none" or MELLOCHAT.editBoxTop ~= true then Bad("not everything was given back") end
+P("  letters: lines " .. fnt(ChatFrame1) .. "   typing " .. fnt(ChatFrame1EditBox))
+if fnt(ChatFrame1):find("Lexend", 1, true) or fnt(ChatFrame1EditBox):find("Lexend", 1, true) then Bad("her letters stayed on the game's chat after hers was switched off") end
 
 P("without MelloUI, and without the game's menu button:")
 MelloUI = nil ChatFrameMenuButton = nil OwlHUDDB.chat.on = true C.theirTop = nil ticks(45)
