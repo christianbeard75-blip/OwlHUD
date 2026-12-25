@@ -20,6 +20,11 @@ local function obj(name)
     if k == "IsShown" then return function(s) return s._shown end end
     if k == "SetText" then return function(s, v) s._text = v end end
     if k == "SetTexture" then return function(s, v) s._tex = v end end
+    if k == "SetParent" then return function(s, par) s._parent = par end end
+    if k == "GetParent" then return function(s) return s._parent end end
+    if k == "SetFrameStrata" then return function(s, v) s._strata = v end end
+    if k == "GetFrameStrata" then return function(s) return s._strata or "LOW" end end
+    if k == "EnableMouse" then return function(s, v) s._mouse = v end end
     if k == "SetFont" then return function(s, file, size, flags) s._font = { file, size, flags } return true end end
     if k == "GetFont" then return function(s) local f = s._font or { "Interface\\AddOns\\MelloUI\\Media\\Fonts\\Alegreya\\Alegreya-Regular.ttf", 14, "OUTLINE" } return f[1], f[2], f[3] end end
     if k == "SetColorTexture" then return function(s, r, g, b, a) s._fill = ("%.3f %.3f %.3f %.2f"):format(r, g, b, a or 1) end end
@@ -63,6 +68,8 @@ end
 ChatFrame2._shown = false
 ChatFrameMenuButton = obj("ChatFrameMenuButton")
 ChatFrameMenuButton._pts = { { "BOTTOM", ChatFrame1ButtonFrame, "BOTTOM", 0, 4 } }
+local HIDDEN = obj("MelloUIHidden") HIDDEN._shown = false
+ChatFrameMenuButton._parent, ChatFrameMenuButton._shown, ChatFrameMenuButton._mouse = HIDDEN, true, false     -- as MelloUI keeps it: a hidden frame's child
 ChatTypeInfo = { SAY = { r = 1, g = 1, b = 1 }, PARTY = { r = 0.67, g = 0.67, b = 1 } }
 function Plain(v) return v end
 function InCombatLockdown() return fight end
@@ -122,6 +129,10 @@ if not pts(ChatFrame1EditBox):find("TOPLEFT>ChatFrame1.BOTTOMLEFT 68,-15", 1, tr
 if not pts(ChatFrame2EditBox):find("TOPLEFT>ChatFrame2.BOTTOMLEFT 68,-15", 1, true) then Bad("the second window's typing box is not on her line") end
 P("  game's menu button: " .. pts(ChatFrameMenuButton) .. "  alpha " .. ChatFrameMenuButton._a)
 if not pts(ChatFrameMenuButton):find("TOPLEFT", 1, true) or ChatFrameMenuButton._a ~= 0 then Bad("the game's menu button is not over her pill, clear") end
+P("  its parent: " .. tostring(ChatFrameMenuButton._parent == r.pick and "her pill" or (ChatFrameMenuButton._parent and ChatFrameMenuButton._parent._name)) .. "  layer " .. tostring(ChatFrameMenuButton._strata) .. "  mouse " .. tostring(ChatFrameMenuButton._mouse) .. "  shown " .. tostring(ChatFrameMenuButton._shown))
+if ChatFrameMenuButton._parent ~= r.pick or ChatFrameMenuButton._strata ~= "MEDIUM" or ChatFrameMenuButton._mouse ~= true then Bad("the game's menu button is not her pill's child with the mouse") end
+ChatFrameMenuButton._parent = HIDDEN ticks(2)
+if ChatFrameMenuButton._parent ~= r.pick then Bad("taken back by another hand, it was not fetched again") end
 P("  MelloUI asked: " .. table.concat(mello, ", ") .. "   kept to give back: editBoxTop " .. tostring(OwlHUDDB.chat.theirTop and OwlHUDDB.chat.theirTop[1]))
 if MELLOCHAT.editBoxTop ~= false then Bad("MelloUI's Input Box On Top was not switched off") end
 P("  the time before each line: showTimestamps='" .. CV.showTimestamps .. "'  noted: " .. tostring(OwlHUDDB.chat.stamped) .. "  how: " .. tostring(OwlHUDDB.chat.stampsHow))
@@ -241,7 +252,7 @@ if r._shown or not pts(p):find("12,-11", 1, true) then Bad("the box did not open
 fight = false ticks(2)
 P("  after it: typing box " .. pts(ChatFrame1EditBox) .. "  height " .. tostring(ChatFrame1EditBox._h) .. "   menu button " .. pts(ChatFrameMenuButton) .. "   MelloUI editBoxTop=" .. tostring(MELLOCHAT.editBoxTop))
 if not pts(ChatFrame1EditBox):find("-5,-2", 1, true) or ChatFrame1EditBox._h ~= 32 then Bad("the typing box was not given back") end
-if not pts(ChatFrameMenuButton):find("BOTTOM>", 1, true) then Bad("the menu button was not given back") end
+if not pts(ChatFrameMenuButton):find("BOTTOM>", 1, true) or ChatFrameMenuButton._parent ~= HIDDEN or ChatFrameMenuButton._strata ~= "LOW" then Bad("the menu button was not given back (place, parent, layer)") end
 if MELLOCHAT.editBoxTop ~= true or OwlHUDDB.chat.theirTop ~= nil then Bad("MelloUI's Input Box On Top was not given back") end
 O.commands.chatbox() ticks(40)
 P("  on again: row shown=" .. tostring(r._shown) .. "  typing box " .. pts(ChatFrame1EditBox):sub(1, 36) .. "  MelloUI editBoxTop=" .. tostring(MELLOCHAT.editBoxTop))

@@ -21,6 +21,17 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 281 (Claude): seen 25 Dec (build 280): the chat's lines in Lexend at 13, one emote button, no stars on the boxed
+  experience bar. He: "ente rworks to talk the say drop down thing does not react to clicks". MelloUI's Chat
+  module keeps the game's chat buttons out of sight as children of a hidden frame (`SetButtonsHidden`, its
+  Chat.lua), so the game's `ChatFrameMenuButton` laid over the pill took no clicks. `C.MenuButton(true)` now
+  makes it the pill's child (parent, points, size, layer and level kept in `C.menuWas`, given back by
+  `C.MenuButton(false)`), layer MEDIUM, mouse on, shown, alpha 0; it runs at every look out of a fight and
+  fetches the button again if its parent has changed. Still the game's own button under his own click (no chat
+  type is set from her code: MelloUI's ChatView.lua notes that a value her code set on the typing box would be
+  read by the game with every line sent). Code only: /reload. Not yet seen working. The time before each line
+  is on in the game's saved config (`showTimestamps "%I:%M "`), not yet seen on a real chat line (only addon
+  notices were on screen, which the game does not stamp).
 - 280 (Claude): seen in his game on 25 Dec after a full restart (build 279): the one-box chat as built: the winged
   frame, Midnight Blue ground, star line, tabs, the typing row (pill "Say" in chat_picker, "Enter to type", the
   small emote button), the experience bar in the foot; tabs, pill and hint in Lexend. Three things wrong or asked:

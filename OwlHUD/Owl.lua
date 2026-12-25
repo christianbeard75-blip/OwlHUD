@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 280, 279
+local BUILD, MEDIA_BUILD = 281, 279
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -33388,19 +33388,42 @@ function C.Boxes(on, list)
   end
 end
 -- the game's chat menu button, clear, over her pill (true), or back where it stood (false)
+-- (281) "the say drop down thing does not react to clicks" (25 Dec; Enter to type worked). The game's button was
+-- laid over the pill and was not there to be clicked: MelloUI's Chat module keeps the game's chat buttons out of
+-- sight by making them children of a hidden frame of its own (its Chat.lua, SetButtonsHidden), and a child of a
+-- hidden frame takes no clicks wherever it is laid. So the button is made the pill's own child while the row is up
+-- (its parent, layer and level are kept and given back), shown, clear as glass, with the mouse; and should
+-- another hand take it back, it is fetched again at the next look.
 function C.MenuButton(on)
   local b = rawget(_G, "ChatFrameMenuButton")
   if type(b) ~= "table" or type(b.SetPoint) ~= "function" then return false end
-  if on and C.row and not C.menuWas then
-    local okW, w, h = pcall(b.GetSize, b)
-    C.menuWas = { Points(b), okW and Plain(w) or nil, okW and Plain(h) or nil }
+  local pill = C.row and C.row.pick
+  if on and pill then
+    local okP, parent = pcall(b.GetParent, b)
+    if C.menuWas and okP and parent == pill then return false end          -- still hers: nothing to do
+    if not C.menuWas then
+      local okW, w, h = pcall(b.GetSize, b)
+      local okS, strata = pcall(b.GetFrameStrata, b)
+      local okL, level = pcall(b.GetFrameLevel, b)
+      C.menuWas = { Points(b), okW and Plain(w) or nil, okW and Plain(h) or nil, okP and parent or nil, okS and Plain(strata) or nil, okL and Plain(level) or nil }
+    elseif okP and type(parent) == "table" then
+      C.menuWas[4] = parent          -- taken back by another hand since: that is where it goes when hers lets go
+    end
+    if type(b.SetParent) == "function" then pcall(b.SetParent, b, pill) end
     pcall(b.ClearAllPoints, b)
-    pcall(b.SetPoint, b, "TOPLEFT", C.row.pick, "TOPLEFT", 0, 0)
-    pcall(b.SetPoint, b, "BOTTOMRIGHT", C.row.pick, "BOTTOMRIGHT", 0, 0)
+    pcall(b.SetPoint, b, "TOPLEFT", pill, "TOPLEFT", 0, 0)
+    pcall(b.SetPoint, b, "BOTTOMRIGHT", pill, "BOTTOMRIGHT", 0, 0)
+    if type(b.SetFrameStrata) == "function" then pcall(b.SetFrameStrata, b, "MEDIUM") end
+    if type(b.EnableMouse) == "function" then pcall(b.EnableMouse, b, true) end
+    if type(b.Show) == "function" then pcall(b.Show, b) end
     return true
   elseif not on and C.menuWas then
-    Back(b, C.menuWas[1])
-    if type(C.menuWas[2]) == "number" and type(C.menuWas[3]) == "number" then pcall(b.SetSize, b, C.menuWas[2], C.menuWas[3]) end
+    local was = C.menuWas
+    if type(was[4]) == "table" and type(b.SetParent) == "function" then pcall(b.SetParent, b, was[4]) end
+    Back(b, was[1])
+    if type(was[2]) == "number" and type(was[3]) == "number" then pcall(b.SetSize, b, was[2], was[3]) end
+    if type(was[5]) == "string" and type(b.SetFrameStrata) == "function" then pcall(b.SetFrameStrata, b, was[5]) end
+    if type(was[6]) == "number" and type(b.SetFrameLevel) == "function" then pcall(b.SetFrameLevel, b, was[6]) end
     C.menuWas = nil
     return true
   end
@@ -33548,7 +33571,7 @@ function C.RowTick(front, list)
     end
   elseif not Fighting() then
     C.Boxes(true, list)
-    if not C.menuWas then C.MenuButton(true) end
+    C.MenuButton(true)          -- (281) every look: it is fetched again if another hand has taken it back
   end
   if C.menuWas then Alpha(rawget(_G, "ChatFrameMenuButton"), 0) end
   -- the pill's word, in that kind of chat's colour
