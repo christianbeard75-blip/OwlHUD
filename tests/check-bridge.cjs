@@ -86,6 +86,53 @@ async function main(){
   const f=fixture(),b=f.start({agent:async()=>({ok:true,text:'Saved.\nDO: todo visit town'})})
   const reply=f.send(b,''); await b.idle();assert.equal(reply.cmds[0],'todo visit town'); assert.equal(reply.text,'Saved.')
  })
+ const LIST=[{id:'a1',name:'Lily - Velvety Actress'},{id:'a2',name:'Nelina'},{id:'a3',name:'oracle'},{id:'a4',name:'skyrimnet_femaleelfhaughty'},{id:'a5',name:'skyrimnet_femalesultry'},{id:'a6',name:'barret'},{id:'a7',name:'barret v2'}]
+ await check('A voice is found by what it was called aloud',async()=>{
+  const f=fixture(),find=f.m.findVoice
+  assert.equal(find(LIST,'lily').id,'a1');assert.equal(find(LIST,'Oracle').id,'a3');assert.equal(find(LIST,'female elf haughty').id,'a4')
+  assert.equal(find(LIST,'sultry').id,'a5');assert.equal(find(LIST,'barret').id,'a6');assert.equal(find(LIST,'Barret V2').id,'a7');assert.equal(find(LIST,'a2').id,'a2')
+  assert.equal(find(LIST,'dragon'),null);assert.equal(find(LIST,''),null)
+ })
+ await check('Asked to try a voice: changed before she speaks, her own kept, nothing handed to the game',async()=>{
+  const f=fixture();f.cfg.elevenVoice='Nelina';f.saved.set('/test/Bridge/config.json',JSON.stringify({elevenVoice:'Nelina',model:'opus',lore:'kept'}))
+  const said=[],b=f.start({agent:async()=>({ok:true,text:'How is this one?\nDO: voice female elf haughty\nDO: todo visit town'}),
+   setVoice:(c,w)=>f.m.setVoice(c,w,{voices:async()=>LIST}),speak:(t,c)=>said.push(c.elevenVoice+': '+t)})
+  const reply=f.send(b,'v');await b.idle()
+  assert.equal(f.cfg.elevenVoice,'skyrimnet_femaleelfhaughty');assert.equal(f.cfg.elevenVoiceHome,'Nelina')
+  assert.deepEqual([...reply.cmds],['todo visit town']);assert.equal(reply.text,'How is this one?');assert.equal(said[0],'skyrimnet_femaleelfhaughty: How is this one?')
+  const kept=JSON.parse(f.saved.get('/test/Bridge/config.json'))
+  assert.equal(kept.elevenVoice,'skyrimnet_femaleelfhaughty');assert.equal(kept.elevenVoiceHome,'Nelina');assert.equal(kept.lore,'kept');assert.equal(kept.model,'opus');assert.equal(Object.keys(kept).length,4)
+ })
+ await check('Her own voice comes back, and a second try does not replace it',async()=>{
+  const f=fixture();f.cfg.elevenVoice='Nelina';f.saved.set('/test/Bridge/config.json',JSON.stringify({elevenVoice:'Nelina'}))
+  const set=(w)=>f.m.setVoice(f.cfg,w,{voices:async()=>LIST})
+  assert.equal((await set('oracle')).name,'oracle');assert.equal((await set('the lily voice')).name,'Lily - Velvety Actress');assert.equal(f.cfg.elevenVoiceHome,'Nelina')
+  const back=await set('back');assert.equal(back.name,'Nelina');assert.equal(back.own,true);assert.equal(f.cfg.elevenVoice,'Nelina')
+  await set('oracle');const k=await set('keep');assert.equal(k.kept,true);assert.equal(f.cfg.elevenVoiceHome,'oracle')
+  assert.equal(JSON.parse(f.saved.get('/test/Bridge/config.json')).elevenVoiceHome,'oracle')
+ })
+ await check('A voice she does not have: nothing changes and she says so',async()=>{
+  const f=fixture();f.cfg.elevenVoice='Nelina';f.saved.set('/test/Bridge/config.json',JSON.stringify({elevenVoice:'Nelina'}))
+  const b=f.start({agent:async()=>({ok:true,text:'Ta-da!\nDO: voice dragon'}),setVoice:(c,w)=>f.m.setVoice(c,w,{voices:async()=>LIST})})
+  const reply=f.send(b,'v');await b.idle()
+  assert.equal(f.cfg.elevenVoice,'Nelina');assert.equal(reply.cmds.length,0);assert.match(reply.text,/could not change my voice/i)
+  assert.equal(JSON.parse(f.saved.get('/test/Bridge/config.json')).elevenVoiceHome,undefined)
+ })
+ await check('A settings file that cannot be read is never written over',async()=>{
+  const f=fixture();f.cfg.elevenVoice='Nelina';f.saved.set('/test/Bridge/config.json','{ not json')
+  const v=await f.m.setVoice(f.cfg,'oracle',{voices:async()=>LIST})
+  assert.equal(v.ok,true);assert.equal(f.cfg.elevenVoice,'oracle');assert.equal(f.saved.get('/test/Bridge/config.json'),'{ not json')
+ })
+ await check('A remark of her own never changes her voice',async()=>{
+  const f=fixture();f.cfg.elevenVoice='Nelina';let n=0
+  const b=f.start({agent:async()=>({ok:true,text:'Nice hit.\nDO: voice oracle'}),setVoice:async()=>{n++;return {ok:true,name:'oracle'}}})
+  f.send(b,'vc');await b.idle();assert.equal(n,0);assert.equal(f.cfg.elevenVoice,'Nelina')
+ })
+ await check('Her prompt names the voices only when voices are talked about',async()=>{
+  const f=fixture();await f.m.setVoice(f.cfg,'Nelina',{voices:async()=>LIST})
+  const P=(q)=>f.m.systemPrompt('Nel',f.cfg,true,'',null,null,null,q)
+  assert(P('try the oracle voice').includes('femaleelfhaughty; femalesultry'));assert(!P('where is the inn').includes('femaleelfhaughty'));assert(P('where is the inn').includes('voice back'))
+ })
  console.log('Passed',passed,'Failed',failed);process.exitCode=failed?1:0
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

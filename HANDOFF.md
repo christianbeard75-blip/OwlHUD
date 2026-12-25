@@ -21,6 +21,24 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- Bridge, 12-25 (Claude): her voice can be changed by asking her, and her own is kept. He wants to try other
+  ElevenLabs voices and personalities without losing Nel. `Bridge/owl-bridge.js` only (no game change, no build
+  number; the bridge was restarted on his PC):
+  - `DO: voice NAME` is a new command word that the bridge acts on itself, before she speaks, and never hands to
+    the game (`setVoice`, `findVoice`: a name as it was said aloud, "female elf haughty" finds
+    skyrimnet_femaleelfhaughty). `voice back` returns to her own voice, `voice keep` makes the present one her own.
+    Works with the open microphone too. Not from a remark of her own or a whisper answered for him.
+  - Her own voice is written to config.json as `elevenVoiceHome` at the first change (his: Nelina,
+    eleven_v4_turbo). Only the two voice lines are changed in config.json; a file that cannot be read is not
+    written over.
+  - Her prompt lists his voices' names only when the question speaks of voices (`voiceNames`, filled at start).
+  - `node owl-bridge.js voice NAME|back|keep` from a command line; a running bridge takes it up with the next
+    answer (`freshVoice`, by config.json's time).
+  - Kept on his PC before anything changed: `Bridge\keep\nel-2026-12-25\` (config.json, lore.txt, memory.json).
+    Her character is lore.txt with the game's personality on "herself"; a personality tried by voice sits on top
+    of it and "be yourself" takes it off. Her memory (memory.json) is not touched by either.
+  - `tests/check-bridge.cjs`: 19 pass (7 new). Tried on his PC from the command line: oracle, female elf
+    haughty, back. Not yet heard by him.
 - 283 (Claude): Royal Amethyst Deeds: a quest list of her own. He sent ChatGPT's `OwlHUD-Deeds.zip` (art/deeds: 17
   PNGs: pin 1024x256 winged card, row and active 1024x128, body 1024x256, fold 512x64, medal 128, seven kind
   pictures 256 (defeat, collect, talk, deliver, escort, multi, general), compass 256, check, diamond, pointer 64;
