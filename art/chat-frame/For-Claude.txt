@@ -1,0 +1,19 @@
+OwlHUD / Royal Amethyst B / Chat frame
+Pixel coordinates start at the top left. Bounds are [start,end), so right and bottom denote the outer boundary. PNGs use straight alpha.
+
+chat_frame.png  1024 x 512
+Outer border [24,1000) x [56,488) = 976 x 432. Last covered column 999, last row 487 on straight runs. Wing overhang is intentional.
+Straight border thickness 12 px. Inner boundaries x 36 and 988, y 68 and 476. The opening has no fill. Corner ornaments overlap the opening locally. Draw the navy backdrop separately behind the frame, tucked under the rim.
+Fixed canvas corner zones (x, y, width, height)
+Upper left      0,   0, 300, 120
+Upper right   724,   0, 300, 120
+Lower left      0, 464,  64,  48
+Lower right   960, 464,  64,  48
+For stretchable strips use x 300 to 724 across the top, x 64 to 960 across the bottom, y 120 to 464 on both sides. Preserve corner proportions. For a single nine-slice grid use x cuts 300 and 724, y cuts 120 and 464. Scale fixed corners together first for narrow displays.
+
+chat_stars.png  512 x 32
+Center at x 256, y 16. Preview origin within frame (256,73). Keep separate beneath top rim.
+chat_picker.png  256 x 64
+Preview origin (66,389). Arrow at right. Keep the live label within x 20 to 184.
+preview.png  1088 x 1088
+Frame origins (32,16) and (32,560). Both show the actual three PNGs at 1:1, with no navy backing so the alpha is visible. Preview only.

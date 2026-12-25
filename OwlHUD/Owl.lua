@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 277, 277
+local BUILD, MEDIA_BUILD = 278, 278
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26916,6 +26916,11 @@ do
     chat    = { "chat", 1024, 512, 300, 84, 180, 40, 0.35 },         -- a header band (tabs), a feather at two corners
     chat_b  = { "chat_b", 1024, 512, 300, 84, 180, 40, 0.35 },       -- (277) the same panel on a midnight-blue ground,
     chat_c  = { "chat_c", 1024, 512, 300, 84, 180, 40, 0.35 },       --       and on a ground more than half see-through
+    -- (278) the winged chat frame (a frame only: clear inside). Its border's outer box is 24 in from the sides and
+    -- the foot of the picture and 56 down from its top (the wings rise over it), so it is laid that much outside
+    -- the box it frames (C.WING). Kept corners: a wing 300 x 120 at each top corner, the foot's 48.
+    chat_frame = { "chat_frame", 1024, 512, 300, 120, 300, 48, 0.4 },
+    picker  = { "chat_picker", 256, 64, 20, 0, 72, 0, 22 / 64 },     -- the pill with its arrow at the right end
     tracker = { "tracker", 512, 512, 160, 84, 170, 40, 0.35 },
     entry   = { "entry", 1024, 64, 44, 0, 44, 0, 0.4 },
     clock   = { "clock", 256, 64, 36, 0, 36, 0, 0.375 },
@@ -33172,9 +33177,26 @@ end
 -- The winged frame of the mock-up is not in hand yet (asked of ChatGPT on 25 Dec).
 local GROUND = { a = "chat", b = "chat_b", c = "chat_c" }
 local GROUND_NAME = { a = "Original Navy", b = "Midnight Blue", c = "Twilight Glass" }
+-- (278) The winged frame (ChatGPT's OwlHUD-ChatFrame.zip, 25 Dec: chat_frame, a frame with a feather wing over each
+-- top corner and a stone at each foot corner, clear inside; chat_stars, a thin gold line with a star at its
+-- middle; chat_picker, the pill with its arrow). With it the ground is a plain colour laid by code under the rim
+-- (so all three grounds stand without pictures of their own), the star line runs under the top rim, the plate
+-- stands seven higher to give that line room over the tabs, and a violet line runs under the tabs as the old
+-- picture's did. New files: from the next start of the game (art7). OwlHUDDB.chat.wings, /owl chatwings.
+local FILL = { a = { 0.055, 0.04, 0.135, 0.88 }, b = { 0.054, 0.112, 0.27, 0.9 }, c = { 0.1, 0.15, 0.22, 0.58 } }
+C.WING = { x = 24 * 0.4, top = 56 * 0.4, foot = 24 * 0.4, rise = 7 }
+function C.Wings()
+  if DB().wings == false then return false end
+  if C.wingArt == nil then
+    local K = Owl.look
+    C.wingArt = (K and K.More and K.More() and K.Found and K.Found({ sound = "art7", seen = "artSeen7" })) and true or false
+  end
+  return C.wingArt
+end
 function C.Ground()
   local want = DB().ground
   if want ~= "a" and want ~= "c" then want = "b" end
+  if C.Wings() then return want, want end          -- a colour by code: nothing to find
   if want ~= "a" then
     if C.grounds == nil then
       local K = Owl.look
@@ -33449,6 +33471,17 @@ function C.RowTick(front, list)
     local cr, cg, cb = type(info) == "table" and Plain(info.r) or nil, type(info) == "table" and Plain(info.g) or nil, type(info) == "table" and Plain(info.b) or nil
     if type(cr) == "number" and type(cg) == "number" and type(cb) == "number" then r.pick.text:SetTextColor(cr, cg, cb) else r.pick.text:SetTextColor(0.9, 0.88, 1) end
   end
+  -- (278) the pill's own picture (its arrow is in it) once the winged frame's pieces are found
+  local wings = C.Wings()
+  if wings ~= r.wings then
+    r.wings = wings
+    local K = Owl.look
+    if wings and not r.pick.skin2 and K and K.Piece then r.pick.skin2 = K.Piece(r.pick, r.pick, "picker", "BACKGROUND") or false end
+    local new = wings and r.pick.skin2 and true or false
+    for _, t in ipairs(r.pick.skin or {}) do if new then t:Hide() else t:Show() end end
+    for _, t in ipairs(r.pick.skin2 or {}) do if new then t:Show() else t:Hide() end end
+    if new then r.pick.arrow:Hide() else r.pick.arrow:Show() end
+  end
   local lit = not OwlHUDDB.emoFold
   if lit ~= r.emo.lit then
     r.emo.lit = lit
@@ -33559,25 +33592,60 @@ function C.Tick()
   local boxed = front and C.Boxed() and true or false
   C.boxedXP = boxed and OwlHUDDB.xpOwn == true and not DB().free and true or nil
   local foot = boxed and (C.boxedXP and -78 or -46) or -11
+  local wings = p.more and C.Wings() and true or false
   if p.more then
     local g = C.Ground()
-    if g ~= p.ground then
+    local key = (wings and "w" or "") .. g
+    if key ~= p.ground then
       local K = Owl.look
       p.grounds = p.grounds or { a = p.edges }
-      if not p.grounds[g] and K and K.Piece then p.grounds[g] = K.Piece(p, p, GROUND[g], "BACKGROUND") end
-      if p.grounds[g] then
-        for key, pieces in pairs(p.grounds) do for _, t in ipairs(pieces) do if key == g then t:Show() else t:Hide() end end end
-        p.edges, p.ground = p.grounds[g], g
+      local W = C.WING
+      if wings and not p.wing and K and K.Piece then
+        -- the frame over the ground, the star line under its top rim, a violet line under the tabs
+        p.wing = K.Piece(p, p, "chat_frame", "BORDER", nil, -W.x, W.top, W.x, -W.foot) or false
+        if p.wing then
+          p.stars = p:CreateTexture(nil, "ARTWORK")
+          p.stars:SetTexture(K.LK .. "chat_stars.tga")
+          p.stars:SetSize(512 * 0.4, 32 * 0.4)
+          p.stars:SetPoint("CENTER", p, "TOP", 0, -9)
+          p.under = p:CreateTexture(nil, "ARTWORK")
+          p.under:SetColorTexture(0.55, 0.36, 0.85, 0.55)
+          p.under:SetHeight(1)
+          p.under:SetPoint("TOPLEFT", p, "TOPLEFT", 9, -(27 + W.rise))
+          p.under:SetPoint("TOPRIGHT", p, "TOPRIGHT", -9, -(27 + W.rise))
+        end
+      end
+      local framed = wings and p.wing and true or false
+      if not framed and not p.grounds[g] and K and K.Piece then p.grounds[g] = K.Piece(p, p, GROUND[g], "BACKGROUND") end
+      if framed or p.grounds[g] then
+        for name, pieces in pairs(p.grounds) do for _, t in ipairs(pieces) do if not framed and name == g then t:Show() else t:Hide() end end end
+        for _, t in ipairs(p.wing or {}) do if framed then t:Show() else t:Hide() end end
+        if p.stars then if framed then p.stars:Show() p.under:Show() else p.stars:Hide() p.under:Hide() end end
+        -- the ground: a colour tucked under the rim (the rim is 4.8 thick), or none where the picture has its own
+        p.bg:ClearAllPoints()
+        if framed then
+          local c = FILL[g]
+          p.bg:SetPoint("TOPLEFT", p, "TOPLEFT", 2.5, -2.5)
+          p.bg:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -2.5, 2.5)
+          p.bg:SetColorTexture(c[1], c[2], c[3], c[4])
+          p.bg:SetAlpha(1)
+        else
+          p.bg:SetAllPoints()
+          p.bg:SetAlpha(0)
+          p.edges = p.grounds[g]
+        end
+        p.ground, p.framed = key, framed
       end
     end
   end
+  local rise = (p.more and p.framed) and C.WING.rise or 0
   if boxed then O.Try("her chat row", C.RowTick, front, list) elseif C.rowUp or (C.unboxLater and not Fighting()) then C.Unbox() end
   if front then
-    if C.front ~= front or C.foot ~= foot then
-      C.front, C.foot = front, foot
+    if C.front ~= front or C.foot ~= foot or C.rise ~= rise then
+      C.front, C.foot, C.rise = front, foot, rise
       p:ClearAllPoints()
       if p.more then
-        p:SetPoint("TOPLEFT", front, "TOPLEFT", -12, 31)
+        p:SetPoint("TOPLEFT", front, "TOPLEFT", -12, 31 + rise)
         p:SetPoint("BOTTOMRIGHT", front, "BOTTOMRIGHT", 12, foot)
       else
         p:SetPoint("TOPLEFT", front, "TOPLEFT", -6, 6)
@@ -33711,7 +33779,7 @@ function C.Tabs()
   return #made > 0
 end
 function C.Undress()
-  C.dressed, C.front, C.foot = nil, nil, nil
+  C.dressed, C.front, C.foot, C.rise = nil, nil, nil, nil
   O.Try("her chat row away", C.Unbox)
   pcall(C.Stamps, false)
   C.stampAt = nil
@@ -33792,6 +33860,11 @@ O.commands.chatstamps = function()
   if d.stamps ~= false then O.Print(how == "already" and "the time before each chat line: the game already shows it in the way you picked." or "the time stands before each new chat line.")
   else O.Print("no time before chat lines (if you had picked a format yourself in the game's settings, that one is left alone).") end
 end
+O.commands.chatwings = function()
+  if DB().wings == false then DB().wings = nil else DB().wings = false end
+  local have = C.Wings()
+  O.Print(DB().wings == false and "the chat box wears its first frame again." or (have and "the chat box wears the winged frame." or "the winged frame is new: close the game fully and start it again, and the chat box wears it."))
+end
 O.commands.chatground = function(arg)
   local w = tostring(arg or ""):lower():match("^%s*(%a?)")
   local d = DB()
@@ -33813,6 +33886,7 @@ if Owl.moreSets then
     { "One box: the typing line and experience bar inside it", "chatbox", function() return DB().box ~= false end },
     { "The time before each chat line", "chatstamps", function() return DB().stamps ~= false end },
     { "The chat box's colour", "chatground", function() local _, want = C.Ground() return GROUND_NAME[want] end },
+    { "The winged frame round the chat box", "chatwings", function() return DB().wings ~= false end },
   } }
 end
 end)() end

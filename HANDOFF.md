@@ -21,6 +21,18 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 278 (Claude): the winged chat frame. ChatGPT's `OwlHUD-ChatFrame.zip` came (art/chat-frame: chat_frame.png
+  1024x512, clear inside, outer border x 24..1000, y 56..488, 12 thick, the straight runs checked to be uniform;
+  chat_stars.png 512x32; chat_picker.png 256x64; its For-Claude.txt read as notes on the art).
+  `tools/convert-chat-frame.py` -> `am_chat_frame.tga`, `am_chat_stars.tga`, `am_chat_picker.tga`; found by
+  `marks/art7.ogg` (`artSeen7`); MEDIA_BUILD 278. Owl.lua: `K.SKIN.chat_frame` (corners 300x120 top, foot 48,
+  scale 0.4; laid 9.6 outside the plate at the sides and foot and 22.4 over its top, `C.WING`), `K.SKIN.picker`
+  (caps 20 and 72); `C.Wings()`; with it the plate's ground is a colour by code under the rim (`FILL` a/b/c, so
+  the three grounds need no pictures; `p.bg` inset 2.5), the star line 9 under the top rim, the plate 7 taller
+  over the chat (`C.rise`), a violet line under the tabs, and the pill wears chat_picker (her own arrow hidden).
+  `OwlHUDDB.chat.wings`, `/owl chatwings`, Settings. Without art7 everything is as in 277.
+  `tools/mock-chat-winged.py` draws it from the real pieces (sent to him as a preview). Rig:
+  `tests/harness-chatbox.py` (problems: 0). NEW FILES: a full restart. 277 and 278 not yet seen in his game.
 - 277 (Claude): the chat box as one piece. On 24 Dec he sent a ChatGPT mock-up (grounds A Original Navy, B
   Midnight Blue, C Twilight Glass; tabs, the time before each line, a typing row with a "Party" picker and an
   emote button, the experience bar in the foot; feather wings on both top corners) and asked "is this possible";

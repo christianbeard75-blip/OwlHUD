@@ -20,6 +20,7 @@ local function obj(name)
     if k == "IsShown" then return function(s) return s._shown end end
     if k == "SetText" then return function(s, v) s._text = v end end
     if k == "SetTexture" then return function(s, v) s._tex = v end end
+    if k == "SetColorTexture" then return function(s, r, g, b, a) s._fill = ("%.3f %.3f %.3f %.2f"):format(r, g, b, a or 1) end end
     if k == "SetTextColor" then return function(s, r, g, b) s._col = ("%.2f %.2f %.2f"):format(r, g, b) end end
     if k == "SetScript" then return function(s, n, fn) s["_" .. n] = fn end end
     if k == "IsMouseOver" then return function() return false end end
@@ -72,7 +73,7 @@ function GetCVar(n) return CV[n] end
 function SetCVar(n, v) CV[n] = v end
 TIMESTAMP_FORMAT_HHMM, TIMESTAMP_FORMAT_HHMM_24HR = "%I:%M ", "%H:%M "
 C_AddOns = { IsAddOnLoaded = function() return false end }
-local opened, shortcuts, found = {}, 0, false
+local opened, shortcuts, found, found7 = {}, 0, false, false
 ChatFrameUtil = { OpenChat = function(text, f) opened[#opened + 1] = tostring(text) .. "@" .. tostring(f and f._name) end }
 O = { commands = {}, Print = function(m) said[#said + 1] = m end, On = function(e, fn) hooks[e] = hooks[e] or {} table.insert(hooks[e], fn) end,
   Try = function(l, fn, ...) local ok, e = pcall(fn, ...) if not ok then errs[#errs + 1] = l .. ": " .. tostring(e) end end }
@@ -80,7 +81,7 @@ local pieces = {}
 Owl = { moreSets = {}, emo = { Refresh = function() end },
   wheel = { Shortcuts = function() shortcuts = shortcuts + 1 end, EmoteLit = function() end },
   look = { LK = "am_", More = function() return true end, Midnight = function() return true end,
-    Found = function(set) return found end,
+    Found = function(set) if set.sound == "art7" then return found7 end return found end,
     Piece = function(f, box, skin) local list = { obj("piece:" .. skin), obj("piece:" .. skin) } pieces[skin] = list return list end } }
 OwlHUDDB = { tidy = true, xpOwn = true, chat = { on = true, tabs = "had them" } }
 local MELLOCHAT, mello = { tabsOnMouseover = false, editBoxTop = true }, {}
@@ -153,6 +154,28 @@ if shown(pieces.chat_c) ~= 2 or shown(pieces.chat_b) ~= 0 then Bad("Twilight Gla
 O.commands.chatground() ticks(1) P("  again: " .. tostring(said[#said]) .. "   chat " .. shown(pieces.chat))
 O.commands.chatground("b") ticks(1) P("  /owl chatground b: " .. tostring(said[#said]))
 if OwlHUDDB.chat.ground ~= "b" or shown(pieces.chat_b) ~= 2 then Bad("the colour was not set by its letter") end
+
+P("the winged frame (its pictures found at the next start of the game):")
+found7 = true C.wingArt = nil ticks(2)
+P("  plate: " .. pts(p) .. "   frame pieces shown " .. shown(p.wing or {}) .. "   old pictures shown: chat " .. shown(pieces.chat) .. ", chat_b " .. shown(pieces.chat_b))
+P("  ground: " .. tostring(p.bg._fill) .. " alpha " .. tostring(p.bg._a) .. " at " .. pts(p.bg) .. "   star line shown=" .. tostring(p.stars and p.stars._shown) .. "   line under the tabs shown=" .. tostring(p.under and p.under._shown))
+if not pts(p):find("TOPLEFT>ChatFrame1.TOPLEFT -12,38", 1, true) then Bad("the plate did not rise for the star line") end
+if shown(p.wing or {}) ~= 2 or shown(pieces.chat_b) ~= 0 or shown(pieces.chat) ~= 0 then Bad("the frame is not alone on the plate") end
+if p.bg._fill ~= "0.054 0.112 0.270 0.90" or p.bg._a ~= 1 or not pts(p.bg):find("2.5,-2.5", 1, true) then Bad("the ground under the frame is not Midnight Blue tucked under the rim") end
+P("  pill: new picture shown " .. shown(r.pick.skin2 or {}) .. ", old " .. shown(r.pick.skin) .. ", her own arrow shown=" .. tostring(r.pick.arrow._shown))
+if shown(r.pick.skin2 or {}) ~= 2 or shown(r.pick.skin) ~= 0 or r.pick.arrow._shown then Bad("the pill does not wear its new picture") end
+found = false C.grounds = nil
+O.commands.chatground() ticks(1) P("  /owl chatground: " .. tostring(said[#said]) .. "  ground " .. tostring(p.bg._fill))
+if p.bg._fill ~= "0.100 0.150 0.220 0.58" then Bad("Twilight Glass is not a colour under the frame") end
+O.commands.chatground() ticks(1) P("  again: " .. tostring(said[#said]) .. "  ground " .. tostring(p.bg._fill))
+O.commands.chatground("b") ticks(1)
+O.commands.chatwings() ticks(1)
+P("  /owl chatwings (off): " .. tostring(said[#said]) .. "   plate " .. pts(p):sub(1, 40) .. "  frame pieces shown " .. shown(p.wing) .. "  chat " .. shown(pieces.chat) .. "  ground alpha " .. tostring(p.bg._a) .. "  pill old " .. shown(r.pick.skin))
+if shown(p.wing) ~= 0 or shown(pieces.chat) ~= 2 or p.bg._a ~= 0 or not pts(p):find("-12,31", 1, true) or p.stars._shown or shown(r.pick.skin) ~= 2 then Bad("the first frame did not come back whole") end
+O.commands.chatwings() ticks(1)
+P("  on again: " .. tostring(said[#said]) .. "   frame pieces shown " .. shown(p.wing) .. "  ground " .. tostring(p.bg._fill) .. " alpha " .. tostring(p.bg._a))
+if shown(p.wing) ~= 2 or p.bg._a ~= 1 or shown(pieces.chat) ~= 0 then Bad("the winged frame did not come back") end
+found7 = false C.wingArt = nil OwlHUDDB.chat.wings = nil ticks(1) found = true C.grounds = nil ticks(1)
 
 P("her experience bar switched off, then the chat set free:")
 OwlHUDDB.xpOwn = false ticks(1) P("  plate: " .. pts(p) .. "  boxedXP=" .. tostring(C.boxedXP))
