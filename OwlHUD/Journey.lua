@@ -170,11 +170,15 @@ local function UpdateXP(e)
         dark:SetSize(1, 11)
         dark:SetPoint("RIGHT", cut, "LEFT", 0, 0)
       end
+      -- (280) "i guess u could remive the star on xp bar cus i think beginning and end are defined now": inside the
+      -- chat box's foot the bar's ends are plain to see, so the two stars stand only while it lies loose
+      xpBar.stars = {}
       for _, x in ipairs({ 0, 300 }) do
         local star = piece(-1)
         star:SetTexture(K.LK .. "star_mark.tga")
         star:SetSize(15, 15)
         star:SetPoint("CENTER", xpBar, "LEFT", x, 0)
+        xpBar.stars[#xpBar.stars + 1] = star
       end
       pcall(function()
         local earned = xpBar:GetStatusBarTexture()
@@ -186,6 +190,7 @@ local function UpdateXP(e)
       end)
     end
     if xpBar.marksOff then xpBar.marksOff = nil for _, t in ipairs(xpBar.marks) do t:Show() end end
+    for _, star in ipairs(xpBar.stars or {}) do if inBox then star:Hide() else star:Show() end end
     xpBar.tip:ClearAllPoints()
     xpBar.tip:SetPoint("CENTER", xpBar, "LEFT", 300 * cur / max, 0)
     local rest = type(GetXPExhaustion) == "function" and Plain(GetXPExhaustion()) or nil

@@ -89,8 +89,12 @@ OwlHUDDB = { tidy = true, xpOwn = true, chat = { on = true, tabs = "had them" } 
 local MELLOCHAT, mello = { tabsOnMouseover = false, editBoxTop = true }, {}
 local padUI = false
 MelloUI = { Safe = { GamepadUI = function() return padUI end }, ForgetPosition = function() end, SavePosition = function() end }
-function MelloUI:GetModuleDB(name) if name == "Chat" then return MELLOCHAT end end
+local MELLOFONTS, fontsOn = { fontChatText = "Interface\\AddOns\\MelloUI\\Media\\Fonts\\Alegreya\\Alegreya-Regular.ttf", fontChatParchment = "Interface\\AddOns\\MelloUI\\Media\\Fonts\\Alegreya\\Alegreya-SemiBold.ttf" }, false
+function MelloUI:GetModuleDB(name) if name == "Chat" then return MELLOCHAT end if name == "Fonts" then return MELLOFONTS end end
+function MelloUI:IsModuleEnabled(name) return name == "Fonts" and fontsOn end
+function FCF_SetChatWindowFontSize(_, f, size) local file, _, flags = f:GetFont() f:SetFont(file, size, flags) end
 function MelloUI:NotifySettingChanged(module, key, value)
+  if module == "Fonts" then MELLOFONTS[key] = value mello[#mello + 1] = "Fonts." .. key .. "=" .. tostring(value):match("[^\\\\]+$") return end
   if module ~= "Chat" then return end
   mello[#mello + 1] = key .. "=" .. tostring(value)
   if key == "timestamps" then CV.showTimestamps = value else MELLOCHAT[key] = value end
@@ -201,6 +205,27 @@ O.commands.chatfont() ticks(12)
 P("  on again: " .. tostring(said[#said]) .. "   lines " .. fnt(ChatFrame1))
 if not fnt(ChatFrame1):find("Lexend", 1, true) then Bad("Lexend did not come back") end
 
+P("her letters where MelloUI's Fonts module dresses the chat windows:")
+O.commands.chatfont() ticks(12)                 -- off, everything given back
+ChatFrame1._font, ChatFrame2._font, ChatFrame1EditBox._font = nil, nil, nil
+fontsOn = true mello = {}
+O.commands.chatfont() ticks(12)
+P("  asked of MelloUI: " .. table.concat(mello, ", "))
+P("  its faces now: text " .. tostring(MELLOFONTS.fontChatText):match("[^\\\\]+$") .. ", parchment " .. tostring(MELLOFONTS.fontChatParchment):match("[^\\\\]+$") .. "   kept to give back: " .. tostring(OwlHUDDB.chat.theirFont and OwlHUDDB.chat.theirFont[1]):match("[^\\\\]+$"))
+P("  the window itself (left to MelloUI): " .. fnt(ChatFrame1) .. "   typing " .. fnt(ChatFrame1EditBox) .. "   tab " .. fnt(ChatFrame1Tab.Text))
+if not tostring(MELLOFONTS.fontChatText):find("Lexend", 1, true) or not tostring(MELLOFONTS.fontChatParchment):find("Lexend", 1, true) then Bad("MelloUI's chat faces were not set to Lexend") end
+if fnt(ChatFrame1) ~= "Alegreya-Regular.ttf 13 OUTLINE" then Bad("the window was touched, or its size is not 13") end
+if not fnt(ChatFrame1Tab.Text):find("Lexend", 1, true) then Bad("the tab lost Lexend") end
+ChatFrame1:SetFont("x\\Alegreya-Regular.ttf", 14, "OUTLINE") ticks(12)
+if fnt(ChatFrame1) ~= "Alegreya-Regular.ttf 13 OUTLINE" then Bad("a size put back at 14 was not brought to 13 again") end
+local n = #mello ticks(40)
+if #mello ~= n then Bad("MelloUI is asked again and again") end
+O.commands.chatfont() ticks(12)
+P("  /owl chatfont (off): text " .. tostring(MELLOFONTS.fontChatText):match("[^\\\\]+$") .. ", parchment " .. tostring(MELLOFONTS.fontChatParchment):match("[^\\\\]+$") .. "   window " .. fnt(ChatFrame1) .. "   kept: " .. tostring(OwlHUDDB.chat.theirFont))
+if not tostring(MELLOFONTS.fontChatText):find("Alegreya-Regular", 1, true) or not tostring(MELLOFONTS.fontChatParchment):find("SemiBold", 1, true) or fnt(ChatFrame1) ~= "Alegreya-Regular.ttf 14 OUTLINE" or OwlHUDDB.chat.theirFont then Bad("MelloUI's faces or the size were not given back") end
+O.commands.chatfont() ticks(12)
+if not tostring(MELLOFONTS.fontChatText):find("Lexend", 1, true) then Bad("Lexend did not come back through MelloUI") end
+
 P("her experience bar switched off, then the chat set free:")
 OwlHUDDB.xpOwn = false ticks(1) P("  plate: " .. pts(p) .. "  boxedXP=" .. tostring(C.boxedXP))
 if not pts(p):find("12,-46", 1, true) or C.boxedXP then Bad("without her bar the foot is not 46 under") end
@@ -239,6 +264,7 @@ P("  row shown=" .. tostring(r._shown) .. "  typing box " .. pts(ChatFrame1EditB
 if r._shown or not pts(ChatFrame1EditBox):find("-5,-2", 1, true) or CV.showTimestamps ~= "none" or MELLOCHAT.editBoxTop ~= true then Bad("not everything was given back") end
 P("  letters: lines " .. fnt(ChatFrame1) .. "   typing " .. fnt(ChatFrame1EditBox))
 if fnt(ChatFrame1):find("Lexend", 1, true) or fnt(ChatFrame1EditBox):find("Lexend", 1, true) then Bad("her letters stayed on the game's chat after hers was switched off") end
+if tostring(MELLOFONTS.fontChatText):find("Lexend", 1, true) then Bad("MelloUI's chat face stayed Lexend after her chat was switched off") end
 
 P("without MelloUI, and without the game's menu button:")
 MelloUI = nil ChatFrameMenuButton = nil OwlHUDDB.chat.on = true C.theirTop = nil ticks(45)

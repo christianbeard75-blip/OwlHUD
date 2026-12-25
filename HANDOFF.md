@@ -21,6 +21,22 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 280 (Claude): seen in his game on 25 Dec after a full restart (build 279): the one-box chat as built: the winged
+  frame, Midnight Blue ground, star line, tabs, the typing row (pill "Say" in chat_picker, "Enter to type", the
+  small emote button), the experience bar in the foot; tabs, pill and hint in Lexend. Three things wrong or asked:
+  - The chat's LINES were still MelloUI's Alegreya. MelloUI's Fonts module puts a font family of its own on each
+    chat window (`SetFontObject`, `M:ChatFace`), puts it back at chat events, and `SetFont` beside it does not
+    show. Now, where that module is on (`C.TheirFonts`): its `Fonts.fontChatText` and `Fonts.fontChatParchment`
+    are set to the Lexend file through `NotifySettingChanged` (kept in `chat.theirFont`, `chat.theirPaper`, given
+    back by `C.FontBack`), the windows and typing boxes are left to it, and the game's chat size is held at 13
+    (`FCF_SetChatWindowFontSize`; back to 14 after). `C.TheirSet`/`C.TheirBack` take a module name. Without that
+    module: as 279. Tabs, pill and hint are still set directly.
+  - Two emote buttons side by side (he had dragged the Emotes shortcut beside the chat, and 277 left a dragged one
+    alone): the shortcut now hides whenever the row is up.
+  - "i guess u could remive the star on xp bar cus i think beginning and end are defined now": Journey.lua, the
+    two `star_mark` stars hide while the bar is in the chat box's foot (`xpBar.stars`), and show when it lies loose.
+  Code only: /reload. Not yet seen: the lines in Lexend, times before lines (none of the lines on screen were
+  new enough to tell), the pill's click.
 - 279 (Claude): "is ther eany ways to change fonts": six shown on his chat box (`tools/mock-chat-fonts.py`:
   Alegreya as now, Atkinson Hyperlegible, Lexend, Spectral, Marcellus, Fredoka), he took "c just for chat for rn".
   `OwlHUD/Media/Fonts/Lexend-Regular.ttf` (a fixed 400 weight cut from Google Fonts' variable Lexend with

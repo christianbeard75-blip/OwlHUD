@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 279, 279
+local BUILD, MEDIA_BUILD = 280, 279
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -27966,8 +27966,9 @@ do
       end, "icon_chat")
       W.EmoteLit()
     end
-    -- (277) the Emotes button steps aside while the chat's typing row has one, unless he has put it somewhere himself
-    local theirs = type(Owl.chat) == "table" and Owl.chat.rowUp and not (type(OwlHUDDB.shortPos) == "table" and type(OwlHUDDB.shortPos.Emotes) == "table")
+    -- (277) the Emotes button steps aside while the chat's typing row has one. (280) Also where he had dragged it:
+    -- he had put it beside the chat, and there the two stood side by side doing the same thing (seen 25 Dec).
+    local theirs = type(Owl.chat) == "table" and Owl.chat.rowUp and true or false
     for key, b in pairs(W.short) do b:SetShown(on and not (key == "Emotes" and theirs)) end
   end
   O.On("PLAYER_LOGIN", function() O.Try("shortcuts", W.Shortcuts) end)
@@ -33208,23 +33209,24 @@ function C.Ground()
 end
 function C.Boxed() return DB().box ~= false and C.plate ~= nil and C.plate.more and true or false end
 -- one of MelloUI's Chat settings, through the switch its own settings page flips; what it was is kept, to give back
-function C.TheirSet(key, want, held)
+function C.TheirSet(key, want, held, module)
+  module = module or "Chat"
   local U = rawget(_G, "MelloUI")
   if type(U) ~= "table" or type(U.NotifySettingChanged) ~= "function" or type(U.GetModuleDB) ~= "function" then return "no MelloUI" end
-  local ok, db = pcall(U.GetModuleDB, U, "Chat")
+  local ok, db = pcall(U.GetModuleDB, U, module)
   if not ok or type(db) ~= "table" then return "no such setting" end
   if db[key] == want then return "already" end
   if Fighting() then return nil end
   DB()[held] = { db[key] }
-  pcall(U.NotifySettingChanged, U, "Chat", key, want)
+  pcall(U.NotifySettingChanged, U, module, key, want)
   return "switched"
 end
-function C.TheirBack(key, held)
+function C.TheirBack(key, held, module)
   local was = DB()[held]
   if type(was) ~= "table" then return "nothing" end
   if Fighting() then return nil end
   local U = rawget(_G, "MelloUI")
-  if type(U) == "table" and type(U.NotifySettingChanged) == "function" then pcall(U.NotifySettingChanged, U, "Chat", key, was[1]) end
+  if type(U) == "table" and type(U.NotifySettingChanged) == "function" then pcall(U.NotifySettingChanged, U, module or "Chat", key, was[1]) end
   DB()[held] = nil
   return "given back"
 end
@@ -33454,21 +33456,62 @@ local function Letters(o, key, k, size)
   if Hers(file) and math.abs(sz - want) < 0.3 then return end
   pcall(o.SetFont, o, LEXEND, want, type(flags) == "string" and flags or "")
 end
+-- (280) Seen in his game on 25 Dec: the tabs, the pill and the hint were in Lexend and the chat's lines were not.
+-- MelloUI's Fonts module dresses each chat window in a font family of its own making (SetFontObject; its Fonts.lua,
+-- M:ChatFace), puts it back at the game's chat events, and a face set on the window beside that does not show. So
+-- where that module is on, the lines and the typing line get Lexend the way its own settings page would give it:
+-- its "Chat text" and "Chat on parchment" faces are set to her file through its switch (and what they were is kept
+-- and given back), and the windows are left to it. The game's own chat size is put at 13 for them (it was 14:
+-- Lexend is wide), and back at 14 after. Without that module the windows are set here, as in 279.
+local THEIR_FACES = { { "fontChatText", "theirFont" }, { "fontChatParchment", "theirPaper" } }
+function C.TheirFonts()
+  local U = rawget(_G, "MelloUI")
+  if type(U) ~= "table" or type(U.IsModuleEnabled) ~= "function" or type(U.GetModuleDB) ~= "function" or type(U.NotifySettingChanged) ~= "function" then return false end
+  local okE, on = pcall(U.IsModuleEnabled, U, "Fonts")
+  if not (okE and on) then return false end
+  local okD, db = pcall(U.GetModuleDB, U, "Fonts")
+  return okD and type(db) == "table"
+end
+local function Sizes(list, size)
+  local set = rawget(_G, "FCF_SetChatWindowFontSize")
+  if type(set) ~= "function" then return end
+  for _, w in ipairs(list) do
+    local ok, _, sz = pcall(w.f.GetFont, w.f)
+    sz = ok and Plain(sz) or nil
+    if type(sz) == "number" and math.abs(sz - size) > 0.5 then pcall(set, nil, w.f, size) end
+  end
+end
 function C.FontBack()
   for _, was in pairs(C.fontWas or {}) do
     if type(was[1]) == "string" and type(was[4]) == "table" then pcall(was[4].SetFont, was[4], was[1], was[2], type(was[3]) == "string" and was[3] or "") end
   end
   C.fontWas = nil
+  if DB().theirFont or DB().theirPaper then
+    for _, pair in ipairs(THEIR_FACES) do pcall(C.TheirBack, pair[1], pair[2], "Fonts") end
+    if not (DB().theirFont or DB().theirPaper) then C.fontAsked = nil pcall(Sizes, Windows(), 14) end
+  end
 end
 function C.FontTick(list)
   if not C.FontOn() then
-    if C.fontWas then C.FontBack() end
+    if C.fontWas or DB().theirFont or DB().theirPaper then C.FontBack() end
     return
   end
+  local theirs = C.TheirFonts()
+  if theirs then
+    if not C.fontAsked then
+      local all = true
+      for _, pair in ipairs(THEIR_FACES) do
+        local okS, did = pcall(C.TheirSet, pair[1], LEXEND, pair[2], "Fonts")
+        if not (okS and did) then all = false end
+      end
+      C.fontAsked = all or nil
+    end
+    if C.fontAsked then Sizes(list, 13) end
+  end
   for _, w in ipairs(list) do
-    Letters(w.f, w.name, 0.9)
+    if not theirs then Letters(w.f, w.name, 0.9) end
     local box = rawget(_G, w.name .. "EditBox")
-    if type(box) == "table" then
+    if type(box) == "table" and not theirs then
       Letters(box, w.name .. "EditBox", 0.9)
       Letters(rawget(box, "header"), w.name .. "Header", 0.9)
       Letters(rawget(box, "headerSuffix"), w.name .. "HeaderSuffix", 0.9)
