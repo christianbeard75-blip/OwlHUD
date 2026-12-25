@@ -21,6 +21,32 @@ Newest first. One or two lines each. Both assistants add to this.
 
 ## Done
 
+- 283 (Claude): Royal Amethyst Deeds: a quest list of her own. He sent ChatGPT's `OwlHUD-Deeds.zip` (art/deeds: 17
+  PNGs: pin 1024x256 winged card, row and active 1024x128, body 1024x256, fold 512x64, medal 128, seven kind
+  pictures 256 (defeat, collect, talk, deliver, escort, multi, general), compass 256, check, diamond, pointer 64;
+  Tracker.png and Icons.png are drawings; its For-Claude.txt read as notes on the art and its layout numbers).
+  `tools/convert-deeds.py` -> `am_deed_*.tga`; found by `marks/art9.ogg` (`artSeen9`); MEDIA_BUILD 283.
+  Owl.lua, new block "her deeds" (`Owl.deeds`, frame `OwlHUDDeeds`, scale 0.66 of the art's 416):
+  - Data: `Owl.ScanQuests()` and `C_QuestLog.GetQuestObjectives` (`D.Scan`); an objective whose count rose since
+    the last look marks its quest as the one in hand (`D.prog`, `D.lastProg`). Kind (`D.Kind`): by each open
+    objective's type (monster: defeat; item, object: collect), else its words (speak, escort, deliver ...), else
+    general; several kinds: multi; complete: deliver.
+  - The card: the pinned quest (`deeds.pin`, set by a click on a row), else the last one moved on, else the first;
+    name in the game's difficulty colour, first open objective with its count and "+n". Compass, pointer
+    (`SetRotation`) and yards only from `C_QuestLog.GetQuestsOnMap` + `C_Map.GetWorldPosFromMapPos` +
+    `GetPlayerFacing` (`D.Where`): nothing is shown where the game says nothing.
+  - Rows: this zone's quests first, then by last progress, then log order; 5 rows (`D.MAX`), a fold "N more
+    deeds" that opens up to 12 (`deeds.all`). A name on two lines makes the row 76 high. A click on a medal or a
+    right click on a row opens its objectives (the body, `K.SKIN.deed_body`); the card likewise.
+  - In a fight: the card and the fold only (`deeds.fight`, `/owl deedsfight`).
+  - Questie's tracker is switched off through `QuestieLoader:ImportModule("QuestieTracker"):Toggle()` once
+    `Questie.API.isReady`, out of a fight (`deeds.took`), and given back when hers goes (`/owl deedstoggle`,
+    Settings "Her deeds"). Its map icons are not touched. Dragging the card moves the list (`deeds.pos`,
+    `/owl deeds reset`).
+  - Rig: `tests/harness-deeds.py` (problems: 0). Drawing: `tools/mock-deeds.py` (sent to him). NEW FILES: a full
+    restart; until then Questie's tracker stands as before. Not yet seen in his game. To look for: whether the
+    game gives any quest places here (the compass may never show), row heights with real names, the body's
+    level under its row, where the list stands against the map and the shortcut buttons.
 - 282 (Claude): the pill's click works in his game (281: "perfect!!"). Then "can we gfet that star=ry background
   again": under the winged frame the ground was a plain colour; the first panel's ground had a few faint stars.
   Owl.lua, her chat box: the plate's ground (`p.bg`) is a piece of the old panel's own picture again: `am_chat`

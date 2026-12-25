@@ -23674,7 +23674,7 @@ end
 -- Owls tell each other their build, so whoever is behind hears that an update is out and what it will need.
 -- =====================================================================================
 do
-local BUILD, MEDIA_BUILD = 282, 279
+local BUILD, MEDIA_BUILD = 283, 283
 local U = { BUILD = BUILD, MEDIA_BUILD = MEDIA_BUILD, sentAt = {}, told = {} }
 Owl.update = U
 local function Notice(title, lines, secs) if Owl.stage and Owl.stage.Notice then pcall(Owl.stage.Notice, title, lines, secs or 14) end end
@@ -26921,6 +26921,7 @@ do
     -- the box it frames (C.WING). Kept corners: a wing 300 x 120 at each top corner, the foot's 48.
     chat_frame = { "chat_frame", 1024, 512, 300, 120, 300, 48, 0.4 },
     picker  = { "chat_picker", 256, 64, 20, 0, 72, 0, 22 / 64 },     -- the pill with its arrow at the right end
+    deed_body = { "deed_body", 1024, 256, 60, 60, 60, 60, 0.25 },    -- (283) under a quest: its objectives (388 wide at 0.66)
     tracker = { "tracker", 512, 512, 160, 84, 170, 40, 0.35 },
     entry   = { "entry", 1024, 64, 44, 0, 44, 0, 0.4 },
     clock   = { "clock", 256, 64, 36, 0, 36, 0, 0.375 },
@@ -34065,6 +34066,658 @@ if Owl.moreSets then
     { "The chat box's colour", "chatground", function() local _, want = C.Ground() return GROUND_NAME[want] end },
     { "The winged frame round the chat box", "chatwings", function() return DB().wings ~= false end },
     { "The chat's letters in Lexend (made for easy reading)", "chatfont", function() return DB().font ~= false end },
+  } }
+end
+end)() end
+
+-- ---- her deeds: a quest list of her own ----
+do (function()
+-- (283) Royal Amethyst Deeds. He sent ChatGPT's pack on 25 Dec (OwlHUD-Deeds.zip: a winged card for the quest in
+-- hand, arrow-shaped rows, a body for a quest's objectives, a small fold, a round medal with a picture for each kind
+-- of quest, a check, a diamond, a pointer and a compass; two drawings of the list, wandering and in a fight). The
+-- list he had was Questie's own tracker on her plate; this is a list of her own, read from the game's quest log:
+--   the card: the quest in hand: the one he clicked last (OwlHUDDB.deeds.pin), else the one an objective last
+--     moved on, else the first of the list. Its medal, its name, its first objective still open with its count.
+--     Where the game says where that quest is on this map (C_QuestLog.GetQuestsOnMap) the compass, a pointer turned
+--     to it from the way he faces, and the yards stand at the right; where it does not, nothing is guessed.
+--   under it "DEEDS  25 / 40" and the other quests, each once, on a row: medal, name (wrapped, never cut), how far
+--     along. Quests of the zone he is in come first, then the ones he last moved on. Five rows, and a fold "N more
+--     deeds" that opens the rest (twelve at most) and closes them again.
+--   a click on a row puts that quest in hand; a click on a medal (or a right click on a row) opens the quest's
+--     objectives under it, each with its count, a check on the ones done.
+--   in a fight: the card and "N more deeds" only (OwlHUDDB.deeds.fight, /owl deedsfight); the list is back after.
+--   kinds, by the game's own word for each open objective (monster: defeat; item or object: collect), else by its
+--     words (speak, escort, deliver ...), else the quill; more than one kind: the linked stars; done and ready to
+--     hand in: the owl post, with a check.
+-- Questie's tracker is switched off by Questie's own switch while this stands (its map icons are untouched) and
+-- given back when this goes (/owl deeds, Settings). The card is dragged to move the list (/owl deeds reset).
+-- New pictures (art9): from the next start of the game; until then Questie's tracker stands as it did.
+local D = { rows = {}, open = {}, prog = {}, was = {}, acc = 0, since = 99 }
+Owl.deeds = D
+local function DB() OwlHUDDB.deeds = type(OwlHUDDB.deeds) == "table" and OwlHUDDB.deeds or {} return OwlHUDDB.deeds end
+local function Fighting() return type(InCombatLockdown) == "function" and Plain(InCombatLockdown()) and true or false end
+local S = 0.66                         -- interface units to one pixel of the art at its reference width of 416
+D.S = S
+local GOLD, PALE, TEAL, DIM = { 1, 0.82, 0.35 }, { 0.93, 0.92, 1 }, { 0.36, 0.95, 0.75 }, { 0.72, 0.74, 0.9 }
+local FACE, TITLE = "Fonts\\FRIZQT__.TTF", "Fonts\\MORPHEUS.TTF"
+local function P(n) return Owl.look.LK .. "deed_" .. n .. ".tga" end
+function D.Art()
+  if D.art == nil then
+    local K = Owl.look
+    D.art = (K and K.More and K.More() and K.Found and K.Found({ sound = "art9", seen = "artSeen9" })) and true or false
+  end
+  return D.art
+end
+function D.Wanted() return DB().on ~= false and D.Art() end
+
+-- ---------- what the quests are ----------
+local KINDS = { monster = "defeat", item = "collect", object = "collect" }
+local WORDS = {
+  { "talk", { "speak", "talk to", "talk with", "ask ", "question ", "meet " } },
+  { "escort", { "escort", "protect", "rescue", "defend", "free ", "save " } },
+  { "deliver", { "deliver", "bring ", "return to", "take the", "report to", "give ", "letter", "message", "package", "parcel" } },
+}
+local function Words(text)
+  text = type(text) == "string" and text:lower() or ""
+  for _, w in ipairs(WORDS) do
+    for _, word in ipairs(w[2]) do if text:find(word, 1, true) then return w[1] end end
+  end
+  return nil
+end
+-- an objective's own words without its count ("3/8 Deviate Hide", "Deviate Hide: 3/8", "Deviate Hide (3/8)")
+local function Name(text)
+  if type(text) ~= "string" then return nil end
+  local t = text:gsub("^%s*%d+%s*/%s*%d+%s*", ""):gsub("%s*:%s*%d+%s*/%s*%d+%s*$", ""):gsub("%s*%(%s*%d+%s*/%s*%d+%s*%)%s*$", "")
+  t = t:gsub("^%s+", ""):gsub("%s+$", "")
+  return t ~= "" and t or text
+end
+D.Name = Name
+function D.Kind(q)
+  if q.complete then return "deliver" end
+  local seen, n, last = {}, 0, nil
+  for _, o in ipairs(q.objs) do
+    if not o.done then
+      local k = KINDS[o.kind or ""] or Words(o.text) or "general"
+      if not seen[k] then seen[k] = true n = n + 1 last = k end
+    end
+  end
+  if n == 0 then return Words(q.title) or "general" end
+  if n == 1 then return last end
+  return "multi"
+end
+function D.Scan()
+  local out = { list = {}, total = 0 }
+  local scan = type(Owl.ScanQuests) == "function" and Owl.ScanQuests() or nil
+  if type(scan) ~= "table" or type(scan.list) ~= "table" then return out end
+  out.total = Num(scan.total) or #scan.list
+  local QL = rawget(_G, "C_QuestLog")
+  if type(QL) == "table" and type(QL.GetMaxNumQuestsCanAccept) == "function" then
+    local ok, m = pcall(QL.GetMaxNumQuestsCanAccept)
+    out.max = ok and Num(Plain(m)) or nil
+  end
+  local now = Now()
+  for i, q in ipairs(scan.list) do
+    local e = { id = q.id, key = q.id or q.title, title = q.title, level = q.level, zone = q.zone, complete = q.complete and true or false, objs = {}, at = i }
+    if q.id and type(QL) == "table" and type(QL.GetQuestObjectives) == "function" then
+      local ok, objs = pcall(QL.GetQuestObjectives, q.id)
+      if ok and type(objs) == "table" then
+        for j, o in ipairs(objs) do
+          local text = type(o) == "table" and Str(Plain(o.text)) or nil
+          if text then
+            local have, need, done = Num(Plain(o.numFulfilled)), Num(Plain(o.numRequired)), Plain(o.finished) and true or false
+            e.objs[#e.objs + 1] = { text = Name(text), kind = Str(Plain(o.type)), have = have, need = need, done = done }
+            -- an objective that has moved since the last look: this quest is the one in hand
+            local pk, sum = tostring(e.key) .. ":" .. j, (have or 0) + (done and 100000 or 0)
+            if D.was[pk] ~= nil and sum > D.was[pk] then D.prog[e.key] = now D.lastProg = e.key end
+            D.was[pk] = sum
+          end
+        end
+      end
+    end
+    e.kind = D.Kind(e)
+    out.list[#out.list + 1] = e
+  end
+  return out
+end
+-- the quest in hand, and the others in the order they are listed
+function D.Order(scan)
+  local zone = nil
+  if type(GetRealZoneText) == "function" then
+    local ok, z = pcall(GetRealZoneText)
+    zone = ok and Str(Plain(z)) or nil
+  end
+  local list = {}
+  for _, q in ipairs(scan.list) do
+    q.here = zone ~= nil and q.zone == zone
+    q.when = D.prog[q.key] or 0
+    list[#list + 1] = q
+  end
+  table.sort(list, function(a, b)
+    if a.here ~= b.here then return a.here end
+    if a.when ~= b.when then return a.when > b.when end
+    return a.at < b.at
+  end)
+  local pin, want = nil, DB().pin
+  for _, q in ipairs(list) do if want ~= nil and q.key == want then pin = q end end
+  if not pin and D.lastProg ~= nil then for _, q in ipairs(list) do if q.key == D.lastProg then pin = q end end end
+  pin = pin or list[1]
+  local rest = {}
+  for _, q in ipairs(list) do if q ~= pin then rest[#rest + 1] = q end end
+  return pin, rest
+end
+-- how far along, in a few letters: one counted objective gives its count, else the objectives done of all
+local function Along(q)
+  if q.complete then return "Done", true end
+  local n, done = #q.objs, 0
+  if n == 0 then return "", false end
+  for _, o in ipairs(q.objs) do if o.done then done = done + 1 end end
+  if n == 1 then
+    local o = q.objs[1]
+    if o.need and o.need > 1 then return (o.have or 0) .. "/" .. o.need, false end
+    return (o.done and 1 or 0) .. "/1", false
+  end
+  return done .. "/" .. n, false
+end
+D.Along = Along
+local function Count(o)
+  if o.need and o.need > 0 then return (o.have or 0) .. "/" .. o.need end
+  return o.done and "1/1" or "0/1"
+end
+-- where the game says a quest is on the map he is on: the yards to it and the turn to it from the way he faces
+function D.Where(id)
+  local M, QL = rawget(_G, "C_Map"), rawget(_G, "C_QuestLog")
+  if not id or type(M) ~= "table" or type(QL) ~= "table" or type(QL.GetQuestsOnMap) ~= "function" or type(M.GetBestMapForUnit) ~= "function" or type(M.GetPlayerMapPosition) ~= "function" then return nil end
+  local okM, map = pcall(M.GetBestMapForUnit, "player")
+  map = okM and Num(Plain(map)) or nil
+  if not map then return nil end
+  local okP, pos = pcall(M.GetPlayerMapPosition, map, "player")
+  local okQ, spots = pcall(QL.GetQuestsOnMap, map)
+  if not okP or type(pos) ~= "table" or not okQ or type(spots) ~= "table" then return nil end
+  local px, py
+  if type(pos.GetXY) == "function" then
+    local ok, x, y = pcall(pos.GetXY, pos)
+    if ok then px, py = Num(Plain(x)), Num(Plain(y)) end
+  else
+    px, py = Num(Plain(pos.x)), Num(Plain(pos.y))
+  end
+  if not px or not py then return nil end
+  for _, sp in ipairs(spots) do
+    if type(sp) == "table" and Num(Plain(sp.questID)) == id then
+      local x, y = Num(Plain(sp.x)), Num(Plain(sp.y))
+      if x and y then
+        local yards, turn = nil, nil
+        local make = rawget(_G, "CreateVector2D")
+        if type(M.GetWorldPosFromMapPos) == "function" and type(make) == "function" then
+          pcall(function()
+            local _, a = M.GetWorldPosFromMapPos(map, make(px, py))
+            local _, b = M.GetWorldPosFromMapPos(map, make(x, y))
+            local ax, ay = a:GetXY()
+            local bx, by = b:GetXY()
+            ax, ay, bx, by = Num(Plain(ax)), Num(Plain(ay)), Num(Plain(bx)), Num(Plain(by))
+            if ax and ay and bx and by then yards = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2) end
+          end)
+        end
+        if type(GetPlayerFacing) == "function" then
+          local okF, face = pcall(GetPlayerFacing)
+          face = okF and Num(Plain(face)) or nil
+          -- the map's y runs down; the pointer's picture points right; he faces `face` round from north, leftwards
+          if face then turn = math.atan2(-(y - py), x - px) - face end
+        end
+        return yards, turn
+      end
+    end
+  end
+  return nil
+end
+
+-- ---------- the pieces ----------
+local function Text(parent, size, col, face)
+  local t = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  pcall(t.SetFont, t, face or FACE, size, "")
+  t:SetTextColor(col[1], col[2], col[3])
+  if t.SetJustifyH then t:SetJustifyH("LEFT") end
+  if t.SetJustifyV then t:SetJustifyV("TOP") end
+  if t.SetShadowOffset then t:SetShadowOffset(1, -1) end
+  if t.SetShadowColor then t:SetShadowColor(0, 0, 0, 0.9) end
+  return t
+end
+local function Pic(parent, name, layer, w, h)
+  local t = parent:CreateTexture(nil, layer or "ARTWORK")
+  t:SetTexture(P(name))
+  if w then t:SetSize(w * S, (h or w) * S) end
+  return t
+end
+local function Medal(parent, px)
+  local m = CreateFrame("Button", nil, parent)
+  m:SetSize(px * S, px * S)
+  m.disc = Pic(m, "medal", "BORDER")
+  m.disc:SetAllPoints()
+  m.icon = m:CreateTexture(nil, "ARTWORK")
+  m.icon:SetPoint("CENTER", m, "CENTER", 0, 0)
+  m.icon:SetSize(px * S * 0.76, px * S * 0.76)
+  if m.RegisterForClicks then m:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+  return m
+end
+local function Kind(m, kind)
+  if m.kind ~= kind then m.kind = kind m.icon:SetTexture(P(kind)) end
+end
+-- a title's colour: the game's own for how hard a quest of that level is, hers where the game has none
+local function Hard(level)
+  local fn = rawget(_G, "GetQuestDifficultyColor")
+  if type(fn) == "function" and type(level) == "number" and level > 0 then
+    local ok, c = pcall(fn, level)
+    if ok and type(c) == "table" then
+      local r, g, b = Num(Plain(c.r)), Num(Plain(c.g)), Num(Plain(c.b))
+      if r and g and b then return r, g, b end
+    end
+  end
+  return GOLD[1], GOLD[2], GOLD[3]
+end
+-- the body under a card or a row: a quest's objectives, each with its count
+-- a body lies under the card or the row it hangs from: bodies one level over the list, cards and rows three
+local function Level(o, parent, up)
+  pcall(function()
+    local lv = Num(Plain(parent:GetFrameLevel()))
+    if lv and type(o.SetFrameLevel) == "function" then o:SetFrameLevel(lv + up) end
+  end)
+end
+local function Body(parent)
+  local b = CreateFrame("Frame", nil, parent)
+  Level(b, parent, 1)
+  b:SetWidth(388 * S)
+  local K = Owl.look
+  b.skin = K.Piece and K.Piece(b, b, "deed_body", "BACKGROUND") or nil
+  b.lines = {}
+  b:Hide()
+  return b
+end
+local function BodyFill(b, q, tuck)
+  local n = #q.objs
+  for i = 1, n do
+    local l = b.lines[i]
+    if not l then
+      l = { dot = Pic(b, "diamond", "ARTWORK", 13), text = Text(b, 10, PALE), count = Text(b, 10, PALE), check = Pic(b, "check", "ARTWORK", 17) }
+      l.text:SetWidth(232 * S)
+      if l.text.SetWordWrap then l.text:SetWordWrap(false) end
+      if l.count.SetJustifyH then l.count:SetJustifyH("RIGHT") end
+      l.count:SetWidth(70 * S)
+      b.lines[i] = l
+    end
+    local o = q.objs[i]
+    local y = -(tuck + 14 + (i - 1) * 32) * S
+    l.dot:ClearAllPoints() l.dot:SetPoint("CENTER", b, "TOPLEFT", 28 * S, y - 7 * S)
+    l.text:ClearAllPoints() l.text:SetPoint("TOPLEFT", b, "TOPLEFT", 44 * S, y)
+    l.count:ClearAllPoints() l.count:SetPoint("TOPRIGHT", b, "TOPLEFT", 340 * S, y)
+    l.check:ClearAllPoints() l.check:SetPoint("CENTER", b, "TOPLEFT", 360 * S, y - 7 * S)
+    l.text:SetText(o.text or "")
+    l.count:SetText(Count(o))
+    local c = o.done and TEAL or PALE
+    l.text:SetTextColor(c[1], c[2], c[3])
+    l.count:SetTextColor(c[1], c[2], c[3])
+    l.dot:Show() l.text:Show() l.count:Show()
+    if o.done then l.check:Show() else l.check:Hide() end
+  end
+  for i = n + 1, #b.lines do
+    local l = b.lines[i]
+    l.dot:Hide() l.text:Hide() l.count:Hide() l.check:Hide()
+  end
+  local h = (tuck + 14 + n * 32 + 6) * S
+  b:SetHeight(h)
+  return h
+end
+function D.Place(f)
+  local pos = type(DB().pos) == "table" and DB().pos or nil
+  f:ClearAllPoints()
+  f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", pos and Num(pos[1]) or -8, pos and Num(pos[2]) or -330)
+end
+local function Flip(key)
+  if key == nil then return end
+  D.open[key] = not D.open[key] or nil
+  D.dirty = true
+end
+function D.Frame()
+  if D.f then return D.f end
+  local f = CreateFrame("Frame", "OwlHUDDeeds", UIParent)
+  f:SetFrameStrata("LOW")
+  f:SetSize(416 * S, 128 * S)
+  if f.SetMovable then f:SetMovable(true) end
+  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+  D.Place(f)
+  -- the card of the quest in hand
+  local c = CreateFrame("Button", nil, f)
+  c:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  c:SetSize(416 * S, 128 * S)
+  Level(c, f, 3)
+  c.back = Pic(c, "pin", "BACKGROUND")
+  c.back:SetAllPoints()
+  c.medal = Medal(c, 64)
+  c.medal:SetPoint("TOPLEFT", c, "TOPLEFT", 15 * S, -40 * S)
+  c.title = Text(c, 12.5, GOLD)
+  c.title:SetPoint("TOPLEFT", c, "TOPLEFT", 92 * S, -34 * S)
+  c.title:SetWidth(306 * S)
+  if c.title.SetWordWrap then c.title:SetWordWrap(false) end
+  c.line = Text(c, 10.5, PALE)
+  c.line:SetPoint("TOPLEFT", c, "TOPLEFT", 92 * S, -74 * S)
+  c.line:SetWidth(306 * S)
+  if c.line.SetWordWrap then c.line:SetWordWrap(false) end
+  c.range = Text(c, 10, GOLD)
+  c.range:SetPoint("RIGHT", c, "TOPRIGHT", -20 * S, -81 * S)
+  if c.range.SetJustifyH then c.range:SetJustifyH("RIGHT") end
+  c.pointer = Pic(c, "pointer", "ARTWORK", 17)
+  c.pointer:SetPoint("RIGHT", c.range, "LEFT", -5 * S, 0)
+  c.compass = Pic(c, "compass", "ARTWORK", 27)
+  c.compass:SetPoint("RIGHT", c.pointer, "LEFT", -4 * S, 0)
+  c.range:Hide() c.pointer:Hide() c.compass:Hide()
+  if c.RegisterForClicks then c:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+  c:SetScript("OnClick", function() if D.pin then Flip(D.pin.key) end end)
+  c.medal:SetScript("OnClick", function() if D.pin then Flip(D.pin.key) end end)
+  if c.RegisterForDrag then c:RegisterForDrag("LeftButton") end
+  c:SetScript("OnDragStart", function() if f.StartMoving then pcall(f.StartMoving, f) end end)
+  c:SetScript("OnDragStop", function()
+    if f.StopMovingOrSizing then pcall(f.StopMovingOrSizing, f) end
+    pcall(function()
+      local r, t, ur, ut = Num(Plain(f:GetRight())), Num(Plain(f:GetTop())), Num(Plain(UIParent:GetRight())), Num(Plain(UIParent:GetTop()))
+      if r and t and ur and ut then
+        DB().pos = { floor(r - ur + 0.5), floor(t - ut + 0.5) }
+        D.Place(f)
+      end
+    end)
+  end)
+  f.card = c
+  f.body = Body(f)
+  -- "DEEDS  25 / 40"
+  f.head = Text(f, 13, GOLD, TITLE)
+  f.count = Text(f, 11, PALE)
+  f.count:SetPoint("LEFT", f.head, "RIGHT", 10 * S, 0)
+  -- "3 more deeds"
+  local fold = CreateFrame("Button", nil, f)
+  fold:SetSize(352 * S, 40 * S)
+  Level(fold, f, 3)
+  fold.back = Pic(fold, "fold", "BACKGROUND")
+  fold.back:SetAllPoints()
+  fold.text = Text(fold, 10.5, PALE)
+  fold.text:SetPoint("CENTER", fold, "CENTER", -6 * S, 0)
+  if fold.text.SetJustifyH then fold.text:SetJustifyH("CENTER") end
+  fold.dot = Pic(fold, "diamond", "ARTWORK", 15)
+  fold.dot:SetPoint("RIGHT", fold, "RIGHT", -16 * S, 0)
+  if fold.RegisterForClicks then fold:RegisterForClicks("LeftButtonUp") end
+  fold:SetScript("OnClick", function() DB().all = not DB().all or nil D.dirty = true end)
+  f.fold = fold
+  f:Hide()
+  D.f = f
+  return f
+end
+local function Row(i)
+  local r = D.rows[i]
+  if r then return r end
+  local f = D.f
+  r = CreateFrame("Button", nil, f)
+  r:SetSize(399 * S, 56 * S)
+  Level(r, f, 3)
+  r.back = Pic(r, "row", "BACKGROUND")
+  r.back:SetAllPoints()
+  r.medal = Medal(r, 61)
+  r.medal:SetPoint("TOPLEFT", r, "TOPLEFT", -17 * S, 2 * S)
+  r.title = Text(r, 11.5, GOLD)
+  r.title:SetPoint("LEFT", r, "LEFT", 50 * S, 0)
+  r.title:SetWidth(252 * S)
+  if r.title.SetJustifyV then r.title:SetJustifyV("MIDDLE") end
+  if r.title.SetWordWrap then r.title:SetWordWrap(true) end
+  if r.title.SetMaxLines then r.title:SetMaxLines(2) end
+  r.along = Text(r, 10.5, PALE)
+  r.along:SetPoint("RIGHT", r, "RIGHT", -44 * S, 0)
+  if r.along.SetJustifyH then r.along:SetJustifyH("RIGHT") end
+  r.dot = Pic(r, "diamond", "ARTWORK", 15)
+  r.dot:SetPoint("CENTER", r, "RIGHT", -27 * S, 0)
+  r.check = Pic(r, "check", "ARTWORK", 18)
+  r.check:SetPoint("CENTER", r, "RIGHT", -27 * S, 0)
+  r.body = Body(f)
+  if r.RegisterForClicks then r:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+  r:SetScript("OnClick", function(self, button)
+    local q = self.q
+    if not q then return end
+    if button == "RightButton" then Flip(q.key) else DB().pin = q.key D.dirty = true end
+  end)
+  r.medal:SetScript("OnClick", function() if r.q then Flip(r.q.key) end end)
+  D.rows[i] = r
+  return r
+end
+
+-- ---------- the list laid out ----------
+D.MAX, D.ALL = 5, 12
+function D.Layout()
+  local f = D.Frame()
+  local scan = D.scan or D.Scan()
+  D.scan = scan
+  local pin, rest = D.Order(scan)
+  D.pin = pin
+  local fight = Fighting() and DB().fight ~= false
+  local c = f.card
+  local y = 128 * S                       -- how far down the next piece starts
+  if pin then
+    Kind(c.medal, pin.kind)
+    c.title:SetText(pin.title or "")
+    c.title:SetTextColor(Hard(pin.level))
+    local line, col = "", PALE
+    if pin.complete then line, col = "Ready to hand in", TEAL
+    else
+      local open, first = 0, nil
+      for _, o in ipairs(pin.objs) do if not o.done then open = open + 1 first = first or o end end
+      if first then line = (first.text or "") .. "   " .. Count(first) .. (open > 1 and ("   +" .. (open - 1)) or "") end
+    end
+    c.line:SetText(line)
+    c.line:SetTextColor(col[1], col[2], col[3])
+    c.medal:Show()
+  else
+    Kind(c.medal, "general")
+    c.title:SetText("No deeds in hand")
+    c.title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    c.line:SetText("")
+    c.range:Hide() c.pointer:Hide() c.compass:Hide()
+  end
+  -- the card's own objectives, when opened (not in a fight)
+  if pin and D.open[pin.key] and #pin.objs > 0 and not fight then
+    f.body:ClearAllPoints()
+    f.body:SetPoint("TOPLEFT", f, "TOPLEFT", 14 * S, -(y - 12 * S))
+    y = y - 12 * S + BodyFill(f.body, pin, 12)
+    f.body:Show()
+  else
+    f.body:Hide()
+  end
+  local shown = 0
+  if fight then
+    f.head:Hide() f.count:Hide()
+  else
+    f.head:ClearAllPoints()
+    f.head:SetPoint("TOPLEFT", f, "TOPLEFT", 150 * S, -(y + 10 * S))
+    f.head:SetText("DEEDS")
+    f.count:SetText(scan.total .. (scan.max and (" / " .. scan.max) or ""))
+    f.head:Show() f.count:Show()
+    y = y + 44 * S
+    local cap = DB().all and D.ALL or (Num(DB().max) or D.MAX)
+    for i = 1, math.min(#rest, cap) do
+      local q, r = rest[i], Row(i)
+      r.q = q
+      Kind(r.medal, q.kind)
+      r.title:SetText(q.title or "")
+      r.title:SetTextColor(Hard(q.level))
+      local along, done = Along(q)
+      r.along:SetText(along)
+      local col = done and TEAL or PALE
+      r.along:SetTextColor(col[1], col[2], col[3])
+      if done then r.check:Show() r.dot:Hide() else r.check:Hide() r.dot:Show() end
+      -- a name on two lines makes a taller row
+      local two = false
+      pcall(function()
+        local n = r.title.GetNumLines and Num(Plain(r.title:GetNumLines())) or nil
+        if n then two = n > 1
+        else
+          local h = Num(Plain(r.title:GetStringHeight()))
+          two = h ~= nil and h > 11.5 * 1.6
+        end
+      end)
+      local open = D.open[q.key] and #q.objs > 0
+      local h = (two and 76 or 56) * S
+      local art = open and "active" or "row"
+      if r.art ~= art then r.art = art r.back:SetTexture(P(art)) end
+      r:SetHeight(h)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", f, "TOPLEFT", 17 * S, -y)
+      r:Show()
+      y = y + h
+      if open then
+        r.body:ClearAllPoints()
+        r.body:SetPoint("TOPLEFT", f, "TOPLEFT", 16 * S, -(y - 6 * S))
+        y = y - 6 * S + BodyFill(r.body, q, 6)
+        r.body:Show()
+      else
+        r.body:Hide()
+      end
+      y = y + 8 * S
+      shown = i
+    end
+  end
+  for i = shown + 1, #D.rows do
+    D.rows[i]:Hide()
+    D.rows[i].body:Hide()
+    D.rows[i].q = nil
+  end
+  -- the fold: what is not on a row
+  local more = #rest - shown
+  local fold = f.fold
+  if more > 0 or (not fight and DB().all and #rest > (Num(DB().max) or D.MAX)) then
+    fold.text:SetText(more > 0 and (more .. (more == 1 and " more deed" or " more deeds")) or "Fewer deeds")
+    fold:ClearAllPoints()
+    fold:SetPoint("TOPLEFT", f, "TOPLEFT", 32 * S, -(y + (fight and 10 or 2) * S))
+    fold:Show()
+    y = y + 50 * S
+  else
+    fold:Hide()
+  end
+  D.height = y
+  D.fight = fight
+  f:Show()
+end
+-- the compass, the pointer and the yards on the card: only what the game itself says
+function D.Bearing()
+  local f = D.f
+  if not f then return end
+  local c, pin = f.card, D.pin
+  local yards, turn = nil, nil
+  if pin and pin.id and not pin.complete then
+    local ok, a, b = pcall(D.Where, pin.id)
+    if ok then yards, turn = a, b end
+  end
+  if yards or turn then
+    c.compass:Show()
+    if turn and type(c.pointer.SetRotation) == "function" then
+      pcall(c.pointer.SetRotation, c.pointer, turn)
+      c.pointer:Show()
+    else
+      c.pointer:Hide()
+    end
+    if yards then
+      c.range:SetText(yards >= 1000 and (floor(yards / 100 + 0.5) / 10 .. "k yd") or (floor(yards + 0.5) .. " yd"))
+      c.range:Show()
+    else
+      c.range:SetText("")
+      c.range:Hide()
+    end
+    c.line:SetWidth(200 * S)
+  else
+    c.compass:Hide() c.pointer:Hide() c.range:Hide()
+    c.line:SetWidth(306 * S)
+  end
+end
+
+-- ---------- Questie's tracker, by its own switch ----------
+function D.Theirs(off)
+  local L, Q = rawget(_G, "QuestieLoader"), rawget(_G, "Questie")
+  if type(L) ~= "table" or type(Q) ~= "table" or type(Q.db) ~= "table" or type(Q.db.profile) ~= "table" or type(L.ImportModule) ~= "function" then return "no Questie" end
+  if Fighting() then return nil end
+  local ok, T = pcall(L.ImportModule, L, "QuestieTracker")
+  if not ok or type(T) ~= "table" or type(T.Toggle) ~= "function" then return "no switch" end
+  local on = Q.db.profile.trackerEnabled and true or false
+  if off then
+    if not on then return "already off" end
+    if type(Q.API) == "table" and Q.API.isReady == false then return nil end        -- not yet: asked again
+    pcall(T.Toggle, T)
+    DB().took = true
+    return "switched off"
+  elseif DB().took then
+    if not on then pcall(T.Toggle, T) end
+    DB().took = nil
+    return "given back"
+  end
+  return "nothing"
+end
+
+-- ---------- kept going ----------
+function D.Tick(e)
+  if not D.Wanted() then
+    if D.f and D.shown then D.shown = nil D.f:Hide() end
+    if DB().took and not Fighting() then pcall(D.Theirs, false) D.theirs = nil end
+    return
+  end
+  D.since = D.since + e
+  if D.theirs == nil then
+    D.askAt = (D.askAt or 2) + e
+    if D.askAt >= 2 then
+      D.askAt = 0
+      local ok, how = pcall(D.Theirs, true)
+      if ok and how then D.theirs = how DB().theirsHow = how end
+    end
+  end
+  -- laid out again: at once when a fight begins or ends or it is first shown; half a second after the quest log
+  -- last changed (the game says so in bursts); and every three seconds whatever happens
+  local fight = Fighting() and DB().fight ~= false
+  local now = fight ~= D.fight or not D.shown
+  if now or (D.dirty and D.since >= 0.5) or D.since >= 3 then
+    local fresh = D.dirty or D.since >= 3 or not D.scan
+    D.dirty, D.since = nil, 0
+    if fresh then D.scan = D.Scan() end
+    D.Layout()
+    D.shown = true
+  end
+  D.Bearing()
+end
+D.driver = CreateFrame("Frame")
+D.driver:SetScript("OnUpdate", function(_, e)
+  D.acc = D.acc + (tonumber(e) or 0)
+  if D.acc < 0.25 then return end
+  local step = D.acc
+  D.acc = 0
+  O.Try("her deeds", D.Tick, step)
+end)
+for _, ev in ipairs({ "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
+  O.On(ev, function() D.dirty = true end)
+end
+O.commands.deedstoggle = function()
+  if DB().on == false then DB().on = nil else DB().on = false end
+  D.theirs = nil
+  if DB().on == false then O.Print("my Deeds list is off: Questie's own quest list is back.")
+  elseif D.Art() then O.Print("my Deeds list is on: the quest in hand on its card, the rest under it. Click a row to take that quest in hand; click a medal to see its objectives.")
+  else O.Print("my Deeds list is new: close the game fully and start it again, and it stands.") end
+end
+O.commands.deedsfight = function()
+  if DB().fight == false then DB().fight = nil else DB().fight = false end
+  D.dirty = true
+  O.Print(DB().fight ~= false and "in a fight my Deeds list folds to the quest in hand." or "my Deeds list stays whole in a fight.")
+end
+O.commands.deeds = function(arg)
+  local w = tostring(arg or ""):lower():match("^%s*(%S*)")
+  if w == "reset" then
+    DB().pos = nil
+    if D.f then D.Place(D.f) end
+    O.Print("my Deeds list is back under the map.")
+  else
+    O.Print("/owl deeds reset  puts the Deeds list back under the map. Drag its top card to move it. Settings has its switches.")
+  end
+end
+if Owl.moreSets then
+  Owl.moreSets[#Owl.moreSets + 1] = { "Her deeds", {
+    { "Her own Deeds list (Questie's quest list off)", "deedstoggle", function() return DB().on ~= false end },
+    { "In a fight: only the quest in hand", "deedsfight", function() return DB().fight ~= false end },
   } }
 end
 end)() end
